@@ -248,3 +248,5 @@ scripts/*.env
 
 # Thesis synopsis drafts
 /synopsis/
+lab/lab.conf
+lab/campaign_training.csv
