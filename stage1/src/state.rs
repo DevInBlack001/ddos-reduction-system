@@ -39,7 +39,12 @@ pub const DEFAULT_ENTROPY_MIN_PACKETS: usize = 100;
 pub const DEFAULT_MAX_TRACKED_FLOWS: usize = 8192;
 pub const DEFAULT_EMERGENCY_VOLUME_SIGMA: f64 = 10.0;
 pub const DEFAULT_ENTROPY_K_FALLBACK: f64 = 0.8;
-pub const DEFAULT_RATE_SIGMA_CEILING_RATIO: f64 = 0.2;
+/// Was 0.2, below `DEFAULT_RATE_SIGMA_FLOOR_RATIO` (0.24), so
+/// `raw.max(floor).min(ceiling)` always resolved to the ceiling and the rate
+/// boundary could never adapt. 0.40 is an unmeasured starting point, not a
+/// calibrated value: Stage B reruns `calibrate.py` against real traffic to
+/// replace it. See `docs/roadmap.md`.
+pub const DEFAULT_RATE_SIGMA_CEILING_RATIO: f64 = 0.40;
 pub const DEFAULT_RATE_SIGMA_CEILING_FLOOR: f64 = 10000.0;
 pub const DEFAULT_OUTLIER_SIGMA: f64 = 5.0;
 pub const DEFAULT_RATE_MEAN_CAP: f64 = 10000.0;
