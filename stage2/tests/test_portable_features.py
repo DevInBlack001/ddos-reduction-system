@@ -1,4 +1,6 @@
+import contextlib
 import importlib
+import io
 import os
 import sys
 import unittest
@@ -95,7 +97,7 @@ class TrainingScriptTests(unittest.TestCase):
             self.assertTrue(getattr(module, path_attr).endswith(f"{stem}.joblib"), name)
 
     def test_an_unknown_feature_set_stops_the_training_script(self):
-        with self.assertRaises(SystemExit):
+        with self.assertRaises(SystemExit), contextlib.redirect_stdout(io.StringIO()):
             self.load("train", "global")
 
     def tearDown(self):
