@@ -1,0 +1,45 @@
+#!/bin/bash
+# Flash Crowd label. The closest-to-DDoS Flash Crowd in this set: only two
+# NAT addresses and enough concurrent clients to push rate and dominance
+# into the same range attack_mp/fingerprint_chaos produce, deliberately
+# matched rather than left to chance. Every request is still a real,
+# completed HTTP exchange from a real TCP stack, which is the only thing
+# left to tell this apart from a concentrated flood once rate and dominance
+# overlap. Run on the crowd host.
+#
+# Usage: sudo ./nat_crowd_dense [targets_file] [source_ips_file] [duration_s] [clients_per_address]
+
+set -e
+TARGETS_FILE="${1:-/tmp/targets.txt}"
+SOURCES_FILE="${2:-/tmp/source_ips.txt}"
+DURATION="${3:-300}"
+CLIENTS_PER_ADDR="${4:-25}"
+
+mapfile -t TARGETS < "$TARGETS_FILE"
+mapfile -t ALL_ADDRS < "$SOURCES_FILE"
+NAT_ADDRS=("${ALL_ADDRS[@]:0:2}")
+[[ ${#NAT_ADDRS[@]} -eq 0 ]] && NAT_ADDRS=("${ALL_ADDRS[@]}")
+END=$((SECONDS + DURATION))
+PIDS=()
+
+client_loop() {
+    local src="$1"
+    while [[ $SECONDS -lt $END ]]; do
+        target="${TARGETS[$((RANDOM % ${#TARGETS[@]}))]}"
+        dst_ip="${target%%:*}"
+        dst_port="${target##*:}"
+        curl -s --interface "$src" -o /dev/null "http://${dst_ip}:${dst_port}/" || true
+        sleep "0.0$((RANDOM % 9 + 1))"
+    done
+}
+
+for src in "${NAT_ADDRS[@]}"; do
+    for ((c = 0; c < CLIENTS_PER_ADDR; c++)); do
+        client_loop "$src" &
+        PIDS+=($!)
+    done
+done
+
+echo "nat_crowd_dense: ${#PIDS[@]} clients across ${#NAT_ADDRS[@]} NAT addresses, ${DURATION}s"
+wait "${PIDS[@]}" 2>/dev/null || true
+echo "Done."

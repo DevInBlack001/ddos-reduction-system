@@ -245,3 +245,8 @@ benchmark-live-results/
 scripts/benchmark_live.env
 scripts/*.env
 !scripts/benchmark_live.example.env
+
+# Thesis synopsis drafts
+/synopsis/
+lab/lab.conf
+lab/campaign_training.csv
