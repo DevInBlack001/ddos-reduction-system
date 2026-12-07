@@ -38,66 +38,77 @@ push_scripts() {
         "$TRAFFIC_GEN_DIR"/scenarios/{low_and_slow,pulse_flood,proto_shift,port_fixed_flood,fingerprint_chaos} \
         "$ATTACKER_HOST:/usr/local/bin/"
     attacker 'chmod +x /usr/local/bin/attack_mp /usr/local/bin/low_and_slow /usr/local/bin/pulse_flood /usr/local/bin/proto_shift /usr/local/bin/port_fixed_flood /usr/local/bin/fingerprint_chaos'
-    scp -i "$CROWD_KEY" "$TRAFFIC_GEN_DIR"/scenarios/nat_crowd "$TRAFFIC_GEN_DIR"/scenarios/nat_crowd_dense "$CROWD_HOST:/usr/local/bin/"
-    crowd 'chmod +x /usr/local/bin/nat_crowd /usr/local/bin/nat_crowd_dense'
+    scp -i "$CROWD_KEY" "$TRAFFIC_GEN_DIR"/scenarios/nat_crowd "$TRAFFIC_GEN_DIR"/scenarios/nat_crowd_dense "$TRAFFIC_GEN_DIR"/scenarios/normal_mix "$CROWD_HOST:/usr/local/bin/"
+    crowd 'chmod +x /usr/local/bin/nat_crowd /usr/local/bin/nat_crowd_dense /usr/local/bin/normal_mix'
 }
 
 setup_fixtures() {
     log "writing targets/source files on attacker and crowd hosts"
+    # ~200 address pool, split by what each class needs: DDoS gets the most
+    # because a forged source costs nothing (no interface, no cost per
+    # address). Flash Crowd and Normal need real, locally-bound addresses
+    # (curl --interface has to complete a genuine handshake), so they get
+    # a real but smaller pool each: 50 and 30, on ranges that don't collide
+    # with any real host on this subnet (.3 gateway, .104 attacker, .250
+    # crowd itself).
     attacker "echo '${VICTIM_IP}:${VICTIM_PORT}' > /tmp/targets.txt
-              for i in \$(seq 1 50); do echo 198.51.100.\$i; done > /tmp/source_ips.txt"
+              for i in \$(seq 1 120); do echo 198.51.100.\$i; done > /tmp/source_ips.txt"
 
-    # nat_crowd[/..._dense] need real, locally-bound addresses (curl --interface),
-    # not spoofed ones. Add a few aliases on the crowd host's own primary
-    # interface and tear them down when the campaign ends.
     crowd '
         IFACE=$(ip -4 route show default | awk "{print \$5; exit}")
-        BASE_IP=$(ip -4 addr show "$IFACE" | awk "/inet /{print \$2}" | cut -d/ -f1)
+        BASE_IP=$(ip -4 addr show "$IFACE" | awk "/inet /{print \$2; exit}" | cut -d/ -f1)
         PREFIX=$(echo "$BASE_IP" | cut -d. -f1-3)
-        rm -f /tmp/crowd_source_ips.txt
-        for i in 251 252 253 254; do
+        rm -f /tmp/fc_source_ips.txt /tmp/normal_source_ips.txt
+        for i in $(seq 120 169); do
             ip addr add "${PREFIX}.${i}/32" dev "$IFACE" 2>/dev/null || true
-            echo "${PREFIX}.${i}" >> /tmp/crowd_source_ips.txt
+            echo "${PREFIX}.${i}" >> /tmp/fc_source_ips.txt
         done
-        echo "crowd aliases: $(cat /tmp/crowd_source_ips.txt | tr "\n" " ")"
+        for i in $(seq 170 199); do
+            ip addr add "${PREFIX}.${i}/32" dev "$IFACE" 2>/dev/null || true
+            echo "${PREFIX}.${i}" >> /tmp/normal_source_ips.txt
+        done
+        echo "crowd aliases: $(wc -l < /tmp/fc_source_ips.txt) Flash Crowd, $(wc -l < /tmp/normal_source_ips.txt) Normal"
     '
     crowd "echo '${VICTIM_IP}:${VICTIM_PORT}' > /tmp/targets.txt"
 
     log "starting a plain HTTP listener on the victim host (port ${VICTIM_PORT})"
     victim "pkill -f 'nc -l' 2>/dev/null
-            nohup sh -c 'while true; do printf \"HTTP/1.1 200 OK\r\n\r\nok\" | nc -l -p ${VICTIM_PORT}; done' >/root/nc_http.log 2>&1 & disown"
+            nohup sh -c 'while true; do printf \"HTTP/1.1 200 OK\r\n\r\nok\" | nc -l -p ${VICTIM_PORT}; done' >/root/nc_http.log 2>&1 &"
 }
 
 teardown_fixtures() {
     crowd '
         IFACE=$(ip -4 route show default | awk "{print \$5; exit}")
-        BASE_IP=$(ip -4 addr show "$IFACE" | awk "/inet /{print \$2}" | cut -d/ -f1)
+        BASE_IP=$(ip -4 addr show "$IFACE" | awk "/inet /{print \$2; exit}" | cut -d/ -f1)
         PREFIX=$(echo "$BASE_IP" | cut -d. -f1-3)
-        for i in 251 252 253 254; do ip addr del "${PREFIX}.${i}/32" dev "$IFACE" 2>/dev/null || true; done
+        for i in $(seq 120 199); do ip addr del "${PREFIX}.${i}/32" dev "$IFACE" 2>/dev/null || true; done
     '
     victim "pkill -f 'nc -l' 2>/dev/null" || true
 }
 
 start_stage1() {
     local label="$1"
-    gw "pkill -f 'ddos_stage1 --interface' 2>/dev/null; sleep 1
+    gw "pkill -x ddos_stage1 2>/dev/null; sleep 1
         rm -f /var/lib/ddos_stage1/baselines.json
         nohup /usr/local/bin/ddos_stage1 --interface '${GW_INGRESS_IFACE}' --egress-interface '${GW_EGRESS_IFACE}' \
             --victim-ips '${VICTIM_IP}' --label ${label} --train-csv '${REMOTE_TRAIN_CSV}' \
-            --capture-mode kernel ${STAGE1_TUNING} --auto-debug > /root/campaign_session.log 2>&1 & disown"
+            --capture-mode kernel ${STAGE1_TUNING} > /root/campaign_session.log 2>&1 &"
     sleep 2
 }
 
-stop_stage1() { gw "pkill -f 'ddos_stage1 --interface' 2>/dev/null" || true; sleep 2; }
+stop_stage1() { gw "pkill -x ddos_stage1 2>/dev/null" || true; sleep 2; }
 set_label()   { gw "echo $1 | tee /run/ddos_stage1/train_label"; }
 wait_warmup() { log "warming up (${WARMUP_S:-260}s)..."; sleep "${WARMUP_S:-260}"; }
 
 session_normal() {
-    log "=== Normal session $1 ==="
+    local n="$1" profile="$2"
+    log "=== Normal session $n (profile=$profile) ==="
     start_stage1 0
+    crowd "nohup /usr/local/bin/normal_mix /tmp/targets.txt /tmp/normal_source_ips.txt 400 $profile >/root/normal_session.log 2>&1 &"
     wait_warmup
     log "capturing normal traffic (120s)..."
     sleep 120
+    crowd 'pkill -f normal_mix 2>/dev/null; pkill curl 2>/dev/null' || true
     stop_stage1
 }
 
@@ -106,7 +117,7 @@ session_flash_crowd() {
     log "=== Flash Crowd session $n ($script, rate=$rate) ==="
     start_stage1 0
     wait_warmup
-    crowd "nohup /usr/local/bin/$script /tmp/targets.txt /tmp/crowd_source_ips.txt 150 $rate >/root/crowd_session.log 2>&1 & disown"
+    crowd "nohup /usr/local/bin/$script /tmp/targets.txt /tmp/fc_source_ips.txt 150 $rate >/root/crowd_session.log 2>&1 &"
     sleep 25
     set_label 1
     sleep 90
@@ -122,7 +133,7 @@ session_ddos() {
     log "=== DDoS session $n ($script) ==="
     start_stage1 0
     wait_warmup
-    attacker "nohup /usr/local/bin/$script /tmp/targets.txt /tmp/source_ips.txt $args >/root/attack_session.log 2>&1 & disown"
+    attacker "nohup /usr/local/bin/$script /tmp/targets.txt /tmp/source_ips.txt $args >/root/attack_session.log 2>&1 &"
     sleep 25
     set_label 2
     sleep 120
@@ -138,7 +149,10 @@ gw 'systemctl stop ddos-stage1' || true
 push_scripts
 setup_fixtures
 
-for n in 1 2 3 4; do session_normal "$n"; sleep 15; done
+session_normal 1 1; sleep 15   # sparse
+session_normal 2 2; sleep 15   # moderate
+session_normal 3 3; sleep 15   # bursty_legit
+session_normal 4 4; sleep 15   # steady_low
 
 session_flash_crowd 1 nat_crowd "15"
 session_flash_crowd 2 nat_crowd_dense "25"

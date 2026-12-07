@@ -1,0 +1,61 @@
+#!/bin/bash
+# Normal label. Real HTTP clients at one of four distinct legitimate
+# profiles, so "Normal" is not learned from one narrow rate/pattern but
+# from genuinely different ordinary traffic shapes. Run on the crowd host.
+#
+# Usage: sudo ./normal_mix [targets_file] [source_ips_file] [duration_s] [profile]
+#
+# Profiles:
+#   1 sparse        a couple of clients, slow, steady pace
+#   2 moderate       several clients at an everyday pace
+#   3 bursty_legit   real usage bursts (a meeting starts, a page goes around)
+#                    separated by quiet gaps, still every request completed
+#   4 steady_low     a single client, near-idle heartbeat pace
+
+set -e
+TARGETS_FILE="${1:-/tmp/targets.txt}"
+SOURCES_FILE="${2:-/tmp/source_ips.txt}"
+DURATION="${3:-300}"
+PROFILE="${4:-1}"
+
+mapfile -t TARGETS < "$TARGETS_FILE"
+mapfile -t ALL_ADDRS < "$SOURCES_FILE"
+END=$((SECONDS + DURATION))
+
+client_loop() {
+    local src="$1" min_sleep="$2" max_sleep="$3"
+    while [[ $SECONDS -lt $END ]]; do
+        target="${TARGETS[$((RANDOM % ${#TARGETS[@]}))]}"
+        dst_ip="${target%%:*}"
+        dst_port="${target##*:}"
+        curl -s --interface "$src" -o /dev/null "http://${dst_ip}:${dst_port}/" || true
+        sleep "$(awk -v a="$min_sleep" -v b="$max_sleep" -v r="$RANDOM" 'BEGIN{srand(r); print a+rand()*(b-a)}')"
+    done
+}
+
+PIDS=()
+case "$PROFILE" in
+    1) # sparse: 2 clients, 2-5s between requests
+        for src in "${ALL_ADDRS[@]:0:2}"; do client_loop "$src" 2 5 & PIDS+=($!); done
+        ;;
+    2) # moderate: 8 clients, 0.5-1.5s between requests
+        for src in "${ALL_ADDRS[@]:0:8}"; do client_loop "$src" 0.5 1.5 & PIDS+=($!); done
+        ;;
+    3) # bursty_legit: alternating 15-client bursts and quiet gaps
+        while [[ $SECONDS -lt $END ]]; do
+            BPIDS=()
+            for src in "${ALL_ADDRS[@]:0:15}"; do client_loop "$src" 0.1 0.4 & BPIDS+=($!); done
+            sleep 20
+            kill "${BPIDS[@]}" 2>/dev/null || true
+            wait "${BPIDS[@]}" 2>/dev/null || true
+            sleep 25
+        done
+        ;;
+    4) # steady_low: 1 client, slow heartbeat
+        for src in "${ALL_ADDRS[@]:0:1}"; do client_loop "$src" 4 8 & PIDS+=($!); done
+        ;;
+esac
+
+echo "normal_mix: profile $PROFILE, ${DURATION}s"
+wait "${PIDS[@]}" 2>/dev/null || true
+echo "Done."
