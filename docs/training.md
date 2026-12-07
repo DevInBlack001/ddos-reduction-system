@@ -634,5 +634,10 @@ automatic labeling agreement check compares two models and needs both on the sam
 representation. Stage 2 loads only the default model files today.
 
 `scripts/loso_scaled_validation.py` checks portability: leave one session out, with
-scaling applied only to the held-out session. The feature set has not been validated
-on the current training set yet, so it is not recommended for deployment.
+scaling applied only to the held-out session. In the simulated lab environment the
+raw feature set fell from 0.98 to 0.19 accuracy outside its own scale, and the
+portable set from 0.95 to 0.87. Removing `dominant_ip_ratio` cost nothing on the lab
+data but dropped accuracy to 0.52 under a synthetic shift in network layout, so all
+five scale-free columns stay in the set. The Isolation Forest has no evaluation
+against labels yet, and no second network or public dataset has been tested, so the
+set is not recommended for deployment.
