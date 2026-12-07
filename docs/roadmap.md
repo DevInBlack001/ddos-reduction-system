@@ -225,11 +225,10 @@ session-boundary detection stays intact.
 ### Open item stages
 
 Everything currently open, not only the versioned milestones below, laid
-out as numbered stages the way the CTI platform project tracks its own
-build: priority, difficulty, and what each stage needs before it can
-start. A stage with an open dependency is blocked until that dependency's
-row is done; stages with no dependency can run in any order or in
-parallel.
+out as numbered stages: priority, difficulty, and what each stage needs
+before it can start. A stage with an open dependency is blocked until
+that dependency's row is done; stages with no dependency can run in any
+order or in parallel.
 
 | # | Stage | What it delivers | Priority | Difficulty | Needs |
 | --- | --- | --- | --- | --- | --- |
