@@ -1,0 +1,39 @@
+# Lab VM locations for lab/run_campaign.sh and friends.
+#
+# Copy this file to lab.conf (gitignored, never committed) and fill in your
+# own lab's addresses, SSH key paths, and victim target. Every script in
+# this directory sources lab.conf and nothing else, so this is the only
+# file that needs to change to point the automation at a different lab.
+
+# The gateway running Stage 1 and Stage 2.
+GW_HOST="root@gateway.lab.example"
+GW_KEY="$HOME/.ssh/lab_gateway"
+# Ingress (attacker-facing) and egress (victim-facing) interface names on
+# the gateway, as seen by `ip link`.
+GW_INGRESS_IFACE="eth0"
+GW_EGRESS_IFACE="eth1"
+
+# The host that generates attack traffic (SYN/UDP/ICMP floods).
+ATTACKER_HOST="root@attacker.lab.example"
+ATTACKER_KEY="$HOME/.ssh/lab_attacker"
+
+# The host that generates legitimate crowd/surge traffic.
+CROWD_HOST="root@crowd.lab.example"
+CROWD_KEY="$HOME/.ssh/lab_crowd"
+
+# The protected host Stage 1 is watching, and the SSH key to reach it
+# directly (only needed if a script starts a listener on it).
+VICTIM_HOST="root@victim.lab.example"
+VICTIM_KEY="$HOME/.ssh/lab_victim"
+VICTIM_IP="10.0.0.20"
+VICTIM_PORT=80
+
+# Tuning flags passed straight to ddos_stage1 for a capture run. Match
+# whatever this lab's own calibrate.py run already produced; these
+# defaults are the sensor's own compiled-in starting points, not a proven
+# value for any particular network.
+STAGE1_TUNING="--rate-sigma-floor 3.2 --entropy-sigma-floor 0.0769 --entropy-sigma-ceiling 0.2307 --k 2.5"
+
+# Where the capture lands on the gateway, and where to copy it locally
+# once a campaign finishes.
+REMOTE_TRAIN_CSV="/root/campaign_training.csv"
