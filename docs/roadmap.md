@@ -222,6 +222,26 @@ session-boundary detection stays intact.
 
 ## Planned
 
+### Open item stages
+
+Everything currently open, not only the versioned milestones below, laid
+out as numbered stages the way the CTI platform project tracks its own
+build: priority, difficulty, and what each stage needs before it can
+start. A stage with an open dependency is blocked until that dependency's
+row is done; stages with no dependency can run in any order or in
+parallel.
+
+| # | Stage | What it delivers | Priority | Difficulty | Needs |
+| --- | --- | --- | --- | --- | --- |
+| A | Rate boundary ratio defaults | `--rate-sigma-floor-ratio` (0.24) defaults above `--rate-sigma-ceiling-ratio` (0.2), so `raw.max(floor).min(ceiling)` always resolves to the ceiling and the rate boundary cannot adapt regardless of deployment. A compiled-default bug, not a deployment one; fix the defaults in `stage1/src/analysis.rs`, not a tuning file | Core | Easy | Nothing |
+| B | Gateway recalibration | The gateway VM's `tuning.env` was derived 2026-09-18, before the interface-naming fix that had Stage 1 crash-looping since the QEMU migration; every window since has been uncaptured. Rerun `scripts/calibrate.py` against real traffic now that Stage 1 is stable | Core | Easy | A, a stable Stage 1 (done 2026-12-07) |
+| C | Lab capture campaign | `lab/run_campaign.sh`: 4 Normal, 4 Flash Crowd, 6 DDoS sessions against the real lab VMs, deliberately varying every feature (source spread, TTL, source port, TCP fingerprint, burst shape) rather than only rate and protocol, with two Flash Crowd sessions tuned to sit in the same rate/entropy/dominance range as the DDoS sessions so the classifier can't shortcut on one feature | Core | Medium | A stable Stage 1 |
+| D | Dataset merge and retrain | Merge the campaign's `campaign_training.csv` into the canonical training set per `docs/training.md`'s Clean Rule and session-boundary check, then retrain all three models (`train.py`, `train_isolation_forest.py`, `train_second_model.py`) and rerun LOSO | Core | Easy | C |
+| E | Isolation Forest LOSO evaluation, portable set | The portable feature set (`FLOD_FEATURE_SET=portable`) has LOSO results for the RandomForest; the Isolation Forest has not been held to the same standard yet | Core | Easy | D |
+| F | Second lab baseline at a different traffic scale | One real lab gives one baseline draw per label; generalization needs at least a second, independent one at a different ambient traffic level | Stretch | Easy | D |
+| G | CIC-DDoS2019 replay | Replay the dataset's PCAPs (not its CSVs, which carry CICFlowMeter per-flow features, not FLOD's per-window ones) through Stage 1's own pcap backend to produce FLOD-native features, labelled Normal/DDoS only (CIC has no Flash Crowd class) | Stretch | Medium | Nothing (download in progress) |
+| H | Merge `experiment/generalized-training` to master | Once C and D pass and both test suites are green on the gateway, merge and tag per this file's own branching rule | Core | Easy | C, D, a clean `scripts/test.sh` run on the gateway |
+
 V11 through V16 below are ordered by difficulty, easiest first, so the
 milestone number is a build-order estimate that carries no ranking of
 importance. Kernel level work has consistently been the most expensive
