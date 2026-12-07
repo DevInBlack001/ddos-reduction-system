@@ -341,32 +341,54 @@ def main():
               "Every label needs at least one more independent session before tree depth "
               f"can be validated. Falling back to an UNVALIDATED default max_depth={best_depth}.")
     else:
+        # Each fold's fit is independent of every other fold at a given
+        # depth, so folds run concurrently instead of one after another.
+        # Every fold still fits its own RandomForestClassifier(random_state=42)
+        # on exactly the same train/test split as before: this only changes
+        # wall-clock time, not which depth gets selected or any reported
+        # number. n_jobs=-1 inside a single fit already saturates every
+        # core, which is why running one fold at a time underused the
+        # machine: 8 cores doing one fit's tree-building instead of several
+        # smaller fits at once. FOLD_WORKERS caps how many folds run at
+        # once; each fold's own forest gets FOLD_INNER_JOBS threads.
+        FOLD_WORKERS = min(8, (os.cpu_count() or 4))
+        FOLD_INNER_JOBS = max(1, (os.cpu_count() or 4) // FOLD_WORKERS)
+
+        def _fit_one_fold(sess_id, depth):
+            test_df = df[df["session_id"] == sess_id]
+            train_df = df[df["session_id"] != sess_id]
+            label = test_df[LABEL_COL].iloc[0]
+
+            X_fold_train, y_fold_train = balance_classes(train_df[FEATURE_COLS], train_df[LABEL_COL])
+            X_fold_test, y_fold_test = test_df[FEATURE_COLS], test_df[LABEL_COL]
+
+            fold_clf = RandomForestClassifier(
+                n_estimators=100, max_depth=depth, random_state=42, n_jobs=FOLD_INNER_JOBS
+            )
+            fold_clf.fit(X_fold_train, y_fold_train)
+            fold_proba = fold_clf.predict_proba(X_fold_test)
+            y_fold_pred = fold_clf.classes_[np.argmax(fold_proba, axis=1)]
+            acc = (y_fold_pred == y_fold_test.values).mean()
+            return sess_id, label, len(test_df), acc, y_fold_test.values, y_fold_pred, fold_proba, fold_clf.classes_
+
         candidates = []  # (depth, overall_acc, confident_share, fold_true, fold_pred, per_session)
         for depth in CANDIDATE_MAX_DEPTHS:
-            fold_true, fold_pred, per_session = [], [], []
-            fold_probas = []
-            for sess_id in eligible_sessions:
-                test_df = df[df["session_id"] == sess_id]
-                train_df = df[df["session_id"] != sess_id]
-                label = test_df[LABEL_COL].iloc[0]
+            fold_results = joblib.Parallel(n_jobs=FOLD_WORKERS)(
+                joblib.delayed(_fit_one_fold)(sess_id, depth) for sess_id in eligible_sessions
+            )
 
-                X_fold_train, y_fold_train = balance_classes(train_df[FEATURE_COLS], train_df[LABEL_COL])
-                X_fold_test, y_fold_test = test_df[FEATURE_COLS], test_df[LABEL_COL]
-
-                fold_clf = RandomForestClassifier(n_estimators=100, max_depth=depth, random_state=42, n_jobs=-1)
-                fold_clf.fit(X_fold_train, y_fold_train)
-                fold_proba = fold_clf.predict_proba(X_fold_test)
-                y_fold_pred = fold_clf.classes_[np.argmax(fold_proba, axis=1)]
-                fold_probas.append(fold_proba)
-
-                acc = (y_fold_pred == y_fold_test.values).mean()
-                per_session.append((sess_id, label, len(test_df), acc))
-                fold_true.extend(y_fold_test.values)
-                fold_pred.extend(y_fold_pred)
+            fold_true, fold_pred, per_session, fold_probas = [], [], [], []
+            fold_classes = None
+            for sess_id, label, n, acc, y_true, y_pred, proba, classes in fold_results:
+                per_session.append((sess_id, label, n, acc))
+                fold_true.extend(y_true)
+                fold_pred.extend(y_pred)
+                fold_probas.append(proba)
+                fold_classes = classes  # identical across folds, same label set every time
 
             overall_acc = float(np.mean(np.array(fold_true) == np.array(fold_pred)))
             share = confident_share(
-                fold_true, np.vstack(fold_probas), fold_clf.classes_, AUTO_LABEL_CONFIDENCE_THRESHOLD
+                fold_true, np.vstack(fold_probas), fold_classes, AUTO_LABEL_CONFIDENCE_THRESHOLD
             )
             print(f"[+] max_depth={depth}: LOSO accuracy={overall_acc:.3f}, "
                   f"held-out rows correct at >={AUTO_LABEL_CONFIDENCE_THRESHOLD:.2f} confidence={share:.3f}")
