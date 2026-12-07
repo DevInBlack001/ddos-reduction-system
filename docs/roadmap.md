@@ -437,6 +437,32 @@ design needs an answer for how those features are produced inside the
 kernel. Third, program size: a forest of trees per window has to fit the
 verifier's instruction and stack limits.
 
+Design direction, from a review of published kernel inference work. The
+literature has compiled trees and forests in eBPF, and kernel and user space
+DDoS splits where the kernel only counts and drops, but no measured design in
+which a light kernel model decides clear cases and hands uncertain ones to a
+full forest. V16 can take that shape:
+
+- A small tree, or a few trees each on one feature group, decides confident
+  windows in the kernel. A window that lands in an impure leaf, or splits the
+  vote, goes up to the user space forest, which keeps the final say. The share
+  handed up and the cost of the hand-off are measured, not assumed.
+- The kernel tree keeps all three classes. A flash crowd must not be dropped
+  because the fast path only knows attack and normal.
+- Cut-offs are whole numbers written to a map by user space, which keeps all
+  floating point work. A percent of baseline test becomes a cross
+  multiplication (`rate * 100 > baseline * cutoff`). A tree held in a map
+  changes without a reload; two model slots and a switch avoid a half written
+  model being read.
+- Before new cut-offs go live, the same saved windows are replayed through the
+  float model and the whole number model, and the number of disagreements must
+  stay under a set limit.
+- Maps are per CPU and user space sums them today. A kernel side window
+  snapshot needs `bpf_map_lookup_percpu_elem` (kernel 6.0 or later) or a BPF
+  timer program.
+- Egress stays out of the kernel model for the same reason it stays out of
+  detection today.
+
 Suggested order of work: prototype on its own branch after V12 lands, and
 prove that the kernel output matches the user space model before anything
 else. Treat the prototype as exploration. It becomes a committed milestone
@@ -480,9 +506,22 @@ traffic on a network with a different rate or address pool. `FLOD_FEATURE_SET=po
 trains on baseline-relative features instead (`rate_z`, `rate_ratio`, `entropy_z`,
 plus the existing scale-free ratios), for all three models, and writes
 `_portable` model files. The default stays `local`. It is developed on the
-`experiment/generalized-training` branch and not merged. What remains is
-validating it on the current training set, see
+`experiment/generalized-training` branch and not merged. In the simulated lab
+environment, with the held-out session rescaled to other traffic levels, the
+raw feature set fell from 0.98 to 0.19 accuracy and the portable set from 0.95
+to 0.87. What remains: an evaluation of the Isolation Forest against labels,
+a second lab baseline at a different traffic level, and a replay of the public
+CIC-DDoS2019 dataset through Stage 1. See
 [Portable features](training.md#portable-features).
+
+**Traffic scenarios beyond rate.** Most lab generators vary volume, which
+teaches the models that a high rate means an attack. Scenarios where the rate
+is held equal and other features must decide are needed: a spoofed flood at
+the volume of a flash crowd, a low and slow flood, a pulsing flood, a constant
+rate protocol shift, a flash crowd behind a few large NAT addresses, a slow
+poisoning ramp, and each of these at several baseline levels. Each scenario
+needs a volume matched pair with opposite labels. The generators live in
+`traffic-gen/`.
 
 **A possible future as a plugin for other platforms.** No milestone number,
 and not a commitment: a direction to keep in mind. FLOD runs today as its own
