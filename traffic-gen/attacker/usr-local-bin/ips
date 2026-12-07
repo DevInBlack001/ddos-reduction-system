@@ -1,0 +1,24 @@
+#!/bin/sh
+# Assigns N IPs via iproute2 on this machine, for use as attacker or
+# flash-crowd sources. Run separately on each VM with its own subnet.
+#
+# Usage: sudo ./assign_ips.sh <subnet_base> <count> <iface>
+# Example: sudo ./assign_ips.sh 10.0.1 50 eth0
+
+set -e
+SUBNET_BASE="${1:-192.168.15}"
+COUNT="${2:-100}"
+IFACE="${3:-eth0}"
+START="${4:-105}"
+STATE_FILE="/tmp/source_ips.txt"
+
+> "$STATE_FILE"
+
+END=$((START + COUNT - 1))
+for i in $(seq "$START" "$END"); do
+    IP="${SUBNET_BASE}.${i}"
+    ip addr add "${IP}/24" dev "$IFACE" 2>/dev/null || true
+    echo "$IP" >> "$STATE_FILE"
+done
+
+echo "Assigned $COUNT IPs on $IFACE, written to $STATE_FILE"

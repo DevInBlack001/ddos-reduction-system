@@ -1,0 +1,44 @@
+#!/bin/bash
+# One source IP, all protocols (SYN + UDP + ICMP), against ALL targets
+# simultaneously -- the maximal single-source case: lowest possible
+# source entropy, but maximum protocol and target diversity.
+#
+# Usage: ./single_source_multi_target_multi_protocol.sh <source_ip> [targets_file] [duration_seconds]
+# Example: ./single_source_multi_target_multi_protocol.sh 192.168.15.50 /tmp/targets.txt 30
+
+set -e
+SRC="$1"
+TARGETS_FILE="${2:-/tmp/targets.txt}"
+DURATION="${3:-30}"
+
+if [[ -z "$SRC" ]]; then
+    echo "Usage: $0 <source_ip> [targets_file] [duration]" >&2
+    exit 1
+fi
+
+mapfile -t TARGETS < "$TARGETS_FILE"
+PROTOCOLS=("syn" "udp" "icmp")
+PIDS=()
+
+for target in "${TARGETS[@]}"; do
+    dst_ip="${target%%:*}"
+    dst_port="${target##*:}"
+
+    hping3 -S -p "$dst_port" -a "$SRC" "$dst_ip" \
+        > "/tmp/ssmtmp_${dst_ip}_syn.log" 2>&1 &
+    PIDS+=($!)
+
+    hping3 --udp -p "$dst_port" -a "$SRC" "$dst_ip" \
+        > "/tmp/ssmtmp_${dst_ip}_udp.log" 2>&1 &
+    PIDS+=($!)
+
+    hping3 --icmp -a "$SRC" "$dst_ip" \
+        > "/tmp/ssmtmp_${dst_ip}_icmp.log" 2>&1 &
+    PIDS+=($!)
+done
+
+echo "Started ${#PIDS[@]} floods (${#PROTOCOLS[@]} protocols x ${#TARGETS[@]} targets) from single source ${SRC}."
+sleep "$DURATION"
+
+kill "${PIDS[@]}" 2>/dev/null || true
+echo "Done."

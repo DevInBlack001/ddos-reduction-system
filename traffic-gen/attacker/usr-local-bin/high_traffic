@@ -1,0 +1,57 @@
+#!/bin/bash
+# Flash-crowd machine: curl loop from every assigned source IP against
+# the 5 targets, simulating a legitimate traffic surge (label 1).
+#
+# Two modes:
+#   even   - all sources hit at roughly the same rate (your existing
+#            approach; note this structurally caps dominant_ip_ratio
+#            around ~0.3, so it will never look "hot-sourced")
+#   hot    - one source IP sends much more than the rest, synthesizing
+#            the missing "concentrated legit crowd" archetype your
+#            training data is missing
+#
+# Usage: sudo ./flash_crowd_curl.sh [even|hot] [targets_file] [source_ips_file] [duration_seconds]
+
+set -e
+MODE="${1:-even}"
+TARGETS_FILE="${2:-/tmp/targets.txt}"
+SOURCES_FILE="${3:-/tmp/source_ips.txt}"
+DURATION="${4:-300}"
+
+mapfile -t TARGETS < "$TARGETS_FILE"
+mapfile -t SOURCES < "$SOURCES_FILE"
+
+END=$((SECONDS + DURATION))
+PIDS=()
+
+crowd_worker() {
+    local src="$1"
+    local delay="$2"
+    while [[ $SECONDS -lt $END ]]; do
+        target="${TARGETS[$((RANDOM % ${#TARGETS[@]}))]}"
+        dst_ip="${target%%:*}"
+        dst_port="${target##*:}"
+        curl -s --interface "$src" -o /dev/null "http://${dst_ip}:${dst_port}/"
+        sleep "$delay"
+    done
+}
+
+i=0
+for src in "${SOURCES[@]}"; do
+    if [[ "$MODE" == "hot" && "$i" -eq 0 ]]; then
+        # First source is the "power user" -- much shorter delay, so it
+        # dominates the request share while everyone else stays modest.
+        delay="0.05"
+    else
+        # Everyone else: normal-ish crowd pacing, some jitter.
+        delay=$(awk -v min=0.3 -v max=1.0 'BEGIN{srand(); print min+rand()*(max-min)}')
+    fi
+
+    crowd_worker "$src" "$delay" &
+    PIDS+=($!)
+    i=$((i + 1))
+done
+
+echo "Started ${#PIDS[@]} curl crowd workers in '$MODE' mode for ${DURATION}s..."
+wait "${PIDS[@]}"
+echo "Done."
