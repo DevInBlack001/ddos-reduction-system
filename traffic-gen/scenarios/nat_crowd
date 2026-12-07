@@ -1,0 +1,41 @@
+#!/bin/bash
+# Flash Crowd label. Real HTTP clients behind a handful of addresses, as
+# behind a campus or carrier NAT. Source entropy is low and dominance is
+# high, which reads like a concentrated flood on rate and entropy alone,
+# but every request is a completed HTTP exchange from a real TCP stack.
+# Run on the crowd host.
+#
+# Usage: sudo ./nat_crowd [targets_file] [source_ips_file] [duration_s] [clients_per_address]
+
+set -e
+TARGETS_FILE="${1:-/tmp/targets.txt}"
+SOURCES_FILE="${2:-/tmp/source_ips.txt}"
+DURATION="${3:-300}"
+CLIENTS_PER_ADDR="${4:-15}"
+
+mapfile -t TARGETS < "$TARGETS_FILE"
+mapfile -t NAT_ADDRS < "$SOURCES_FILE"
+END=$((SECONDS + DURATION))
+PIDS=()
+
+client_loop() {
+    local src="$1"
+    while [[ $SECONDS -lt $END ]]; do
+        target="${TARGETS[$((RANDOM % ${#TARGETS[@]}))]}"
+        dst_ip="${target%%:*}"
+        dst_port="${target##*:}"
+        curl -s --interface "$src" -o /dev/null "http://${dst_ip}:${dst_port}/" || true
+        sleep "0.$((RANDOM % 9 + 1))"
+    done
+}
+
+for src in "${NAT_ADDRS[@]}"; do
+    for ((c = 0; c < CLIENTS_PER_ADDR; c++)); do
+        client_loop "$src" &
+        PIDS+=($!)
+    done
+done
+
+echo "nat_crowd: ${#PIDS[@]} clients across ${#NAT_ADDRS[@]} NAT addresses, ${DURATION}s"
+wait "${PIDS[@]}" 2>/dev/null || true
+echo "Done."
