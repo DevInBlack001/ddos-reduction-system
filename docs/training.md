@@ -121,6 +121,56 @@ gaps and packet counts, no unpaced flood mode, no full-silence stretch)
 produced real `sigma_r` variation across every label rather than a value
 pinned at the configured floor.
 
+### Source Pool Variety Across Sessions
+
+`low_and_slow`, `port_fixed_flood`, `fingerprint_chaos`, and
+`concentrated_flood` all draw their spoofed sources from the same
+`source_ips.txt` the lab scripts write on the attacker host. That pool used
+to be generated as a fixed, ordered sequence (`198.51.100.1` through
+`.120`) every single run, and `fingerprint_chaos`/`concentrated_flood` then
+always took the *first* few addresses from it rather than a random
+selection. Two campaigns run back to back, or a campaign repeated later,
+therefore attacked from literally the same addresses in literally the same
+order every time: no variety for the model to generalise across, the same
+shape of generator regularity the rate-pacing problem above already
+covers, just for the address dimension instead of the timing one.
+
+Fixed on both ends: the pool is now written as a random 120-address
+subset of the full `.1`-`.254` range, shuffled, so its membership and
+order differ every run (`seq 1 254 | shuf | head -120`), and
+`fingerprint_chaos`/`concentrated_flood` pick their smaller working subset
+with `shuf -n` from whatever pool they are handed instead of slicing the
+front of it. `low_and_slow` and `port_fixed_flood` already used the whole
+pool, so the pool-generation fix alone gives them a different source set
+per run without any change to the scripts themselves.
+
+### Structural-Signal Scenarios
+
+Three scenarios exist specifically to give a feature other than rate real
+separating power, because the original six-scenario set left `entropy`,
+`ttl_variance`, and `fingerprint_diversity` with almost no importance: most
+DDoS scenarios spoof broadly across the source pool to raise entropy, which
+is realistic for one attack family but leaves no scenario where low entropy
+itself is the signal, and TTL is only randomized by two of the six.
+
+- `concentrated_flood`: a handful of fixed, unspoofed sources at flood
+  rate, the classic shape entropy exists to catch, since every other DDoS
+  scenario in this set deliberately raises entropy instead.
+- `low_and_slow` and `port_fixed_flood`: already randomize TTL per packet;
+  repeating them gives `ttl_variance` more representation in the DDoS
+  class average than the one session each they got in the original
+  twelve-session campaign.
+- `fingerprint_chaos`: randomizes TCP window size and source port per
+  connection, the one scenario `fingerprint_diversity` can actually learn
+  from.
+
+Legitimate traffic's own `proto_ratio` used to read a flat 1.000 for every
+Flash Crowd and Normal row, since every client request was HTTP. `normal_mix`
+and `nat_crowd` now send an occasional UDP datagram (about 15% of requests)
+alongside the usual HTTP, so `proto_ratio` shows real variance on the
+benign classes instead of looking artificially cleaner than DDoS traffic
+on that feature alone.
+
 ## Training
 
 ```bash
