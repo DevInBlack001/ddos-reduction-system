@@ -24,7 +24,13 @@ client_loop() {
         target="${TARGETS[$((RANDOM % ${#TARGETS[@]}))]}"
         dst_ip="${target%%:*}"
         dst_port="${target##*:}"
-        curl -s --interface "$src" -o /dev/null "http://${dst_ip}:${dst_port}/" || true
+        if (( RANDOM % 100 < 15 )); then
+            # A real client's occasional non-HTTP traffic (DNS and the
+            # like), so legitimate traffic is not pinned at proto_ratio=1.0.
+            echo -n "q" | timeout 2 nc -u -s "$src" -w 1 "$dst_ip" 53 2>/dev/null || true
+        else
+            curl -s --interface "$src" -o /dev/null "http://${dst_ip}:${dst_port}/" || true
+        fi
         sleep "0.$((RANDOM % 9 + 1))"
     done
 }
