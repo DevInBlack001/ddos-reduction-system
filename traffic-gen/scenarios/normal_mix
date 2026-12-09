@@ -39,26 +39,38 @@ client_loop() {
     done
 }
 
+# Each profile's client count and burst/gap timing jitters +/-30% around
+# its documented base every invocation, and clients are a random subset
+# of the address pool rather than always its first N, so repeating the
+# same profile number does not repeat the same traffic shape.
+jitter_f() { awk -v v="$1" -v pct="${2:-30}" -v r="$RANDOM" 'BEGIN{srand(r); d=v*pct/100; print v - d + rand()*2*d}'; }
+jitter_i() { local v="$1" pct="${2:-30}"; local d=$(( v * pct / 100 )); [[ "$d" -lt 1 ]] && d=1; local x=$(( v - d + RANDOM % (2 * d + 1) )); [[ "$x" -lt 1 ]] && x=1; echo "$x"; }
+random_subset() { local n="$1"; printf '%s\n' "${ALL_ADDRS[@]}" | shuf -n "$n"; }
+
 PIDS=()
 case "$PROFILE" in
-    1) # sparse: 2 clients, 2-5s between requests
-        for src in "${ALL_ADDRS[@]:0:2}"; do client_loop "$src" 2 5 & PIDS+=($!); done
+    1) # sparse: ~2 clients, ~2-5s between requests
+        n=$(jitter_i 2); min=$(jitter_f 2); max=$(jitter_f 5)
+        while read -r src; do client_loop "$src" "$min" "$max" & PIDS+=($!); done < <(random_subset "$n")
         ;;
-    2) # moderate: 8 clients, 0.5-1.5s between requests
-        for src in "${ALL_ADDRS[@]:0:8}"; do client_loop "$src" 0.5 1.5 & PIDS+=($!); done
+    2) # moderate: ~8 clients, ~0.5-1.5s between requests
+        n=$(jitter_i 8); min=$(jitter_f 0.5); max=$(jitter_f 1.5)
+        while read -r src; do client_loop "$src" "$min" "$max" & PIDS+=($!); done < <(random_subset "$n")
         ;;
-    3) # bursty_legit: alternating 15-client bursts and quiet gaps
+    3) # bursty_legit: alternating ~15-client bursts and quiet gaps
+        n=$(jitter_i 15)
         while [[ $SECONDS -lt $END ]]; do
             BPIDS=()
-            for src in "${ALL_ADDRS[@]:0:15}"; do client_loop "$src" 0.1 0.4 & BPIDS+=($!); done
-            sleep 20
+            while read -r src; do client_loop "$src" 0.1 0.4 & BPIDS+=($!); done < <(random_subset "$n")
+            sleep "$(jitter_i 20)"
             kill "${BPIDS[@]}" 2>/dev/null || true
             wait "${BPIDS[@]}" 2>/dev/null || true
-            sleep 25
+            sleep "$(jitter_i 25)"
         done
         ;;
     4) # steady_low: 1 client, slow heartbeat
-        for src in "${ALL_ADDRS[@]:0:1}"; do client_loop "$src" 4 8 & PIDS+=($!); done
+        min=$(jitter_f 4); max=$(jitter_f 8)
+        while read -r src; do client_loop "$src" "$min" "$max" & PIDS+=($!); done < <(random_subset 1)
         ;;
 esac
 
