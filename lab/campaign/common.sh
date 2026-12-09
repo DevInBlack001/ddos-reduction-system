@@ -1,0 +1,90 @@
+# Shared helpers for the campaign session scripts (normal.sh,
+# flash_crowd.sh, ddos.sh): SSH wrappers, fixture setup/teardown, Stage 1
+# control, and the randomization helpers every session uses so no two
+# runs produce the same traffic fingerprint. Sourced by run_campaign.sh
+# after lab.conf, never run on its own.
+
+gw()       { ssh -i "$GW_KEY" -o ConnectTimeout=10 "$GW_HOST" "$@"; }
+attacker() { ssh -i "$ATTACKER_KEY" -o ConnectTimeout=10 "$ATTACKER_HOST" "$@"; }
+crowd()    { ssh -i "$CROWD_KEY" -o ConnectTimeout=10 "$CROWD_HOST" "$@"; }
+victim()   { ssh -i "$VICTIM_KEY" -o ConnectTimeout=10 "$VICTIM_HOST" "$@"; }
+
+log() { echo "[$(date +%H:%M:%S)] $*"; }
+
+# Draws a fresh value in [min, max] every call, so the campaign that runs
+# this script a second time, or a different campaign entirely, does not
+# repeat the same rate, duration, or burst shape for a given scenario.
+rand_range() { local min="$1" max="$2"; echo $(( min + RANDOM % (max - min + 1) )); }
+
+# Jitter a nominal value by +/-pct, for a sweep point that should stay near
+# its intended center (a deliberate pps or num_sources progression) but
+# still differ from the last time this exact sweep point ran.
+jitter() { local v="$1" pct="${2:-10}"; local d=$(( v * pct / 100 )); [[ "$d" -lt 1 ]] && d=1; echo $(( v - d + RANDOM % (2 * d + 1) )); }
+
+push_scripts() {
+    log "pushing generator scripts to attacker and crowd hosts"
+    scp -i "$ATTACKER_KEY" "$TRAFFIC_GEN_DIR"/attacker/attack_mp \
+        "$TRAFFIC_GEN_DIR"/scenarios/{low_and_slow,pulse_flood,proto_shift,port_fixed_flood,fingerprint_chaos,concentrated_flood} \
+        "$ATTACKER_HOST:/usr/local/bin/"
+    attacker 'chmod +x /usr/local/bin/attack_mp /usr/local/bin/low_and_slow /usr/local/bin/pulse_flood /usr/local/bin/proto_shift /usr/local/bin/port_fixed_flood /usr/local/bin/fingerprint_chaos /usr/local/bin/concentrated_flood'
+    scp -i "$CROWD_KEY" "$TRAFFIC_GEN_DIR"/scenarios/nat_crowd "$TRAFFIC_GEN_DIR"/scenarios/nat_crowd_dense "$TRAFFIC_GEN_DIR"/scenarios/normal_mix "$CROWD_HOST:/usr/local/bin/"
+    crowd 'chmod +x /usr/local/bin/nat_crowd /usr/local/bin/nat_crowd_dense /usr/local/bin/normal_mix'
+}
+
+setup_fixtures() {
+    log "writing targets/source files on attacker and crowd hosts"
+    # ~200 address pool, split by what each class needs: DDoS gets the most
+    # because a forged source costs nothing (no interface, no cost per
+    # address). Flash Crowd and Normal need real, locally-bound addresses
+    # (curl --interface has to complete a genuine handshake), so they get
+    # a real but smaller pool each: 50 and 30, on ranges that don't collide
+    # with any real host on this subnet (.3 gateway, .104 attacker, .250
+    # crowd itself).
+    attacker "echo '${VICTIM_IP}:${VICTIM_PORT}' > /tmp/targets.txt
+              seq 1 254 | shuf | head -120 | awk '{print \"198.51.100.\"\$1}' > /tmp/source_ips.txt"
+
+    crowd '
+        IFACE=$(ip -4 route show default | awk "{print \$5; exit}")
+        BASE_IP=$(ip -4 addr show "$IFACE" | awk "/inet /{print \$2; exit}" | cut -d/ -f1)
+        PREFIX=$(echo "$BASE_IP" | cut -d. -f1-3)
+        rm -f /tmp/fc_source_ips.txt /tmp/normal_source_ips.txt
+        for i in $(seq 120 169); do
+            ip addr add "${PREFIX}.${i}/32" dev "$IFACE" 2>/dev/null || true
+            echo "${PREFIX}.${i}" >> /tmp/fc_source_ips.txt
+        done
+        for i in $(seq 170 199); do
+            ip addr add "${PREFIX}.${i}/32" dev "$IFACE" 2>/dev/null || true
+            echo "${PREFIX}.${i}" >> /tmp/normal_source_ips.txt
+        done
+        echo "crowd aliases: $(wc -l < /tmp/fc_source_ips.txt) Flash Crowd, $(wc -l < /tmp/normal_source_ips.txt) Normal"
+    '
+    crowd "echo '${VICTIM_IP}:${VICTIM_PORT}' > /tmp/targets.txt"
+
+    log "starting a plain HTTP listener on the victim host (port ${VICTIM_PORT})"
+    victim "pkill -f 'nc -l' 2>/dev/null
+            nohup sh -c 'while true; do printf \"HTTP/1.1 200 OK\r\n\r\nok\" | nc -l -p ${VICTIM_PORT}; done' >/root/nc_http.log 2>&1 &"
+}
+
+teardown_fixtures() {
+    crowd '
+        IFACE=$(ip -4 route show default | awk "{print \$5; exit}")
+        BASE_IP=$(ip -4 addr show "$IFACE" | awk "/inet /{print \$2; exit}" | cut -d/ -f1)
+        PREFIX=$(echo "$BASE_IP" | cut -d. -f1-3)
+        for i in $(seq 120 199); do ip addr del "${PREFIX}.${i}/32" dev "$IFACE" 2>/dev/null || true; done
+    '
+    victim "pkill -f 'nc -l' 2>/dev/null" || true
+}
+
+start_stage1() {
+    local label="$1"
+    gw "pkill -x ddos_stage1 2>/dev/null; sleep 1
+        rm -f /var/lib/ddos_stage1/baselines.json
+        nohup /usr/local/bin/ddos_stage1 --interface '${GW_INGRESS_IFACE}' --egress-interface '${GW_EGRESS_IFACE}' \
+            --victim-ips '${VICTIM_IP}' --label ${label} --train-csv '${REMOTE_TRAIN_CSV}' \
+            --capture-mode kernel ${STAGE1_TUNING} > /root/campaign_session.log 2>&1 &"
+    sleep 2
+}
+
+stop_stage1() { gw "pkill -x ddos_stage1 2>/dev/null" || true; sleep 2; }
+set_label()   { gw "echo $1 | tee /run/ddos_stage1/train_label"; }
+wait_warmup() { log "warming up (${WARMUP_S:-260}s)..."; sleep "${WARMUP_S:-260}"; }

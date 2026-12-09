@@ -17,7 +17,7 @@ CLIENTS_PER_ADDR="${4:-25}"
 
 mapfile -t TARGETS < "$TARGETS_FILE"
 mapfile -t ALL_ADDRS < "$SOURCES_FILE"
-NAT_ADDRS=("${ALL_ADDRS[@]:0:2}")
+mapfile -t NAT_ADDRS < <(printf '%s\n' "${ALL_ADDRS[@]}" | shuf -n 2)
 [[ ${#NAT_ADDRS[@]} -eq 0 ]] && NAT_ADDRS=("${ALL_ADDRS[@]}")
 END=$((SECONDS + DURATION))
 PIDS=()
