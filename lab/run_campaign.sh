@@ -52,7 +52,7 @@ setup_fixtures() {
     # with any real host on this subnet (.3 gateway, .104 attacker, .250
     # crowd itself).
     attacker "echo '${VICTIM_IP}:${VICTIM_PORT}' > /tmp/targets.txt
-              for i in \$(seq 1 120); do echo 198.51.100.\$i; done > /tmp/source_ips.txt"
+              seq 1 254 | shuf | head -120 | awk '{print \"198.51.100.\"\$1}' > /tmp/source_ips.txt"
 
     crowd '
         IFACE=$(ip -4 route show default | awk "{print \$5; exit}")
@@ -108,7 +108,7 @@ session_normal() {
     wait_warmup
     log "capturing normal traffic (120s)..."
     sleep 120
-    crowd 'pkill -f normal_mix 2>/dev/null; pkill curl 2>/dev/null' || true
+    crowd 'pkill -9 -f normal_mix 2>/dev/null; pkill -9 curl 2>/dev/null; pkill -9 nc 2>/dev/null; sleep 1; pkill -9 curl 2>/dev/null' || true
     stop_stage1
 }
 
@@ -122,7 +122,7 @@ session_flash_crowd() {
     set_label 1
     sleep 90
     set_label 0
-    crowd "pkill -f $script 2>/dev/null" || true
+    crowd "pkill -9 -f $script 2>/dev/null; sleep 1; pkill -9 curl 2>/dev/null" || true
     sleep 20
     stop_stage1
     sleep 20
@@ -138,7 +138,7 @@ session_ddos() {
     set_label 2
     sleep 120
     set_label 0
-    attacker "pkill -f $script 2>/dev/null; pkill hping3 2>/dev/null" || true
+    attacker "pkill -9 -f $script 2>/dev/null; pkill -9 hping3 2>/dev/null; sleep 1; pkill -9 hping3 2>/dev/null" || true
     sleep 20
     stop_stage1
     sleep 20

@@ -16,7 +16,7 @@ PPS="${4:-40}"
 
 mapfile -t TARGETS < "$TARGETS_FILE"
 mapfile -t ALL_SOURCES < "$SOURCES_FILE"
-SOURCES=("${ALL_SOURCES[@]:0:3}")
+mapfile -t SOURCES < <(printf '%s\n' "${ALL_SOURCES[@]}" | shuf -n 3)
 [[ ${#SOURCES[@]} -eq 0 ]] && SOURCES=("${ALL_SOURCES[@]}")
 END=$((SECONDS + DURATION))
 PIDS=()
