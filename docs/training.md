@@ -171,10 +171,25 @@ only randomized by two of the six.
   connection, the one scenario `fingerprint_diversity` can actually learn
   from. Repeated across a pps sweep for the same reason.
 
-The campaign also runs two extra Normal and two extra Flash Crowd
-sessions beyond the original four of each, for the same reason: more
-independent sessions per label gives leave-one-session-out evaluation
-more to generalise across.
+`run_campaign.sh` itself is a thin orchestrator: it sources
+`campaign/common.sh` for the shared SSH wrappers, fixture setup/teardown,
+Stage 1 control, and the `rand_range`/`jitter` helpers, then
+`campaign/normal.sh`, `campaign/flash_crowd.sh`, and `campaign/ddos.sh`,
+one file per label, each defining its own session function and its own
+`run_<label>_sessions` entry point. Adding or tuning a scenario means
+editing one of those three files, not scrolling through everything else
+the campaign does.
+
+The campaign runs 18 sessions per label, not just 18 for DDoS: the point
+is for the model to learn the nature of a class, not memorize however
+many examples one class happened to get, so Normal and Flash Crowd get
+the same count. `normal_mix`'s four profiles each jitter their client
+count and pacing within the scenario script itself, and pick a random
+subset of the address pool rather than always its first N, so cycling
+through the same profile 18 times still produces 18 different sessions
+rather than four fixed shapes repeated. `nat_crowd_dense` had the same
+front-of-pool slicing bug the DDoS scenarios did; fixed the same way,
+with `shuf -n`.
 
 Legitimate traffic's own `proto_ratio` used to read a flat 1.000 for every
 Flash Crowd and Normal row, since every client request was HTTP. `normal_mix`
