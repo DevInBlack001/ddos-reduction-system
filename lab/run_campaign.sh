@@ -10,6 +10,15 @@
 # DDoS sessions, so only the structural signals (fingerprint diversity,
 # source port entropy) still tell them apart.
 #
+# Includes repeats of the structural-signal scenarios (concentrated_flood for
+# entropy, extra low_and_slow/port_fixed_flood passes for TTL variance, extra
+# fingerprint_chaos passes for fingerprint diversity) and extra Normal/Flash
+# Crowd sessions, so these do not need separate capture runs merged in by
+# hand afterward. Every rate, duration, and burst-shape argument is drawn
+# from a random range or jittered around its sweep point: no two runs of
+# this script, and no two sessions within one run, should share a traffic
+# fingerprint.
+#
 # Usage: ./run_campaign.sh [path/to/lab.conf]
 set -uo pipefail
 
@@ -32,12 +41,23 @@ victim()  { ssh -i "$VICTIM_KEY" -o ConnectTimeout=10 "$VICTIM_HOST" "$@"; }
 
 log() { echo "[$(date +%H:%M:%S)] $*"; }
 
+# Draws a fresh value in [min, max] every call, so the campaign that runs
+# this script a second time, or a different campaign entirely, does not
+# repeat the same rate, duration, or burst shape for a given scenario.
+# No two sessions or campaigns should share a traffic fingerprint.
+rand_range() { local min="$1" max="$2"; echo $(( min + RANDOM % (max - min + 1) )); }
+
+# Jitter a nominal value by +/-pct, for a sweep point that should stay near
+# its intended center (a deliberate pps or num_sources progression) but
+# still differ from the last time this exact sweep point ran.
+jitter() { local v="$1" pct="${2:-10}"; local d=$(( v * pct / 100 )); [[ "$d" -lt 1 ]] && d=1; echo $(( v - d + RANDOM % (2 * d + 1) )); }
+
 push_scripts() {
     log "pushing generator scripts to attacker and crowd hosts"
     scp -i "$ATTACKER_KEY" "$TRAFFIC_GEN_DIR"/attacker/attack_mp \
-        "$TRAFFIC_GEN_DIR"/scenarios/{low_and_slow,pulse_flood,proto_shift,port_fixed_flood,fingerprint_chaos} \
+        "$TRAFFIC_GEN_DIR"/scenarios/{low_and_slow,pulse_flood,proto_shift,port_fixed_flood,fingerprint_chaos,concentrated_flood} \
         "$ATTACKER_HOST:/usr/local/bin/"
-    attacker 'chmod +x /usr/local/bin/attack_mp /usr/local/bin/low_and_slow /usr/local/bin/pulse_flood /usr/local/bin/proto_shift /usr/local/bin/port_fixed_flood /usr/local/bin/fingerprint_chaos'
+    attacker 'chmod +x /usr/local/bin/attack_mp /usr/local/bin/low_and_slow /usr/local/bin/pulse_flood /usr/local/bin/proto_shift /usr/local/bin/port_fixed_flood /usr/local/bin/fingerprint_chaos /usr/local/bin/concentrated_flood'
     scp -i "$CROWD_KEY" "$TRAFFIC_GEN_DIR"/scenarios/nat_crowd "$TRAFFIC_GEN_DIR"/scenarios/nat_crowd_dense "$TRAFFIC_GEN_DIR"/scenarios/normal_mix "$CROWD_HOST:/usr/local/bin/"
     crowd 'chmod +x /usr/local/bin/nat_crowd /usr/local/bin/nat_crowd_dense /usr/local/bin/normal_mix'
 }
@@ -153,18 +173,40 @@ session_normal 1 1; sleep 15   # sparse
 session_normal 2 2; sleep 15   # moderate
 session_normal 3 3; sleep 15   # bursty_legit
 session_normal 4 4; sleep 15   # steady_low
+session_normal 5 2; sleep 15   # moderate, repeat
+session_normal 6 3; sleep 15   # bursty_legit, repeat
 
-session_flash_crowd 1 nat_crowd "15"
-session_flash_crowd 2 nat_crowd_dense "25"
-session_flash_crowd 3 nat_crowd "15"
-session_flash_crowd 4 nat_crowd_dense "25"
+session_flash_crowd 1 nat_crowd "$(rand_range 10 20)"
+session_flash_crowd 2 nat_crowd_dense "$(rand_range 20 30)"
+session_flash_crowd 3 nat_crowd "$(rand_range 10 20)"
+session_flash_crowd 4 nat_crowd_dense "$(rand_range 20 30)"
+session_flash_crowd 5 nat_crowd "$(rand_range 10 20)"
+session_flash_crowd 6 nat_crowd "$(rand_range 10 20)"
 
-session_ddos 1 attack_mp "90"
-session_ddos 2 low_and_slow "90 20"
-session_ddos 3 pulse_flood "90 8 20"
-session_ddos 4 proto_shift "90 30"
-session_ddos 5 port_fixed_flood "90 80"
-session_ddos 6 fingerprint_chaos "90 40"
+session_ddos 1 attack_mp "$(rand_range 75 105)"
+session_ddos 2 low_and_slow "$(rand_range 75 105) $(rand_range 15 25)"
+session_ddos 3 pulse_flood "$(rand_range 75 105) $(rand_range 6 10) $(rand_range 15 25)"
+session_ddos 4 proto_shift "$(rand_range 75 105) $(rand_range 22 38)"
+session_ddos 5 port_fixed_flood "$(rand_range 75 105) $(rand_range 60 100)"
+session_ddos 6 fingerprint_chaos "$(rand_range 75 105) $(rand_range 30 50)"
+
+# Structural-signal repeats: more TTL variance representation
+# (low_and_slow, port_fixed_flood), more fingerprint diversity
+# representation (fingerprint_chaos), and concentrated_flood, the one
+# scenario where low entropy itself is the signal rather than something
+# every other scenario deliberately defeats by spoofing broadly.
+session_ddos 7 low_and_slow "$(jitter 90) $(jitter 20)"
+session_ddos 8 low_and_slow "$(jitter 90) $(jitter 15)"
+session_ddos 9 low_and_slow "$(jitter 90) $(jitter 25)"
+session_ddos 10 port_fixed_flood "$(jitter 90) $(jitter 80)"
+session_ddos 11 port_fixed_flood "$(jitter 90) $(jitter 60)"
+session_ddos 12 port_fixed_flood "$(jitter 90) $(jitter 100)"
+session_ddos 13 fingerprint_chaos "$(jitter 90) $(jitter 40)"
+session_ddos 14 fingerprint_chaos "$(jitter 90) $(jitter 30)"
+session_ddos 15 fingerprint_chaos "$(jitter 90) $(jitter 50)"
+session_ddos 16 concentrated_flood "$(jitter 90) 1"
+session_ddos 17 concentrated_flood "$(jitter 90) 2"
+session_ddos 18 concentrated_flood "$(jitter 90) 3"
 
 log "=== campaign complete, tearing down fixtures and restoring production stage1 ==="
 teardown_fixtures

@@ -144,25 +144,37 @@ front of it. `low_and_slow` and `port_fixed_flood` already used the whole
 pool, so the pool-generation fix alone gives them a different source set
 per run without any change to the scripts themselves.
 
+Every rate, duration, pps, and burst-shape argument `run_campaign.sh` passes
+to a scenario is now drawn from a random range (`rand_range`) or jittered
+around its intended sweep point (`jitter`), rather than a fixed literal.
+No two sessions, and no two runs of the campaign, should produce the same
+traffic fingerprint.
+
 ### Structural-Signal Scenarios
 
-Three scenarios exist specifically to give a feature other than rate real
-separating power, because the original six-scenario set left `entropy`,
-`ttl_variance`, and `fingerprint_diversity` with almost no importance: most
-DDoS scenarios spoof broadly across the source pool to raise entropy, which
-is realistic for one attack family but leaves no scenario where low entropy
-itself is the signal, and TTL is only randomized by two of the six.
+`run_campaign.sh` repeats three scenarios specifically to give a feature
+other than rate real separating power, because the original six-scenario
+set left `entropy`, `ttl_variance`, and `fingerprint_diversity` with
+almost no importance: most DDoS scenarios spoof broadly across the source
+pool to raise entropy, which is realistic for one attack family but
+leaves no scenario where low entropy itself is the signal, and TTL is
+only randomized by two of the six.
 
 - `concentrated_flood`: a handful of fixed, unspoofed sources at flood
   rate, the classic shape entropy exists to catch, since every other DDoS
-  scenario in this set deliberately raises entropy instead.
+  scenario in this set deliberately raises entropy instead. Swept across
+  1, 2, and 3 fixed sources.
 - `low_and_slow` and `port_fixed_flood`: already randomize TTL per packet;
-  repeating them gives `ttl_variance` more representation in the DDoS
-  class average than the one session each they got in the original
-  twelve-session campaign.
+  repeating them across the same pps sweep gives `ttl_variance` more
+  representation in the DDoS class average than one session each would.
 - `fingerprint_chaos`: randomizes TCP window size and source port per
   connection, the one scenario `fingerprint_diversity` can actually learn
-  from.
+  from. Repeated across a pps sweep for the same reason.
+
+The campaign also runs two extra Normal and two extra Flash Crowd
+sessions beyond the original four of each, for the same reason: more
+independent sessions per label gives leave-one-session-out evaluation
+more to generalise across.
 
 Legitimate traffic's own `proto_ratio` used to read a flat 1.000 for every
 Flash Crowd and Normal row, since every client request was HTTP. `normal_mix`
