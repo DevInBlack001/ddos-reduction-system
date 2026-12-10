@@ -198,6 +198,126 @@ alongside the usual HTTP, so `proto_ratio` shows real variance on the
 benign classes instead of looking artificially cleaner than DDoS traffic
 on that feature alone.
 
+**These scenario fixes did not actually solve the problem they were
+written for.** Confirmed with the permutation check above, on v3
+(2026-12-10): on sessions the model never trained on, only the rate
+family (`ewma_rate`, `dominant_rate`, `delta_rate`, `mean_r`) shows real
+importance. `entropy`, `proto_ratio`, `ttl_variance`,
+`fingerprint_diversity`, and `source_port_entropy` all read at or near
+zero, several of them slightly negative, meaning the model had learned
+something about those features' values specific to the training
+sessions that does not transfer, not that the features carry no signal
+at all. The impurity-based importances in the Feature Importances print
+above looked better (rate family down to ~67% combined from ~71-73%)
+precisely because that measure is blind to this: it credits a feature
+for reducing impurity within the sessions it was fit on, whether or not
+that reduction holds up on a session it has never seen.
+
+The likely cause: `concentrated_flood`, `fingerprint_chaos`, and the
+rest still let rate and structure move together within a session rather
+than apart. A concentrated flood session is both low entropy and high
+rate; a fingerprint-chaos session is both high fingerprint diversity and
+high rate. A tree can get the right answer from rate alone without ever
+needing the structural feature, because the two are correlated across
+whole sessions, not just within one. Closing this needs scenarios where
+rate and structure are deliberately decoupled: a low-rate DDoS that is
+still low-diversity (a slow concentrated flood), a high-rate legitimate
+burst that is still high-diversity (a real flash-crowd shape with many
+distinct sources, varied TTLs and ports), so a split on rate alone stops
+being sufficient to separate the classes.
+
+**Rate-dropped ablation, confirmed 2026-12-10, before writing either new
+scenario below.** Fit the same RandomForest on the same session-held-out
+split the permutation check uses, with the entire rate family
+(`ewma_rate`, `dominant_rate`, `delta_rate`, `mean_r`, `sigma_r`) removed
+from the feature list. Held-out accuracy drops from 0.901 (full feature
+set) to 0.749, confirming rate really is doing most of the work. But the
+structural features are not dead weight on their own: with rate gone,
+`dominant_ip_ratio` (0.195), `source_port_entropy` (0.131),
+`proto_ratio` (0.059), and `entropy` (0.048) all show real, positive
+permutation importance, meaning they do generalize when the tree is
+forced to use them. `ttl_variance` (0.006) and `fingerprint_diversity`
+(0.0006) stay weak even with rate removed, which points at those two
+specifically needing new scenarios, not just rate competing them out.
+
+**Two new scenarios, written 2026-12-10, deliberately decoupling rate
+from structure rather than just randomizing each session's shape
+further:**
+
+- `concentrated_low_rate` (DDoS): the same shape as `concentrated_flood`,
+  1-3 fixed, unspoofed sources, no address rotation, so entropy stays
+  low and dominance stays high, but paced with hping3's `-i u<interval>`
+  to a configurable low packets-per-source rate instead of `--flood`, so
+  the session's total rate overlaps Normal/Flash Crowd's own range
+  instead of sitting in DDoS's. Wired into `lab/campaign/ddos.sh` as
+  sessions 17-18, replacing two of the three `concentrated_flood` repeats
+  (session 16 keeps the original high-rate shape for contrast).
+- `wide_crowd_surge` (Flash Crowd): the opposite pairing from
+  `nat_crowd_dense`. `nat_crowd_dense` pushes rate up by narrowing to 2
+  NAT addresses, deliberately pairing high rate with low entropy and
+  high dominance. `wide_crowd_surge` pushes rate up the same way (dense
+  concurrent clients, a short sleep) while spreading across most or all
+  of the real address pool instead of narrowing it, so rate climbs into
+  DDoS territory without entropy or dominance following it. Wired into
+  `lab/campaign/flash_crowd.sh`: every 6th session (3 of 18) now uses it
+  in place of what would have been another `nat_crowd_dense` session.
+
+**`ttl_variance` and `fingerprint_diversity`'s real problem, found
+2026-12-10 by checking the actual value distributions rather than
+assuming the scenario count was the issue: both read exactly zero for
+the large majority of rows in every class, DDoS included, not just
+outranked by rate.** `ttl_variance` was only ever randomized by two of
+the eight DDoS scenarios (`low_and_slow`, `port_fixed_flood`), so most
+DDoS sessions had no TTL diversity to offer at all, identical to
+Normal/Flash Crowd in that respect. Fixed: every DDoS scenario now
+randomizes TTL per packet or per source
+(`attack_mp`, `pulse_flood`, `proto_shift`, `concentrated_flood`,
+`concentrated_low_rate`), not just two of them.
+
+`fingerprint_diversity`'s ceiling was narrower still, and no number of
+extra sessions could have fixed it. `fingerprint_bucket`
+(`stage1/src/capture.rs`) is 4 bits of TCP option presence
+(MSS/window-scale/SACK/timestamp) plus 2 bits of window-size range, 64
+buckets total. Checked directly against the attacker host's real
+`hping3` build (`hping3 --help`, 2026-12-10): it has no flag for MSS,
+window-scale, or SACK, only `-w` (window) and `--tcp-timestamp`. Every
+scenario before this fix varied window size at most, reaching only 3-4
+of the 64 buckets; `--tcp-timestamp` was never used at all. Confirmed
+live on the gateway's own capture (`tcpdump`) that `--tcp-timestamp`
+genuinely adds the option to the wire, not just to `--help` text.
+`fingerprint_chaos` now toggles it randomly alongside window size,
+reaching up to 8 of 64 buckets instead of 3-4, still well short of the
+full table: a real limitation of this tool, not something left
+unfixed.
+
+**A third new scenario, `slowloris`, written 2026-12-10 for a different
+reason: every other DDoS scenario in this set is a spoofed Layer 4
+flood built on `hping3`, so a classifier could be learning "no TCP
+options and a crafted window" as what low entropy looks like, rather
+than low entropy itself.** `slowloris` is a genuine Layer 7 slow-headers
+attack: real, fully-handshaked TCP connections (spoofing can't receive
+a response, so this attack family needs this host's own one real
+address by construction), a partial HTTP request line sent immediately,
+then one more harmless header line dripped every 10-15s per connection,
+the completing blank line never sent, for the whole session. Same
+direction as `concentrated_flood`/`concentrated_low_rate` (lowest
+entropy, highest dominance), via completely different packet mechanics.
+No external tool: checked directly on the attacker host first (Alpine,
+no internet access, confirmed 2026-12-10 via `curl`/`apk search` against
+the real CDN both timing out), neither `slowhttptest` nor `slowloris.py`
+nor `scapy` is installed and none can be, so this uses only Python's
+standard library `socket` module. Sanity-tested against a throwaway
+local listener before wiring it in: opened exactly the requested
+connection count, server accepted all of them, both sides exited
+cleanly on duration. Wired into `lab/campaign/ddos.sh` as session 7,
+replacing one of the three `low_and_slow` repeats (now two), since TTL
+diversity no longer depends on that scenario alone.
+
+Not yet recaptured or retrained against. The next step is running the
+campaign with all of this in place, merging the result, and re-running
+the permutation check on both models to see whether `ttl_variance` and
+`fingerprint_diversity` in particular move.
+
 ## Training
 
 ```bash
@@ -272,6 +392,44 @@ Read the confusion matrix, not the headline accuracy. The numbers that matter
 for this project's central claim are attack recall and precision, and the cell
 counting true flash crowds predicted as attacks. That cell is the one that
 represents blocking real users.
+
+### Permutation Importance, a Third Output
+
+**File:** `stage2/permutation_check.py`, shared by `train.py` and
+`train_second_model.py`, run automatically as the last step before either
+script saves its production model.
+
+`feature_importances_` (the "Feature Importances" print above) measures how
+much a feature reduced impurity while the tree was being built, on the same
+data it was built from. That number can be high for a feature the model
+does not actually need on new data, if the feature happens to produce a
+clean split early on sessions it has already seen. Permutation importance
+asks a different, more honest question: on sessions the model never
+trained on, how much does the model's accuracy drop if that one column's
+values are shuffled, breaking its real relationship to the label while
+every other column stays intact? A feature the model genuinely depends on
+shows a real drop. A feature it only looked like it needed, because of a
+pattern specific to the training sessions, shows a drop near zero, or even
+a small negative one, shuffling it can occasionally help, which is itself
+the tell that the model had learned something about that feature's
+training-session values that does not generalize.
+
+The split underneath this check is session level, not row level, for the
+same reason the LOSO evaluation above is: rows from one session share a
+baseline and sit next to each other in time, so a row level split leaks a
+session's own fingerprint into both halves. Confirmed once by hand on the
+v3 dataset before this was wired in: a row level split read 0.996 held out
+accuracy, a session level split on the same data read 0.901, and the row
+level split's permutation ranking called several structural features
+useful that the session level split then showed as zero or negative.
+
+This check fits its own fresh, separate model with the same hyperparameters
+as the one about to be saved, since the production model has already seen
+every session by the time it exists, and cannot be used for this without
+leaking. It is a report, not a gate: both training scripts still save
+their production model afterward regardless of what this prints. Deciding
+whether a ranking it shows is acceptable to ship is a human call, the same
+way reading the confusion matrix already is.
 
 ## The Isolation Forest
 

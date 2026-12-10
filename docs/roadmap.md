@@ -241,6 +241,23 @@ order or in parallel.
 | G | CIC-DDoS2019 replay | Replay the dataset's PCAPs (not its CSVs, which carry CICFlowMeter per-flow features, not FLOD's per-window ones) through Stage 1's own pcap backend to produce FLOD-native features, labelled Normal/DDoS only (CIC has no Flash Crowd class) | Stretch | Medium | Nothing (download in progress) |
 | H | Merge `experiment/generalized-training` to master | Once C and D pass and both test suites are green on the gateway, merge and tag per this file's own branching rule | Core | Easy | C, D, a clean `scripts/test.sh` run on the gateway |
 
+**C is not actually satisfied yet, found 2026-12-10 via permutation
+importance (`docs/training.md#permutation-importance-a-third-output`),
+after a full capture campaign and retrain that looked like progress by
+impurity importance alone.** C's own stated goal is a classifier that
+"can't shortcut on one feature." On sessions the v3 models never trained
+on, only the rate family shows real importance; `entropy`,
+`proto_ratio`, `ttl_variance`, `fingerprint_diversity`, and
+`source_port_entropy` read at or below zero, meaning rate is exactly
+the shortcut C exists to close, and it is still open. Cause: the
+scenario scripts still let rate and structure move together within a
+session (a concentrated flood is both low-entropy and high-rate), so a
+tree can answer correctly from rate alone. Before H can proceed, C
+needs scenarios that deliberately decouple the two, not just
+randomize each session's traffic shape more, which is what this
+session's capture campaign actually did. In progress; see `STATUS.md`
+for the current step.
+
 V11 through V16 below are ordered by difficulty, easiest first, so the
 milestone number is a build-order estimate that carries no ranking of
 importance. Kernel level work has consistently been the most expensive
@@ -597,11 +614,3 @@ Crowd alone too.
 ```bash
 python3 scripts/benchmark_fixed_threshold.py <path-to-training.csv>
 ```
-
-## References
-
-1. T. Bai et al., "ATS-DTA: Adaptive two-stage DDoS detection," *Cybersecurity*, vol. 9, 2026.
-2. S. Abiramasundari and V. Ramaswamy, "DDoS detection using supervised ML," *Scientific Reports*, 2025.
-3. E. Cohen and M. Strauss, "Maintaining time-decaying stream aggregates," *Journal of Algorithms*, 2004.
-4. W. Eddy, "TCP SYN Flooding Attacks and Common Mitigations," RFC 4987, IETF, 2007.
-5. NIST SP 800-61 Rev. 2, "Computer Security Incident Handling Guide," 2012.
