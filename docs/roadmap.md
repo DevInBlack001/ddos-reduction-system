@@ -258,6 +258,12 @@ randomize each session's traffic shape more, which is what this
 session's capture campaign actually did. In progress; see `STATUS.md`
 for the current step.
 
+E and F both depend on D, and D's dataset is whatever C's campaign
+actually captures, so the decoupled scenarios being fixed into C right
+now are not just a prerequisite for H; E's Isolation Forest evaluation
+and F's second baseline will run against this same, better-balanced
+data once they start, not a separate capture.
+
 V11 through V16 below are ordered by difficulty, easiest first, so the
 milestone number is a build-order estimate that carries no ranking of
 importance. Kernel level work has consistently been the most expensive
@@ -405,7 +411,14 @@ Part two is traffic generation and retraining, the harder half in practice
 if this project's own history with generator timing is any guide. Three new
 shapes: low rate TCP state exhaustion (many connections opened slowly, few
 completed or closed), the same pattern spread across many real sources
-rather than one, and a UDP pseudo flow equivalent. Captured, cleaned, and
+rather than one, and a UDP pseudo flow equivalent. The first of the three
+already exists: `traffic-gen/scenarios/slowloris`, built on
+`experiment/generalized-training` for the current V7 feature set, is a
+single-source, real-handshake, slow-headers generator, exactly this shape.
+It needs no rewrite here, only pointing at the new wire fields once they
+exist; a single-source run was already enough to get real signal out of
+it for the current feature set, so the "many real sources" variant is the
+part actually new to this milestone. Captured, cleaned, and
 merged into the training set the same way the V7 recapture was, retrained
 with the existing RandomForest pipeline, and scored against the existing
 Isolation Forest without retraining it first, since the point of an
