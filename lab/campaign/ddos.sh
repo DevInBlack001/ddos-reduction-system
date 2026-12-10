@@ -9,6 +9,24 @@
 # here deliberately raises entropy by spoofing broadly), low_and_slow and
 # port_fixed_flood for TTL variance, fingerprint_chaos for fingerprint
 # diversity.
+#
+# concentrated_low_rate sessions exist for a problem the above did not
+# actually fix: concentrated_flood pairs low entropy with high rate every
+# time, same as every other DDoS scenario here, so a classifier could
+# tell DDoS from the rest using rate alone and never need entropy or
+# dominance at all, confirmed via permutation importance on sessions
+# withheld during training (docs/training.md#permutation-importance-a-
+# third-output). concentrated_low_rate is the same low-entropy,
+# high-dominance shape at a rate that overlaps Normal/Flash Crowd
+# instead, so rate stops being a reliable shortcut.
+#
+# slowloris is a real Layer 7 slow-headers attack (genuine, fully
+# handshaked TCP connections from this host's own one real address, no
+# spoofing possible for this attack family), the lowest-entropy,
+# highest-dominance shape in this set but via completely different
+# packet mechanics than every hping3 scenario above, so the model does
+# not just learn "no TCP options and a crafted window" as what low
+# entropy looks like.
 
 session_ddos() {
     local n="$1" script="$2" args="$3"
@@ -34,7 +52,7 @@ run_ddos_sessions() {
     session_ddos 5 port_fixed_flood "$(rand_range 75 105) $(rand_range 60 100)"
     session_ddos 6 fingerprint_chaos "$(rand_range 75 105) $(rand_range 30 50)"
 
-    session_ddos 7 low_and_slow "$(jitter 90) $(jitter 20)"
+    session_ddos 7 slowloris "$(rand_range 60 180) $(rand_range 100 200)"
     session_ddos 8 low_and_slow "$(jitter 90) $(jitter 15)"
     session_ddos 9 low_and_slow "$(jitter 90) $(jitter 25)"
     session_ddos 10 port_fixed_flood "$(jitter 90) $(jitter 80)"
@@ -44,6 +62,6 @@ run_ddos_sessions() {
     session_ddos 14 fingerprint_chaos "$(jitter 90) $(jitter 30)"
     session_ddos 15 fingerprint_chaos "$(jitter 90) $(jitter 50)"
     session_ddos 16 concentrated_flood "$(jitter 90) 1"
-    session_ddos 17 concentrated_flood "$(jitter 90) 2"
-    session_ddos 18 concentrated_flood "$(jitter 90) 3"
+    session_ddos 17 concentrated_low_rate "$(jitter 90) 2 $(rand_range 15 30)"
+    session_ddos 18 concentrated_low_rate "$(jitter 90) 3 $(rand_range 10 25)"
 }

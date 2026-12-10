@@ -1,0 +1,58 @@
+#!/bin/bash
+# Flash Crowd label. The opposite pairing from nat_crowd_dense: that
+# scenario pushes rate up by narrowing to 2 NAT addresses, so rate climbs
+# into DDoS range alongside low entropy and high dominance, deliberately
+# matched. This one pushes rate up the same way (dense concurrent
+# clients, a short sleep) while spreading across most or all of the real
+# address pool instead of narrowing it, so entropy and dominant_ip_ratio
+# stay in Flash Crowd's own range even while ewma_rate reaches DDoS
+# territory. Every request is still a real, completed HTTP exchange from
+# a real TCP stack, run on the crowd host.
+#
+# Exists for the same reason concentrated_low_rate exists on the DDoS
+# side: every DDoS and Flash Crowd scenario in this set before these two
+# let rate and structure move together within a session, so a classifier
+# could answer from rate alone (docs/training.md#permutation-importance-
+# a-third-output). This one and concentrated_low_rate pull them apart on
+# purpose.
+#
+# Usage: sudo ./wide_crowd_surge [targets_file] [source_ips_file] [duration_s] [clients_per_address] [num_addresses]
+
+set -e
+TARGETS_FILE="${1:-/tmp/targets.txt}"
+SOURCES_FILE="${2:-/tmp/source_ips.txt}"
+DURATION="${3:-300}"
+CLIENTS_PER_ADDR="${4:-15}"
+NUM_ADDRS="${5:-0}"
+
+mapfile -t TARGETS < "$TARGETS_FILE"
+mapfile -t ALL_ADDRS < "$SOURCES_FILE"
+if [[ "$NUM_ADDRS" -gt 0 && "$NUM_ADDRS" -lt "${#ALL_ADDRS[@]}" ]]; then
+    mapfile -t NAT_ADDRS < <(printf '%s\n' "${ALL_ADDRS[@]}" | shuf -n "$NUM_ADDRS")
+else
+    NAT_ADDRS=("${ALL_ADDRS[@]}")
+fi
+END=$((SECONDS + DURATION))
+PIDS=()
+
+client_loop() {
+    local src="$1"
+    while [[ $SECONDS -lt $END ]]; do
+        target="${TARGETS[$((RANDOM % ${#TARGETS[@]}))]}"
+        dst_ip="${target%%:*}"
+        dst_port="${target##*:}"
+        curl -s --interface "$src" -o /dev/null "http://${dst_ip}:${dst_port}/" || true
+        sleep "0.0$((RANDOM % 9 + 1))"
+    done
+}
+
+for src in "${NAT_ADDRS[@]}"; do
+    for ((c = 0; c < CLIENTS_PER_ADDR; c++)); do
+        client_loop "$src" &
+        PIDS+=($!)
+    done
+done
+
+echo "wide_crowd_surge: ${#PIDS[@]} clients across ${#NAT_ADDRS[@]} addresses, ${DURATION}s"
+wait "${PIDS[@]}" 2>/dev/null || true
+echo "Done."
