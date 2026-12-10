@@ -77,11 +77,20 @@ while time.time() < end_time:
                 pass
     # Replace any connection the server closed, keeping the pool full for
     # the rest of the session rather than letting it quietly drain away.
-    while len(still_open) < NUM_CONNECTIONS and time.time() < end_time:
+    # A failed attempt moves on to the next one instead of giving up on
+    # the whole refill: found 2026-12-10 that breaking on the first
+    # failure turned a target that was refusing everything (the lab's
+    # HTTP fixture had silently died) into a session generating one SYN
+    # attempt per 10-15s cycle instead of a sustained flood of them,
+    # reading as an almost zero-traffic window despite the script
+    # genuinely trying the whole time. Bounded at 3x the pool size so a
+    # persistently refusing target still can't spin this forever.
+    attempts = 0
+    while len(still_open) < NUM_CONNECTIONS and time.time() < end_time and attempts < NUM_CONNECTIONS * 3:
+        attempts += 1
         s = open_connection()
-        if not s:
-            break
-        still_open.append(s)
+        if s:
+            still_open.append(s)
     sockets = still_open
 
 for s in sockets:
