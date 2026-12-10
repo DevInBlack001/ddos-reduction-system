@@ -1,0 +1,48 @@
+#!/bin/bash
+# DDoS label. Same shape as concentrated_flood (1-3 fixed, unspoofed
+# sources, no address rotation), but paced to a low total packet rate
+# instead of --flood. Every other DDoS scenario in this set is high rate;
+# pairing high-rate and low-entropy/high-dominance in every session let a
+# classifier answer correctly from rate alone without ever needing the
+# structural features entropy/dominant_ip_ratio exist to catch, confirmed
+# directly via permutation importance on sessions withheld during
+# training (docs/training.md#permutation-importance-a-third-output).
+# This session's whole point is to put a low rate, the kind Normal/Flash
+# Crowd traffic also produces, on a window that is still structurally a
+# concentrated flood, so a split on rate alone stops being sufficient.
+#
+# Usage: sudo ./concentrated_low_rate [targets_file] [source_ips_file] [duration_s] [num_sources] [pps_per_source]
+
+set -e
+TARGETS_FILE="${1:-/tmp/targets.txt}"
+SOURCES_FILE="${2:-/tmp/source_ips.txt}"
+DURATION="${3:-90}"
+NUM_SOURCES="${4:-2}"
+PPS_PER_SOURCE="${5:-15}"
+
+mapfile -t TARGETS < "$TARGETS_FILE"
+mapfile -t ALL_SOURCES < "$SOURCES_FILE"
+mapfile -t SOURCES < <(printf '%s\n' "${ALL_SOURCES[@]}" | shuf -n "$NUM_SOURCES")
+[[ ${#SOURCES[@]} -eq 0 ]] && SOURCES=("${ALL_SOURCES[@]}")
+
+# hping3's -i takes an interval, not a rate; u<microseconds> is its sub-
+# second form. 1000000 / pps gives the spacing one source needs to hit
+# that per-source rate on its own.
+INTERVAL_US=$((1000000 / PPS_PER_SOURCE))
+
+PIDS=()
+i=0
+for src in "${SOURCES[@]}"; do
+    target="${TARGETS[$((i % ${#TARGETS[@]}))]}"
+    dst_ip="${target%%:*}"
+    dst_port="${target##*:}"
+    ttl=$(( RANDOM % 64 + 40 ))
+    hping3 -S -p "$dst_port" -a "$src" --ttl "$ttl" -i "u${INTERVAL_US}" "$dst_ip" > "/tmp/concentrated_lr_${src}.log" 2>&1 &
+    PIDS+=($!)
+    i=$((i + 1))
+done
+
+echo "concentrated_low_rate: ${#PIDS[@]} sources at ~${PPS_PER_SOURCE} pps each, ${DURATION}s"
+sleep "$DURATION"
+kill "${PIDS[@]}" 2>/dev/null || true
+echo "Done."
