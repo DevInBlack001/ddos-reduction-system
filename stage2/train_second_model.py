@@ -28,6 +28,7 @@ import numpy as np
 from sklearn.ensemble import HistGradientBoostingClassifier
 from sklearn.metrics import classification_report, confusion_matrix
 from sklearn.utils import resample
+from permutation_check import session_holdout_permutation_check
 from portable_features import (PORTABLE_COLS, add_portable_features, feature_set_from_env,
                                rate_z_floor_fraction_from_env, required_raw_cols)
 
@@ -211,22 +212,41 @@ def main():
         print("[-] No label currently has >=2 sessions, LOSO cannot run yet. "
               f"Falling back to an UNVALIDATED default max_leaf_nodes={best_max_leaf_nodes}.")
     else:
+        # Each fold's fit is independent of every other fold at a given
+        # max_leaf_nodes, so folds run concurrently instead of one after
+        # another, same reasoning and same pattern as train.py's RF LOSO
+        # sweep. This one ran sequentially for a long time before the fix:
+        # confirmed on the v3 dataset (417 detected sessions) taking over
+        # 20 hours for the full 7-candidate sweep, the unbounded
+        # max_leaf_nodes=None candidate alone running for hours on its
+        # own, one session at a time, on a single core.
+        # HistGradientBoostingClassifier has no n_jobs of its own to split
+        # the way RandomForestClassifier's inner fit does, so this just
+        # runs FOLD_WORKERS folds at once rather than also sub-dividing
+        # each fold's own threads.
+        FOLD_WORKERS = min(8, (os.cpu_count() or 4))
+
+        def _fit_one_fold(sess_id, max_leaf_nodes):
+            test_df = df[df["session_id"] == sess_id]
+            train_df = df[df["session_id"] != sess_id]
+
+            X_fold_train, y_fold_train = balance_classes(train_df[FEATURE_COLS], train_df[LABEL_COL])
+            X_fold_test, y_fold_test = test_df[FEATURE_COLS], test_df[LABEL_COL]
+
+            fold_clf = HistGradientBoostingClassifier(max_leaf_nodes=max_leaf_nodes, random_state=42)
+            fold_clf.fit(X_fold_train, y_fold_train)
+            y_fold_pred = fold_clf.predict(X_fold_test)
+            return y_fold_test.values, y_fold_pred
+
         candidates = []  # (max_leaf_nodes, overall_acc, fold_true, fold_pred)
         for max_leaf_nodes in CANDIDATE_MAX_LEAF_NODES:
+            fold_results = joblib.Parallel(n_jobs=FOLD_WORKERS)(
+                joblib.delayed(_fit_one_fold)(sess_id, max_leaf_nodes) for sess_id in eligible_sessions
+            )
             fold_true, fold_pred = [], []
-            for sess_id in eligible_sessions:
-                test_df = df[df["session_id"] == sess_id]
-                train_df = df[df["session_id"] != sess_id]
-
-                X_fold_train, y_fold_train = balance_classes(train_df[FEATURE_COLS], train_df[LABEL_COL])
-                X_fold_test, y_fold_test = test_df[FEATURE_COLS], test_df[LABEL_COL]
-
-                fold_clf = HistGradientBoostingClassifier(max_leaf_nodes=max_leaf_nodes, random_state=42)
-                fold_clf.fit(X_fold_train, y_fold_train)
-                y_fold_pred = fold_clf.predict(X_fold_test)
-
-                fold_true.extend(y_fold_test.values)
-                fold_pred.extend(y_fold_pred)
+            for y_true, y_pred in fold_results:
+                fold_true.extend(y_true)
+                fold_pred.extend(y_pred)
 
             overall_acc = float(np.mean(np.array(fold_true) == np.array(fold_pred)))
             print(f"[+] max_leaf_nodes={max_leaf_nodes}: LOSO accuracy={overall_acc:.3f}")
@@ -261,6 +281,14 @@ def main():
     # HistGradientBoostingClassifier has no .feature_importances_ (unlike
     # RandomForestClassifier), so this script has no equivalent section to
     # train.py's Feature Importances print, not an oversight.
+
+    # Session-held-out permutation check, before the model on disk is
+    # overwritten: see permutation_check.py's own docstring for why this
+    # needs a fresh fit rather than the production model above.
+    session_holdout_permutation_check(
+        df, FEATURE_COLS, LABEL_COL,
+        lambda: HistGradientBoostingClassifier(max_leaf_nodes=best_max_leaf_nodes, random_state=42),
+    )
 
     print(f"\n[+] Saving trained model to: {model_out}")
     joblib.dump(clf, model_out)
