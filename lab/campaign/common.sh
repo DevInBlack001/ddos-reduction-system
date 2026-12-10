@@ -46,6 +46,8 @@ push_scripts() {
     attacker 'chmod +x /usr/local/bin/attack_mp /usr/local/bin/low_and_slow /usr/local/bin/pulse_flood /usr/local/bin/proto_shift /usr/local/bin/port_fixed_flood /usr/local/bin/fingerprint_chaos /usr/local/bin/concentrated_flood /usr/local/bin/concentrated_low_rate /usr/local/bin/slowloris'
     scp -i "$CROWD_KEY" "$TRAFFIC_GEN_DIR"/scenarios/{nat_crowd,nat_crowd_dense,normal_mix,wide_crowd_surge} "$CROWD_HOST:/usr/local/bin/"
     crowd 'chmod +x /usr/local/bin/nat_crowd /usr/local/bin/nat_crowd_dense /usr/local/bin/normal_mix /usr/local/bin/wide_crowd_surge'
+    scp -i "$VICTIM_KEY" "$SCRIPT_DIR/campaign/http_response.sh" "$VICTIM_HOST:/root/http_response.sh"
+    victim 'chmod +x /root/http_response.sh'
 }
 
 setup_fixtures() {
@@ -87,8 +89,16 @@ setup_fixtures() {
     crowd "echo '${VICTIM_IP}:${VICTIM_PORT}' > /tmp/targets.txt"
 
     log "starting a plain HTTP listener on the victim host (port ${VICTIM_PORT})"
+    # A shell loop respawning a one-shot `nc -l` used to serve this: found
+    # 2026-12-10, twice, that it silently stopped respawning (busybox nc
+    # printed its own "punt!" line and exited in a way that killed the
+    # whole wrapping loop, not just that one iteration), with no error of
+    # its own to catch. busybox nc's -lk (persistent, serves every
+    # connection without exiting) plus -e (run a program per connection)
+    # needs no wrapping loop at all, confirmed to survive repeated and
+    # concurrent connections in testing that the old loop never did.
     victim "pkill -f 'nc -l' 2>/dev/null
-            nohup sh -c 'while true; do printf \"HTTP/1.1 200 OK\r\n\r\nok\" | nc -l -p ${VICTIM_PORT}; done' >/root/nc_http.log 2>&1 &"
+            nohup nc -lk -p ${VICTIM_PORT} -e /root/http_response.sh >/root/nc_http.log 2>&1 &"
 }
 
 teardown_fixtures() {
