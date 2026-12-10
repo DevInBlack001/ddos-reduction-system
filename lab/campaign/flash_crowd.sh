@@ -40,11 +40,11 @@ session_flash_crowd() {
 run_flash_crowd_sessions() {
     for n in $(seq 1 18); do
         if (( n % 6 == 0 )); then
-            session_flash_crowd "$n" wide_crowd_surge "$(rand_range 20 30) 0"
+            session_flash_crowd "$n" wide_crowd_surge "$(rate_arg 25 20 30) 0"
         elif (( n % 3 == 0 )); then
-            session_flash_crowd "$n" nat_crowd_dense "$(rand_range 20 30)"
+            session_flash_crowd "$n" nat_crowd_dense "$(rate_arg 25 20 30)"
         else
-            session_flash_crowd "$n" nat_crowd "$(rand_range 10 20)"
+            session_flash_crowd "$n" nat_crowd "$(rate_arg 15 10 20)"
         fi
     done
 }

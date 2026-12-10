@@ -21,6 +21,23 @@ rand_range() { local min="$1" max="$2"; echo $(( min + RANDOM % (max - min + 1) 
 # still differ from the last time this exact sweep point ran.
 jitter() { local v="$1" pct="${2:-10}"; local d=$(( v * pct / 100 )); [[ "$d" -lt 1 ]] && d=1; echo $(( v - d + RANDOM % (2 * d + 1) )); }
 
+# STRUCTURE_FOCUS=1 (the default): campaign runs 1-3 of this round keep
+# each scenario's own rate argument inside a narrow band around one
+# representative point (jitter, not rand_range's full sweep), so the
+# sessions vary source spread, TTL, fingerprint, and protocol mix
+# without rate moving nearly as much, confirming those features carry
+# real signal on their own before rate variety is reintroduced. A
+# literal fixed constant was tried first and rejected: every repeat of
+# the same scenario then produced identical rate traffic, trading the
+# rate-as-shortcut problem for a duplicate-session problem. Run 4 sets
+# STRUCTURE_FOCUS=0 to bring the full sweep back, checking the
+# structural signal survives once rate varies widely again too.
+STRUCTURE_FOCUS="${STRUCTURE_FOCUS:-1}"
+rate_arg() {
+    local center="$1" lo="$2" hi="$3"
+    if [[ "$STRUCTURE_FOCUS" == "1" ]]; then jitter "$center" 12; else rand_range "$lo" "$hi"; fi
+}
+
 push_scripts() {
     log "pushing generator scripts to attacker and crowd hosts"
     scp -i "$ATTACKER_KEY" "$TRAFFIC_GEN_DIR"/attacker/attack_mp \
