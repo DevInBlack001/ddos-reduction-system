@@ -17,6 +17,7 @@ from sklearn.metrics import classification_report, confusion_matrix
 from sklearn.utils import resample
 from portable_features import (PORTABLE_COLS, add_portable_features, feature_set_from_env,
                                rate_z_floor_fraction_from_env, required_raw_cols)
+from permutation_check import session_holdout_permutation_check
 
 # n_jobs=-1 below fans RandomForestClassifier's fit/predict out to joblib
 # workers; this specific sklearn/joblib version pairing warns on every such
@@ -443,6 +444,17 @@ def main():
     importances = clf.feature_importances_
     for col, imp in sorted(zip(FEATURE_COLS, importances), key=lambda x: x[1], reverse=True):
         print(f"  {col:<20} : {imp:.4f}")
+
+    # Session-held-out permutation check, before the model on disk is
+    # overwritten: the production model above saw every session, so it
+    # can't be used for this without leaking. A fresh fit with the same
+    # hyperparameters on a session split reports what the impurity
+    # importances above can't: whether a feature's importance holds up on
+    # a session this fit never saw at all.
+    session_holdout_permutation_check(
+        df, FEATURE_COLS, LABEL_COL,
+        lambda: RandomForestClassifier(n_estimators=100, max_depth=best_depth, random_state=42, n_jobs=-1),
+    )
 
     # 5. Save Model
     print(f"\n[+] Saving trained model to: {model_out}")
