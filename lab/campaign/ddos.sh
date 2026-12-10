@@ -46,22 +46,30 @@ session_ddos() {
 
 run_ddos_sessions() {
     session_ddos 1 attack_mp "$(rand_range 75 105)"
-    session_ddos 2 low_and_slow "$(rand_range 75 105) $(rand_range 15 25)"
-    session_ddos 3 pulse_flood "$(rand_range 75 105) $(rand_range 6 10) $(rand_range 15 25)"
+    session_ddos 2 low_and_slow "$(rand_range 75 105) $(rate_arg 20 15 25)"
+    if [[ "$STRUCTURE_FOCUS" == "1" ]]; then
+        # pulse_flood's whole point is a rate burst against the EWMA
+        # boundary, not a structural signal, so it has no fixed-rate
+        # form worth running this round. concentrated_low_rate fills
+        # the slot instead, same reasoning as sessions 17-18 below.
+        session_ddos 3 concentrated_low_rate "$(rand_range 75 105) 1 $(rand_range 10 20)"
+    else
+        session_ddos 3 pulse_flood "$(rand_range 75 105) $(rand_range 6 10) $(rand_range 15 25)"
+    fi
     session_ddos 4 proto_shift "$(rand_range 75 105) $(rand_range 22 38)"
-    session_ddos 5 port_fixed_flood "$(rand_range 75 105) $(rand_range 60 100)"
-    session_ddos 6 fingerprint_chaos "$(rand_range 75 105) $(rand_range 30 50)"
+    session_ddos 5 port_fixed_flood "$(rand_range 75 105) $(rate_arg 80 60 100)"
+    session_ddos 6 fingerprint_chaos "$(rand_range 75 105) $(rate_arg 40 30 50)"
 
     session_ddos 7 slowloris "$(rand_range 60 180) $(rand_range 100 200)"
-    session_ddos 8 low_and_slow "$(jitter 90) $(jitter 15)"
-    session_ddos 9 low_and_slow "$(jitter 90) $(jitter 25)"
-    session_ddos 10 port_fixed_flood "$(jitter 90) $(jitter 80)"
-    session_ddos 11 port_fixed_flood "$(jitter 90) $(jitter 60)"
-    session_ddos 12 port_fixed_flood "$(jitter 90) $(jitter 100)"
-    session_ddos 13 fingerprint_chaos "$(jitter 90) $(jitter 40)"
-    session_ddos 14 fingerprint_chaos "$(jitter 90) $(jitter 30)"
-    session_ddos 15 fingerprint_chaos "$(jitter 90) $(jitter 50)"
+    session_ddos 8 low_and_slow "$(jitter 90) $(rate_arg 20 15 25)"
+    session_ddos 9 low_and_slow "$(jitter 90) $(rate_arg 20 15 25)"
+    session_ddos 10 port_fixed_flood "$(jitter 90) $(rate_arg 80 60 100)"
+    session_ddos 11 port_fixed_flood "$(jitter 90) $(rate_arg 80 60 100)"
+    session_ddos 12 port_fixed_flood "$(jitter 90) $(rate_arg 80 60 100)"
+    session_ddos 13 fingerprint_chaos "$(jitter 90) $(rate_arg 40 30 50)"
+    session_ddos 14 fingerprint_chaos "$(jitter 90) $(rate_arg 40 30 50)"
+    session_ddos 15 fingerprint_chaos "$(jitter 90) $(rate_arg 40 30 50)"
     session_ddos 16 concentrated_flood "$(jitter 90) 1"
-    session_ddos 17 concentrated_low_rate "$(jitter 90) 2 $(rand_range 15 30)"
-    session_ddos 18 concentrated_low_rate "$(jitter 90) 3 $(rand_range 10 25)"
+    session_ddos 17 concentrated_low_rate "$(jitter 90) 2 $(rate_arg 20 15 30)"
+    session_ddos 18 concentrated_low_rate "$(jitter 90) 3 $(rate_arg 18 10 25)"
 }
