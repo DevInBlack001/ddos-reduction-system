@@ -49,6 +49,15 @@ push_scripts() {
 }
 
 setup_fixtures() {
+    # Stage 1's --train-csv always appends (by design: a single Stage 1
+    # process accumulates across many window closes within one session,
+    # and this script itself relies on that same append to accumulate
+    # across the 54 session restarts of one run). Nothing before this
+    # cleared the file between separate top-level runs of this script,
+    # so a run launched today silently inherited every row a previous
+    # run ever wrote, confirmed 2026-12-10: run 1's output spanned two
+    # calendar days, half its rows stale from whatever ran before it.
+    gw "rm -f '${REMOTE_TRAIN_CSV}'"
     log "writing targets/source files on attacker and crowd hosts"
     # ~200 address pool, split by what each class needs: DDoS gets the most
     # because a forged source costs nothing (no interface, no cost per
