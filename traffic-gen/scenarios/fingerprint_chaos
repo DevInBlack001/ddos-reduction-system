@@ -1,10 +1,21 @@
 #!/bin/bash
 # DDoS label. Few sources, moderate rate: on entropy, dominance and rate
 # this reads like a Flash Crowd, not a flood. Every packet randomizes TCP
-# window size and source port per connection, which a real completed HTTP
-# exchange cannot fake the same way (a real stack's window reflects real
-# receive-buffer and congestion state, not a fresh random draw each time).
+# window size, source port, and (where available) the TCP timestamp
+# option per connection, which a real completed HTTP exchange cannot fake
+# the same way (a real stack's window reflects real receive-buffer and
+# congestion state, not a fresh random draw each time).
 # Pair with nat_crowd_dense at a similar rate and source count.
+#
+# `fingerprint_bucket` (stage1/src/capture.rs) is 4 bits of TCP option
+# presence (MSS/WScale/SACK/Timestamp) plus 2 bits of window-size range.
+# This hping3 build (checked directly on the attacker host, 2026-12-10,
+# `hping3 --help`) has no flag for MSS, window-scale, or SACK: `-w` sets
+# the window and `--tcp-timestamp` is the only option-presence bit it can
+# toggle. Varying window alone only ever reached 3-4 of the 64 possible
+# buckets; toggling the timestamp option too doubles that to up to 8.
+# Still well short of the full table, a real limitation of this tool,
+# not something a script change fixes further.
 #
 # Usage: sudo ./fingerprint_chaos [targets_file] [source_ips_file] [duration_s] [pps_per_target]
 
@@ -29,8 +40,11 @@ worker() {
     while [[ $SECONDS -lt $END ]]; do
         local win=$(( RANDOM % 60000 + 512 ))
         local sport=$(( RANDOM % 64511 + 1024 ))
-        hping3 -S -p "$dst_port" -a "$src" -s "$sport" -w "$win" --ttl 64 \
-            -c 15 -i "u${per_source_us}" "$dst_ip" >/dev/null 2>&1 || true
+        local ttl=$(( RANDOM % 64 + 40 ))
+        local ts_opt=()
+        (( RANDOM % 2 == 0 )) && ts_opt=(--tcp-timestamp)
+        hping3 -S -p "$dst_port" -a "$src" -s "$sport" -w "$win" --ttl "$ttl" \
+            "${ts_opt[@]}" -c 15 -i "u${per_source_us}" "$dst_ip" >/dev/null 2>&1 || true
     done
 }
 
