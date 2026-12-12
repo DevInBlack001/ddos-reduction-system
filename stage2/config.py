@@ -71,6 +71,19 @@ VERSION = _load_version()
 # overridable, so a systemd unit only has to set one variable, not eight.
 _STATE_DIR = os.environ.get("FLOD_STATE_DIR", SCRIPT_DIR)
 
+# FLOD_FEATURE_SET must match whatever set the loaded RF/IF models were
+# actually trained with (train.py/train_isolation_forest.py read the same
+# variable). ipc_receiver.py builds the feature vector accordingly; a
+# mismatch between this and the model on disk fails loudly on the first
+# window (scikit-learn rejects a DataFrame whose columns don't match what
+# the model was fit on) rather than silently mispredicting.
+from portable_features import feature_set_from_env
+try:
+    FEATURE_SET = feature_set_from_env()
+except ValueError as e:
+    logging.error(f"[-] {e}")
+    FEATURE_SET = "local"
+
 MODEL_PATH = os.environ.get("MODEL_PATH", os.path.join(_STATE_DIR, "ddos_rf_model.joblib"))
 # V7: the Isolation Forest, trained separately (train_isolation_forest.py)
 # from the RandomForest above (train.py). Both load and run every window.
