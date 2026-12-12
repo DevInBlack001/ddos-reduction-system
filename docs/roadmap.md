@@ -264,6 +264,35 @@ now are not just a prerequisite for H; E's Isolation Forest evaluation
 and F's second baseline will run against this same, better-balanced
 data once they start, not a separate capture.
 
+**Update, 2026-12-12: C's negative-importance failure is resolved; D is
+done for all three models; E, F, G, and H remain open.** Three campaign
+runs (STATUS.md's 2026-12-10/11 entries) added the decoupled,
+structure-focused scenarios C needed, and a separate root-cause fix
+(`FLOD_FEATURE_SET=portable`, dropping raw `mean_r`/`mean_h` for
+session-relative `rate_z`/`rate_ratio`/`entropy_z`) closed what the
+decoupled scenarios alone had not: no structural feature reads negative
+importance anymore, on any of the three models, confirmed again today
+against the merged v6 dataset (109,899 rows, 771 sessions) with a
+stratified session holdout (`permutation_check.py`'s row-count
+stratification, added the same day): RF structural sum 0.138, GB 0.164,
+both non-trivial and both well clear of zero. Rate still dominates in
+absolute terms (RF rate-family sum 0.360, GB 0.339), so this is "can't
+shortcut on *only* rate anymore," not "structure matters as much as
+rate," which was never C's stated bar. D is also done today: all three
+production models (`train.py`'s RandomForest at `max_depth=None`,
+`train_second_model.py`'s GB at `max_leaf_nodes=127`, and
+`train_isolation_forest.py`'s Isolation Forest at `contamination=0.1`)
+were retrained against the merged v6 set, fixed depths rather than a
+fresh LOSO sweep per the project owner's instruction, since the depths
+were already established across three prior checkpoints on this same
+branch. **Still open:** E (the Isolation Forest has its own contamination
+sweep from today's run, not yet the LOSO-level scrutiny this stage asks
+for), F (no second lab baseline at a different traffic scale has been
+captured), G (the CIC-DDoS2019 replay is still just a download), and H
+(this merge resolves the branch's divergence from `master`, it is not
+the merge *to* `master` H describes, which still needs both test suites
+green on the gateway and the project owner's explicit go-ahead).
+
 V11 through V16 below are ordered by difficulty, easiest first, so the
 milestone number is a build-order estimate that carries no ranking of
 importance. Kernel level work has consistently been the most expensive
