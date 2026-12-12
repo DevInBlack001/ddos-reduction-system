@@ -51,6 +51,20 @@ push_scripts() {
 }
 
 setup_fixtures() {
+    # Production Stage 2 stays running independently of this script's own
+    # start_stage1/stop_stage1 (which only ever touch the ad-hoc capture
+    # binary), and it listens on the same IPC socket that ad-hoc binary
+    # connects to. Found 2026-12-11, run 3: full rate sweep pushed Flash
+    # Crowd's rate high enough that the deployed, not-yet-retrained
+    # classifier scored it anomalous and the real ddos_blocklist/
+    # ddos_ratelimit ipsets began dropping the crowd host's own traffic,
+    # mid-run, with no error from anything this script watches (the
+    # listener looked dead; it wasn't, the network path to it was cut).
+    # Stop Stage 2 for the duration of the campaign and flush any
+    # enforcement state left over from before this run started.
+    gw "systemctl stop ddos-stage2 2>/dev/null || true"
+    gw "ipset flush ddos_blocklist 2>/dev/null || true
+        ipset flush ddos_ratelimit 2>/dev/null || true"
     # Stage 1's --train-csv always appends (by design: a single Stage 1
     # process accumulates across many window closes within one session,
     # and this script itself relies on that same append to accumulate
@@ -109,6 +123,7 @@ teardown_fixtures() {
         for i in $(seq 120 199); do ip addr del "${PREFIX}.${i}/32" dev "$IFACE" 2>/dev/null || true; done
     '
     victim "pkill -f 'nc -l' 2>/dev/null" || true
+    gw "systemctl start ddos-stage2 2>/dev/null || true"
 }
 
 start_stage1() {
