@@ -43,6 +43,9 @@ works, and the tag follows the merge.
   a timeline and per-source breakdown; the whole web interface was
   redesigned; Telegram and webhook alerting added. See
   [playbooks.md](playbooks.md).
+- **`experiment/generalized-training` merged to master.** Lab capture
+  campaign, retrained models, and the portable feature set's early work
+  landed on `master`. Both test suites green on the gateway at merge time.
 
 ## In progress
 
@@ -59,10 +62,9 @@ open dependency is blocked until that dependency's row is done.
 | E | Isolation Forest LOSO evaluation, portable set | Hold the Isolation Forest to the same LOSO standard the RandomForest already has | Core | Easy | D |
 | F | Second lab baseline at a different traffic scale | A second, independent baseline draw for generalization | Stretch | Easy | D |
 | G | CIC-DDoS2019 replay | Replay the dataset's PCAPs through Stage 1's own capture backend | Stretch | Medium | Nothing (download in progress) |
-| H | Merge `experiment/generalized-training` to master | Once C and D pass and both test suites are green on the gateway | Core | Easy | C, D |
 
-A and B are done. C and D are done. E, F, G, and H are open. See `STATUS.md`
-for the current step.
+A, B, C, and D are done. E, F, and G are open. See `STATUS.md` for the
+current step.
 
 ## Planned
 
