@@ -15,6 +15,17 @@ importance of features that happen to vary within a session. Confirmed
 once by hand on the v3 dataset: a row-level split read 0.996 accuracy
 against this same split's 0.901, and ranked several structural features
 positively that a session-level split then showed as zero or negative.
+
+Session selection is stratified by each label's total ROW count, not its
+session count. Picking a fixed number of sessions per label and ignoring
+their size let the actual held-out row share swing wildly by random_state
+alone: on the generalized-training branch's v6 dataset, Flash Crowd has
+only ~124 sessions of very uneven length, and two seeds at the same
+nominal test_fraction=0.35 held out 17,199 vs. 7,876 Flash Crowd rows from
+the same 269-session count, a 2x swing that moved held-out accuracy by
+0.05 and the structural permutation-importance sum by more than 2x on its
+own, seed noise rather than a real reading. Targeting each label's row
+total directly, not just its session count, removes that source of swing.
 """
 
 import numpy as np
@@ -40,12 +51,48 @@ def session_holdout_permutation_check(
     """
     rng = np.random.RandomState(random_state)
     session_labels = df.groupby("session_id")[label_col].first()
+    session_sizes = df.groupby("session_id").size()
+
     test_sessions = []
     for lbl in sorted(session_labels.unique()):
         sessions_for_label = session_labels[session_labels == lbl].index.to_numpy().copy()
-        rng.shuffle(sessions_for_label)
-        n_test = max(1, int(round(len(sessions_for_label) * test_fraction)))
-        test_sessions.extend(sessions_for_label[:n_test])
+        sizes = session_sizes.loc[sessions_for_label]
+        total_rows = int(sizes.sum())
+        target_rows = total_rows * test_fraction
+
+        # Subset-sum approximation: try many random orderings, greedily
+        # fill a held-out bucket up to target_rows in each, keep whichever
+        # ordering's bucket lands closest. 200 trials over at most a few
+        # hundred sessions is negligible next to the model fit that
+        # follows, and gets within a few rows of the target in practice.
+        best_subset, best_diff = None, None
+        for _ in range(200):
+            order = sessions_for_label.copy()
+            rng.shuffle(order)
+            cum = 0
+            subset = []
+            for sid in order:
+                sz = int(sizes[sid])
+                if cum == 0 or cum + sz <= target_rows:
+                    subset.append(sid)
+                    cum += sz
+            if len(subset) == len(sessions_for_label):
+                # Never hold out every session of a label, that leaves
+                # nothing of it to train on. Drop the smallest held-out
+                # session back into training.
+                drop_sid = min(subset, key=lambda s: sizes[s])
+                subset = [s for s in subset if s != drop_sid]
+                cum -= int(sizes[drop_sid])
+            diff = abs(cum - target_rows)
+            if best_diff is None or diff < best_diff:
+                best_diff, best_subset = diff, subset
+
+        achieved_rows = int(sizes.loc[best_subset].sum())
+        print(f"[+] Label {lbl}: targeting {target_rows:.0f}/{total_rows} rows "
+              f"({test_fraction:.0%}) across {len(sessions_for_label)} sessions, "
+              f"achieved {achieved_rows} rows ({achieved_rows / total_rows:.1%}) "
+              f"via {len(best_subset)} held-out sessions.")
+        test_sessions.extend(best_subset)
     test_mask = df["session_id"].isin(test_sessions)
 
     X_train, X_test = df.loc[~test_mask, feature_cols], df.loc[test_mask, feature_cols]
