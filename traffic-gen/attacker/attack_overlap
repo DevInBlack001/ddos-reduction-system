@@ -35,7 +35,7 @@
 # This capture is meant to be recorded standalone (--train-csv), not merged
 # into the existing training set until LOSO-alone and cross-generalization
 # checks (train on old, test on this; train on this, test on old) show
-# whether it actually helps. See docs/known-gaps.md and STATUS.md.
+# whether it actually helps. See docs/known-gaps.md.
 #
 # Usage: sudo ./attack_overlap [targets_file] [source_ips_file] [duration_seconds]
 
