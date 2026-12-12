@@ -135,8 +135,8 @@ Three ready-to-use definitions, each exercising a different trigger
 type, for pasting straight into the JSON/YAML tab on `/playbooks.html`
 (scope each to a real protected host or subnet before saving):
 
-**Notify immediately, escalate a minute later** (the walkthrough in
-`STATUS.md`'s Antigravity checklist):
+**Notify immediately, escalate a minute later** (a common two-stage
+escalation pattern):
 
 ```json
 {

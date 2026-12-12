@@ -63,8 +63,7 @@ open dependency is blocked until that dependency's row is done.
 | F | Second lab baseline at a different traffic scale | A second, independent baseline draw for generalization | Stretch | Easy | D |
 | G | CIC-DDoS2019 replay | Replay the dataset's PCAPs through Stage 1's own capture backend | Stretch | Medium | Nothing (download in progress) |
 
-A, B, C, and D are done. E, F, and G are open. See `STATUS.md` for the
-current step.
+A, B, C, and D are done. E, F, and G are open.
 
 ## Planned
 
