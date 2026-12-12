@@ -293,7 +293,7 @@ captured), G (the CIC-DDoS2019 replay is still just a download), and H
 the merge *to* `master` H describes, which still needs both test suites
 green on the gateway and the project owner's explicit go-ahead).
 
-V11 through V16 below are ordered by difficulty, easiest first, so the
+V11 through V18 below are ordered by difficulty, easiest first, so the
 milestone number is a build-order estimate that carries no ranking of
 importance. Kernel level work has consistently been the most expensive
 part of this project to get right (the eBPF milestone's own "compiled,
@@ -301,11 +301,88 @@ passed its own tests, and did nothing" episode, recorded elsewhere in
 this project's notes, is the cautionary example), which is why the
 firewall backend work below sits behind both the playbook work and the
 source counting work despite being smaller in surface area than the
-first. V17 is the one exception to this ordering: it sits last not
+first. V19 is the one exception to this ordering: it sits last not
 because it is the hardest, but because it is the only one with no path
 to validation right now.
 
-**V11, attacker-resistant source counting.** `SOURCES`, the per host,
+**Update, 2026-12-12: V11 and V12 inserted ahead of the former V11
+(source counting, now V13), filling two gaps the project's five stated
+objectives named that nothing on this roadmap previously tracked.**
+Cross-checking O1 through O5 against this file found O1
+(two-tier inference) already covered, as the renumbered `V18`, and O4
+(graduated response) already shipped via V10's playbooks and the
+existing four enforcement tiers. O2 (baseline-relative features,
+validated on held-out sessions) is covered by the open-item stages
+above (C through G), not a numbered milestone. O3's capped-mean/capped-
+variance half already shipped as an ad hoc bug fix (see the entropy and
+rate baseline freeze fixes), but its "dual time scale" half was never
+written down anywhere, and O5 (a loss-aware correction to rate and
+entropy from receive-path drop counters) had no entry at all. Both are
+inserted here, not appended after `V19`, because both read and adjust
+the rate/entropy features the classifier trains on, and `V18`'s own
+placement note already states its kernel program compiles against a
+fixed feature set and depends on no later milestone still changing it;
+a feature-affecting addition has to land before that boundary, not
+after it. Placed ahead of the former V11 specifically because both are
+smaller in scope than every other item below: neither touches a kernel
+data structure or an attach hook, V11 needs only a second EWMA state
+variable already available inputs can feed, and V12 needs a drop
+counter libpcap already exposes via `pcap_stats()` for one backend and
+a small per-CPU map addition, the same pattern V7's histograms already
+established, for the other.
+
+**V11, dual time scale adaptive baseline.** The guarded baseline update
+(capped mean, capped variance, the freeze-escape and outlier-bypass
+fixes already shipped) runs a single Welford accumulator per target, one
+time scale. A single time scale cannot tell a genuine, sustained shift
+in a target's traffic pattern (more users, a new normal) from a
+short, attack-shaped distortion riding on top of it, both look like a
+change to the same one running mean and variance. A second accumulator
+at a different, longer decay constant gives the guard two readings of
+the same quantity to compare: a fast one that reacts to what just
+happened and a slow one that reacts to what has been true for a while.
+A sustained gap between the two, not just a flagged window, is a
+candidate signal for genuine drift the existing freeze-escape counter
+does not currently use.
+
+Validate the way O3's own research question asks: how far a slow ramp
+below the alarm level moves each time scale's mean and variance, and
+whether the gap between the two time scales stays small for a genuine
+ramp while opening up for an attack-shaped distortion. `docs/training.md`'s
+existing generator-timing-regularity scenarios (the slow ramps already
+built for the freeze-escape validation) are the starting point, not a
+new capture.
+
+**V12, loss-aware rate and entropy correction.** Both the aim statement
+and O5 name receive-path packet loss as a condition the gateway must
+stay reliable under, but nothing currently measures it on the ingress
+side the way V5's egress processing measures `drop_ratio` on the way
+out. The pcap backend already has it for free: libpcap's own
+`pcap_stats()` call reports packets received by the kernel ring buffer
+versus dropped before the capture thread ever saw them,
+`timeout_ms: 100` in `capture.rs` is already a comment admitting this
+without a counter attached to it. The kernel backend needs a small
+addition, a per-CPU drop counter read the same way every other kernel
+counter already is, not a new attach hook or a new map keyed in a way
+that could be attacker-filled.
+
+The correction itself is in two parts, matching O5's own wording.
+First, a window whose receive-path drop share is high gets down-weighted
+rather than trusted at face value, the same spirit as the existing
+warm-up skip: a window measured through heavy loss is not a converged
+reading, just for a different reason. Second, the rate itself is
+corrected upward by the measured drop share before it reaches the
+classifier, a window that lost half its packets at the capture layer
+under-reports its true rate by roughly that much, and an uncorrected
+read would make a real flood look smaller than it is exactly when
+capture is under the most pressure to drop packets, which is during a
+flood. Validate by raising receive-path drops deliberately (a
+constrained capture buffer or CPU contention under load) and recording
+the direction and size of the resulting change in both rate and
+entropy before and after the correction, per O5's own research
+question.
+
+**V13, attacker-resistant source counting.** `SOURCES`, the per host,
 per source packet count both entropy and `dominant_ip_ratio` are computed
 from, is an exact hash map with a fixed capacity. It is not value keyed
 the way V7's `PORT_HIST`, `TTL_HIST`, and `FINGERPRINT_HIST` are, because
@@ -343,11 +420,11 @@ measurement discipline V7's histograms got before being trusted: a real
 flood, not just passing tests, before its entropy figures are believed.
 Ranked ahead of the firewall backend work below because the kernel change
 here is mandatory and bounded, a map type swap with no new attach hook,
-where V12's kernel path is conditional (XDP only where driver mode is
+where V14's kernel path is conditional (XDP only where driver mode is
 already active) and carries attach time verifier and driver risk this one
 does not.
 
-**V12, firewall backend abstraction.** Enforcement currently assumes
+**V14, firewall backend abstraction.** Enforcement currently assumes
 `iptables` and two `ipset`s unconditionally. Not every deployment runs
 `iptables` as its live ruleset, some run `nftables` instead, sometimes with
 `iptables` only present as a compatibility shim over it, and detecting
@@ -369,14 +446,14 @@ on hardware without it, or when the pcap capture backend is active instead,
 XDP is not a candidate at all and the choice is strictly `nftables` versus
 `iptables`.
 
-Ranked below V10 and V11 despite a smaller surface area because kernel
+Ranked below V10 and V13 despite a smaller surface area because kernel
 level work of any kind, XDP based blocking included, has been the
 consistently most expensive category of work in this project to get
 right the first time, and here it is unconditional: every deployment
-needs an attach time decision among three candidates, where V11's kernel
+needs an attach time decision among three candidates, where V13's kernel
 change is a bounded map swap with no attach hook at all.
 
-**V13, multi interface aggregation.** Traffic statistics aggregated across
+**V15, multi interface aggregation.** Traffic statistics aggregated across
 several parallel ingress uplinks.
 
 The code itself is likely not the hard part, it would reuse the per CPU
@@ -388,7 +465,7 @@ that changes. Ranked by readiness rather than by code difficulty for that
 reason; revisit this position if a multi uplink topology becomes available
 sooner than the milestones ranked above it are ready to build.
 
-**V14, federated peer signalling.** Cooperating gateways exchange authenticated
+**V16, federated peer signalling.** Cooperating gateways exchange authenticated
 advisory reports, so the peer that owns an address, the only party able to see
 individual hosts behind its own NAT, investigates and acts locally instead of
 the receiving gateway blackholing a shared address.
@@ -400,7 +477,7 @@ stakes on this list: a new wire protocol and a cross organization trust
 boundary, where a design mistake means one gateway trusting another's report
 it should not have.
 
-**V15, connection and flow state pressure detection.** The window level rate
+**V17, connection and flow state pressure detection.** The window level rate
 and entropy features, V7's port, TTL, and fingerprint histograms included,
 all describe volume. None of them describe state: how many flows are open,
 how long they stay open, or what fraction of a window's flows ever complete
@@ -453,7 +530,7 @@ with the existing RandomForest pipeline, and scored against the existing
 Isolation Forest without retraining it first, since the point of an
 unsupervised second model is to see whether it already reads the new class
 as unlike its training data before it is ever shown one. Benchmarked
-against the current, pre V15 model with `benchmark_fixed_threshold.py`'s
+against the current, pre V17 model with `benchmark_fixed_threshold.py`'s
 own LOSO methodology on the new classes specifically, not folded into the
 aggregate accuracy figure where a small new class could hide inside a large
 one.
@@ -471,8 +548,8 @@ everything else already ahead of it, and because the classes it adds are
 narrower than volumetric detection, worth less until the broader gaps
 above it are closed.
 
-**V16, kernel space inference and enforcement.** Since V6 the kernel counts
-packets and user space decides. V16 moves the decision and the drop into the
+**V18, kernel space inference and enforcement.** Since V6 the kernel counts
+packets and user space decides. V18 moves the decision and the drop into the
 kernel together: the trained Random Forest is compiled into an eBPF program,
 so a verdict and the drop it triggers both happen at XDP, before the kernel
 builds a socket buffer for the packet. The goal is fast inference and fast
@@ -488,12 +565,12 @@ number worth setting a target for. The live benchmark already measures the
 same quantities for a capture mode change: downtime while the sensor
 restarts, and rollback time back to the previous mode.
 
-Placement. V16 comes after V15 for two reasons. It reuses what V12 builds:
+Placement. V18 comes after V17 for two reasons. It reuses what V14 builds:
 the XDP blocking path, verifier experience, map based policy lookup, and
 swapping a program in place. And it compiles against a fixed feature set, and
-V15 is the last milestone on the roadmap that changes the features. The
+V17 is the last milestone on the roadmap that changes the features. The
 fixed feature set stops being a blocker once the program is regenerated every
-time the model retrains, potentially daily. A feature change from V15 then
+time the model retrains, potentially daily. A feature change from V17 then
 becomes one more reason to recompile. The compile step joins the retrain
 cycle V8 built, so it cannot drift into a separate file that goes stale:
 
@@ -502,7 +579,7 @@ cycle V8 built, so it cannot drift into a separate file that goes stale:
 3. Check the program against the user space model on identical inputs, and
    proceed only when the answers match. This check is a requirement for the
    design and is not built yet.
-4. Swap the program into XDP through the V12 path.
+4. Swap the program into XDP through the V14 path.
 
 Risks to check early. First, where the time goes. FLOD classifies once per
 window and classifies no individual packet. If the slow part is collecting
@@ -519,7 +596,7 @@ Design direction, from a review of published kernel inference work. The
 literature has compiled trees and forests in eBPF, and kernel and user space
 DDoS splits where the kernel only counts and drops, but no measured design in
 which a light kernel model decides clear cases and hands uncertain ones to a
-full forest. V16 can take that shape:
+full forest. V18 can take that shape:
 
 - A small tree, or a few trees each on one feature group, decides confident
   windows in the kernel. A window that lands in an impure leaf, or splits the
@@ -541,12 +618,12 @@ full forest. V16 can take that shape:
 - Egress stays out of the kernel model for the same reason it stays out of
   detection today.
 
-Suggested order of work: prototype on its own branch after V12 lands, and
+Suggested order of work: prototype on its own branch after V14 lands, and
 prove that the kernel output matches the user space model before anything
 else. Treat the prototype as exploration. It becomes a committed milestone
 once it earns that.
 
-**V17, out-of-band, mirror-port deployment mode.** Not started, and blocked
+**V19, out-of-band, mirror-port deployment mode.** Not started, and blocked
 on hardware: suitable switch or router mirror/SPAN capability is not
 available yet to validate against, since the whole point is behaviour a
 virtual switch or Linux bridge can only approximate. FLOD today sits on the
@@ -564,8 +641,8 @@ The tradeoff is that mitigation becomes a feedback loop rather than a local
 decision, so the time from detection to enforcement is a new quantity worth
 measuring on its own: mirror delivery, feature extraction, classification,
 policy generation, and rule application, each as its own figure, plus how
-much traffic reaches the protected network during that window. V12's
-firewall backend abstraction is related but not sufficient by itself: V12
+much traffic reaches the protected network during that window. V14's
+firewall backend abstraction is related but not sufficient by itself: V14
 chooses which local mechanism enforces on the same box, where this needs a
 policy sent to and applied on a separate device entirely, authenticated,
 with the same conservative handling of an uncertain classification this
@@ -611,7 +688,7 @@ those two are FreeBSD based and use pf, so neither the XDP and TC capture
 nor the ipset enforcement would carry over. A port would need a capture
 backend and an enforcement backend for each platform, with detection
 (entropy, the baselines, the models) staying as it is, since it does not
-depend on either. V12's firewall backend abstraction is the natural
+depend on either. V14's firewall backend abstraction is the natural
 starting point, and a libpcap capture already exists as the portable
 option. Platforms that are Linux based would be closer to a packaging job.
 Which platforms, and whether the effort is worth it, is undecided.
