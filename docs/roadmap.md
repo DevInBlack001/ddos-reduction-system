@@ -67,10 +67,11 @@ A, B, C, and D are done. E, F, and G are open.
 
 ## Planned
 
-V11 through V18 below are ordered by difficulty, easiest first; the number
-is a build-order estimate, not a ranking of importance. V19 is the
-exception, last because it has no path to validation yet, not because it
-is the hardest.
+V11 through V17 below are ordered by difficulty, easiest first; the number
+is a build-order estimate, not a ranking of importance. V18 and V19 sit
+last, not because they are the hardest, but because neither has a path to
+validate against yet: V18 needs a second gateway to test federation with,
+V19 needs mirror/SPAN-capable hardware.
 
 - **V11, dual time scale adaptive baseline.** A second Welford accumulator
   per target at a longer decay constant, so a sustained gap between a fast
@@ -92,19 +93,20 @@ is the hardest.
 - **V15, multi interface aggregation.** Aggregates traffic statistics
   across several parallel ingress uplinks. Blocked on a multi-uplink
   topology to validate against.
-- **V16, federated peer signalling.** Cooperating gateways exchange
-  authenticated advisory reports so the peer that owns an address acts
-  locally instead of the receiving gateway blackholing it. Needs a new
-  wire protocol and a peer trust model. Not started.
-- **V17, connection and flow state pressure detection.** Tracks flow state
+- **V16, connection and flow state pressure detection.** Tracks flow state
   and duration to catch low-rate, distributed connection/flow exhaustion
   that volume-only features miss. Two parts: capture backend and wire
   format changes, then new traffic generators and retraining. Not started.
-- **V18, kernel space inference and enforcement.** Compiles the trained
+- **V17, kernel space inference and enforcement.** Compiles the trained
   model into an eBPF program so classification and the drop both happen at
   XDP, with the user space classifier kept as an automatic fallback.
-  Placed after V17 since it depends on a fixed feature set and reuses
+  Placed after V16 since it depends on a fixed feature set and reuses
   V14's XDP path. Design only, not started.
+- **V18, federated peer signalling.** Cooperating gateways exchange
+  authenticated advisory reports so the peer that owns an address acts
+  locally instead of the receiving gateway blackholing it. Needs a new
+  wire protocol and a peer trust model, and needs a second gateway to
+  test federation against, which does not exist yet. Not started.
 - **V19, out-of-band mirror-port deployment.** A second deployment mode:
   a switch mirrors traffic to FLOD, which returns a mitigation policy
   instead of enforcing locally. Blocked on mirror/SPAN-capable hardware to

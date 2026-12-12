@@ -49,7 +49,7 @@ spread across many real, non spoofed sources reads as normal rate and
 high entropy today, the same numbers a legitimate high traffic period
 produces. Nothing in the current feature set measures accumulation over
 more than one window or the completion state of a flow. Closing this
-needs the wire format and capture backend changes V17 already plans;
+needs the wire format and capture backend changes V16 already plans;
 blocked on that milestone rather than open on its own.
 
 **A new institution with no prior logs has nothing to train the first

@@ -273,7 +273,7 @@ limit figures.
   backend sees the filtered set, so the two throughput figures differ by design.
 - Downtime measures the sensor restart. Traffic that arrives while the sensor
   is stopped goes unobserved. The full comparison of this window matters most
-  for V18, where a fallback from a failed in-kernel program to the user space
+  for V17, where a fallback from a failed in-kernel program to the user space
   Random Forest is planned (see the [roadmap](roadmap.md)).
 
 ## Results
