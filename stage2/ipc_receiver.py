@@ -26,6 +26,9 @@ import enforcement
 import alerts
 import playbooks
 from latency import LatencyStats
+from portable_features import PORTABLE_COLS, rate_z_floor_fraction_from_env
+
+PORTABLE_RATE_Z_FLOOR_FRACTION = rate_z_floor_fraction_from_env()
 
 
 # Track which capture files have already logged the size-cap warning, so we
@@ -535,23 +538,43 @@ def run_ipc_receiver():
                 inference_started = time.perf_counter()
                 if clf or if_clf:
                     import pandas as pd
-                    features_df = pd.DataFrame([[
-                        entropy, ewma_rate, mean_h, mean_r, sigma_h, sigma_r,
-                        proto_ratio, dominant_ip_ratio, delta_rate, delta_entropy,
-                        dominant_rate, source_port_entropy, ttl_variance,
-                        fingerprint_diversity
-                    ]], columns=[
-                        "entropy", "ewma_rate", "mean_h", "mean_r", "sigma_h", "sigma_r",
-                        "proto_ratio", "dominant_ip_ratio", "delta_rate", "delta_entropy",
-                        "dominant_rate", "source_port_entropy", "ttl_variance",
-                        "fingerprint_diversity"
-                    ])
-                # The RandomForest does not run on a warm-up window: see the
-                # is_warmup unpack comment above for why its mean/sigma
-                # derived inputs can't be trusted by a model trained
-                # entirely on converged-baseline data. pred_class stays its
-                # default (0, Normal) as this model's own opinion.
-                if not is_warmup and clf:
+                    if config.FEATURE_SET == "portable":
+                        # Matches portable_features.add_portable_features
+                        # exactly (train.py/train_isolation_forest.py build
+                        # the same three columns the same way). A live
+                        # window's sigma_r/sigma_h/mean_r are already
+                        # clamped positive by Stage 1 post warm-up, but
+                        # this is defensive the same way is_warmup's own
+                        # skip is: a bad divisor here must skip
+                        # classification for this window, not crash the
+                        # receiver loop.
+                        if mean_r > 0 and sigma_r > 0 and sigma_h > 0:
+                            sigma_eff = max(sigma_r, PORTABLE_RATE_Z_FLOOR_FRACTION * mean_r)
+                            features_df = pd.DataFrame([[
+                                proto_ratio, dominant_ip_ratio, source_port_entropy,
+                                ttl_variance, fingerprint_diversity,
+                                (ewma_rate - mean_r) / sigma_eff, ewma_rate / mean_r,
+                                (entropy - mean_h) / sigma_h,
+                            ]], columns=PORTABLE_COLS)
+                    else:
+                        features_df = pd.DataFrame([[
+                            entropy, ewma_rate, mean_h, mean_r, sigma_h, sigma_r,
+                            proto_ratio, dominant_ip_ratio, delta_rate, delta_entropy,
+                            dominant_rate, source_port_entropy, ttl_variance,
+                            fingerprint_diversity
+                        ]], columns=[
+                            "entropy", "ewma_rate", "mean_h", "mean_r", "sigma_h", "sigma_r",
+                            "proto_ratio", "dominant_ip_ratio", "delta_rate", "delta_entropy",
+                            "dominant_rate", "source_port_entropy", "ttl_variance",
+                            "fingerprint_diversity"
+                        ])
+                # The RandomForest does not run on a warm-up window, or a
+                # window whose portable features couldn't be built: see the
+                # is_warmup unpack comment above for why mean/sigma derived
+                # inputs can't be trusted by a model trained entirely on
+                # converged-baseline data. pred_class stays its default
+                # (0, Normal) as this model's own opinion.
+                if not is_warmup and clf and features_df is not None:
                     pred_class = int(clf.predict(features_df)[0])
                 inference_secs += time.perf_counter() - inference_started
 
@@ -589,7 +612,7 @@ def run_ipc_receiver():
                 # auditable, operator tunable rule rather than an action
                 # baked into a classifier: see docs/detection.md.
                 is_anomalous = False
-                if not is_warmup and if_clf and pred_class in (0, 1):
+                if not is_warmup and if_clf and pred_class in (0, 1) and features_df is not None:
                     # -1 = outlier, 1 = inlier, IsolationForest's own convention.
                     if_started = time.perf_counter()
                     is_anomalous = int(if_clf.predict(features_df)[0]) == -1
