@@ -423,6 +423,33 @@ accuracy, a session level split on the same data read 0.901, and the row
 level split's permutation ranking called several structural features
 useful that the session level split then showed as zero or negative.
 
+**Which sessions are held out is stratified by row count, not session
+count.** Picking a fixed number of sessions per label and ignoring how
+long each one ran let the actual held-out row share swing by
+`random_state` alone, with no change to `test_fraction` at all. Caught on
+the generalized-training branch's v6 dataset, where Flash Crowd has only
+about 124 sessions of very uneven length: two seeds at the same nominal
+`test_fraction=0.35` held out 17,199 rows from one seed's draw and 7,876
+from the other's, from the same 269-session count, which moved held-out
+accuracy by 0.05 and the combined structural permutation importance
+(`source_port_entropy` + `ttl_variance` + `fingerprint_diversity` +
+`dominant_ip_ratio`) by more than 2x on its own, seed noise rather than a
+real reading on either model. `session_holdout_permutation_check` now
+targets each label's total row count directly: for every label it runs
+200 random orderings of that label's sessions, greedily fills a held-out
+bucket in each ordering up to `test_fraction` of that label's rows, and
+keeps whichever ordering's bucket landed closest, falling back to
+dropping the smallest held-out session rather than ever holding out every
+session of a label. Verified against the same two seeds that exposed the
+swing: held-out row counts now match to the row, per label, regardless of
+seed (RandomForest's structural importance sum then reads 0.142 vs. 0.146
+across the two seeds, down from 0.135 vs. 0.066), and both models' held-out
+accuracy swing roughly halved. A residual gap remains for
+HistGradientBoosting specifically (0.176 vs. 0.133 across the same two
+seeds), meaning its importance reading still depends on *which* sessions
+land in the test set, not only how many rows they carry; worth a second
+seed before trusting a single GB permutation-check run.
+
 This check fits its own fresh, separate model with the same hyperparameters
 as the one about to be saved, since the production model has already seen
 every session by the time it exists, and cannot be used for this without
