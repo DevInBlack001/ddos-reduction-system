@@ -45,3 +45,27 @@ campaign finishes. Merge it into the project's training set the same way
 every other capture in this project has been merged: check session
 boundaries and the Clean Rule in `docs/training.md` before trusting any row
 near a label change.
+
+## Published artifacts
+
+A few real outputs from this project's own lab are checked into this
+directory, as an exception to the blanket `*.csv`/`*.pcap` ignore
+everywhere else, so anyone cloning the repo can validate against the same
+data this project trains on without first standing up a lab of their own.
+
+- **`training_data_merged_v6_20261211.csv`**, the canonical merged training
+  set (109,899 rows, 21+ sessions across Normal, Flash Crowd, and DDoS) the
+  current production models are trained on. A copy of
+  `training_data/real/2026-12-11/training_data_merged_v6_20261211.csv`.
+- **`campaign_training_run1.csv`/`run2.csv`/`run3.csv`**, and the smaller
+  rerun/extra-capture files alongside them, the individual campaign runs
+  the merged set above was built from, unmerged, for anyone who wants to
+  see the raw per-session data rather than the merged result.
+- **`flod_lab_capture.pcap`**, a real capture off the lab gateway's ingress
+  interface during a live benchmark run (22 minutes, 229,489 packets, 18MB):
+  continuous Normal traffic, a deliberate Flash Crowd burst, and the tail of
+  an attack-type sweep (single-source and overlap-pattern floods), all
+  overlapping against the same five protected targets. Captured with a
+  256-byte snaplen, the same truncation Stage 1 itself uses, so payloads
+  past the header are not present; this is a header-level capture, not a
+  full-packet one.
