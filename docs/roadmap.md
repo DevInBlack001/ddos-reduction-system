@@ -46,6 +46,16 @@ works, and the tag follows the merge.
 - **`experiment/generalized-training` merged to master.** Lab capture
   campaign, retrained models, and the portable feature set's early work
   landed on `master`. Both test suites green on the gateway at merge time.
+- **G, CIC-DDoS2019 replay.** The portable RandomForest and
+  GradientBoosting models, trained only on this project's own lab
+  traffic, scored zero-shot against replayed CIC-DDoS2019 traffic:
+  ~99.4% and ~99.5% of real attack windows correctly flagged as
+  not-Normal, on a public dataset and network the models never saw
+  during training. See
+  [benchmark-results.md](benchmark-results.md#cic-ddos2019-zero-shot-portability)
+  for the full result and [lab/cic_replay/README.md](../lab/cic_replay/README.md)
+  for the procedure. Only tests Normal-vs-DDoS separability; CIC-DDoS2019
+  has no Flash Crowd class.
 
 ## In progress
 
@@ -61,9 +71,8 @@ open dependency is blocked until that dependency's row is done.
 | D | Dataset merge and retrain | Merge the campaign data, retrain all three models, rerun LOSO | Core | Easy | C |
 | E | Isolation Forest LOSO evaluation, portable set | Hold the Isolation Forest to the same LOSO standard the RandomForest already has | Core | Easy | D |
 | F | Second lab baseline at a different traffic scale | A second, independent baseline draw for generalization | Stretch | Easy | D |
-| G | CIC-DDoS2019 replay | Replay the dataset's PCAPs through Stage 1's own capture backend | Stretch | Medium | Nothing (download in progress) |
 
-A, B, C, and D are done. E, F, and G are open.
+A, B, C, D, and G are done. E and F are open.
 
 ## Planned
 

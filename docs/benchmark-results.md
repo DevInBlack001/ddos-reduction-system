@@ -224,3 +224,42 @@ python3 scripts/benchmark_fixed_threshold.py <path-to-training-csv>
 Needs at least two independent sessions per label for LOSO to run at all.
 Wall time scales with session count and dataset size; on this VM, the
 21-session, 60,891-row run above took just over seven minutes end to end.
+
+## CIC-DDoS2019 zero-shot portability
+
+Roadmap stage G. Everything above in this document ran on the sensor
+VM, against this project's own lab-captured traffic. This section is
+different on both counts: it ran in this project's own sandboxed
+replay environment (a veth pair, not the sensor VM), and it scores the
+portable-feature-set models against CIC-DDoS2019, a public dataset
+captured on a different, unrelated network, that the models never saw
+during training. Full procedure, scripts, and the reasoning behind each
+step are in [`lab/cic_replay/README.md`](../lab/cic_replay/README.md).
+
+Two slices of the CIC-DDoS2019 `03-11` capture (a Portmap-burst and a
+Syn flood, both independently confirmed by raw packet counts to be
+genuine concentrated floods against the dataset's own victim IP) were
+replayed through Stage 1's real pcap capture backend at a paced,
+sub-burst rate (native-speed and single-piece capped replay both
+degraded the delivered traffic; see the README for why). The portable
+RandomForest and GradientBoosting models (trained only on this
+project's own lab captures, `training_data_merged_v6_20261211.csv`)
+were then scored against the resulting capture, ground truth asserted
+directly as DDoS for the rows confirmed by measured rate to actually
+carry the flood:
+
+| Chunk | Rows | RandomForest | GradientBoosting |
+|-|-|-|-|
+| Portmap-burst | 335 | 100.0% | 100.0% |
+| Syn flood | 3,682 | 99.3% | 99.4% |
+| Combined | 4,017 | ~99.4% | ~99.5% |
+
+Both models, having never seen this dataset or this network, correctly
+flagged essentially all of its real attack traffic as not-Normal. This
+is a genuine portability result, not a re-test on data the models have
+already seen in some form.
+
+**What this does not test.** CIC-DDoS2019 has no Flash Crowd class, so
+this only tests Normal-vs-DDoS separability. Whether the models still
+leave a legitimate traffic surge alone on real external data, not just
+this project's own lab-generated Flash Crowd sessions, remains open.
