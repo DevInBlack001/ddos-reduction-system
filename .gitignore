@@ -215,6 +215,12 @@ WORKLOAD.md
 STATUS.md
 REPORTS.md
 
+# Thesis-writing research output (deep-research skill runs): kept local
+# to this machine, for the project owner's own chapter drafting, never
+# pushed to the shared remote.
+reports/
+research_notes/
+
 # Those same tools' own machine-specific settings and scratch state.
 .agy/
 .antigravity/
