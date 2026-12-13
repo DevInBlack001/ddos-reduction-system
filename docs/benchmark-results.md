@@ -248,18 +248,50 @@ were then scored against the resulting capture, ground truth asserted
 directly as DDoS for the rows confirmed by measured rate to actually
 carry the flood:
 
-| Chunk | Rows | RandomForest | GradientBoosting |
+| Chunk | Rows scored | RandomForest | GradientBoosting |
 |-|-|-|-|
 | Portmap-burst | 335 | 100.0% | 100.0% |
 | Syn flood | 3,682 | 99.3% | 99.4% |
 | Combined | 4,017 | ~99.4% | ~99.5% |
 
 Both models, having never seen this dataset or this network, correctly
-flagged essentially all of its real attack traffic as not-Normal. This
-is a genuine portability result, not a re-test on data the models have
-already seen in some form.
+flagged essentially all of the scored rows as not-Normal.
+
+**This is attack recall, not accuracy.** The figures above are the
+share of attack-labelled rows each model correctly flagged as
+not-Normal; they say nothing about how often ordinary traffic gets
+flagged, because no benign CIC-DDoS2019 traffic was replayed in this
+exercise, only the two attack chunks. The RandomForest's own LOSO
+false positive rate on this project's lab data (0.1%, see above) is
+the only false-positive figure that exists for this classifier; there
+is currently no external, CIC-sourced false-positive measurement.
+Replaying some of CIC-DDoS2019's own benign flows is the natural next
+step and has not been done.
+
+**Which rows were scored, and why, decided before any model ran.**
+Both exclusions below are thresholds on the sensor's own measured
+`ewma_rate`, fixed before scoring and never adjusted against either
+model's predictions:
+
+- Portmap-burst: of 490 rows captured inside the replay's start/end
+  timestamps, 155 (31.6%) were excluded for reading below 500 pps, the
+  pre-burst ramp before the flood actually started (confirmed by a
+  bimodal rate distribution: the excluded rows sit at 1.8-2.4 pps,
+  matching the warm-up trickle rate, the kept rows at 1,837-2,145 pps).
+  335 rows scored.
+- Syn flood: of 11,441 rows captured inside the replay's full
+  start/end timestamps (which ran 98 minutes, not the ~18 expected),
+  only the first 16 minutes (3,682 rows) were scored. The remaining 82
+  minutes (7,759 rows, 67.8% of the window) measured 2-70 pps, matching
+  the warm-up trickle rate, not a flood; `tcpreplay`'s own EAGAIN count
+  confirms this stretch is where the two stalled sub-bursts sit (see
+  `lab/cic_replay/README.md`). The 16-minute cutoff was set by reading
+  a per-minute mean-rate table (minutes 0-15 at 936-1,004 pps, minute 16
+  onward collapsing to single digits) before any model was run against
+  either side of the cut.
 
 **What this does not test.** CIC-DDoS2019 has no Flash Crowd class, so
-this only tests Normal-vs-DDoS separability. Whether the models still
-leave a legitimate traffic surge alone on real external data, not just
-this project's own lab-generated Flash Crowd sessions, remains open.
+this only tests Normal-vs-DDoS recall, not whether the models still
+leave a legitimate traffic surge alone on real external data, and (per
+the false-positive point above) not whether they leave ordinary CIC
+traffic alone either.
