@@ -48,13 +48,15 @@ works, and the tag follows the merge.
   landed on `master`. Both test suites green on the gateway at merge time.
 - **G, CIC-DDoS2019 replay.** The portable RandomForest and
   GradientBoosting models, trained only on this project's own lab
-  traffic, scored zero-shot against replayed CIC-DDoS2019 traffic:
-  ~99.4% and ~99.5% of real attack windows correctly flagged as
-  not-Normal, on a public dataset and network the models never saw
-  during training. See
+  traffic, scored zero-shot against replayed CIC-DDoS2019 attack
+  traffic: ~99.4% and ~99.5% attack recall, on a public dataset and
+  network the models never saw during training. Attack recall, not
+  accuracy: no CIC-DDoS2019 benign traffic was replayed, so there is no
+  external false-positive measurement yet. See
   [benchmark-results.md](benchmark-results.md#cic-ddos2019-zero-shot-portability)
-  for the full result and [lab/cic_replay/README.md](../lab/cic_replay/README.md)
-  for the procedure. Only tests Normal-vs-DDoS separability; CIC-DDoS2019
+  for the full result, exclusion accounting, and
+  [lab/cic_replay/README.md](../lab/cic_replay/README.md) for the
+  procedure. Only tests Normal-vs-DDoS recall; CIC-DDoS2019
   has no Flash Crowd class.
 
 ## In progress

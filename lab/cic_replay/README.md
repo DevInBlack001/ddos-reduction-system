@@ -102,15 +102,23 @@ not the sensor VM used for the other benchmarks in
 Both portable models (RandomForest, GradientBoosting), trained only on
 this project's own lab traffic, scored zero-shot against CIC-DDoS2019's
 Portmap and Syn attack traffic, after excluding the measured ramp-up and
-stalled-delivery portions (see `score_cic.py`'s thresholds):
+stalled-delivery portions (see `score_cic.py`'s thresholds, fixed on
+`ewma_rate` before either model ran, never adjusted against a
+prediction):
 
-| Chunk | Rows | RandomForest | GradientBoosting |
+| Chunk | Rows scored | RandomForest | GradientBoosting |
 |-|-|-|-|
-| Portmap-burst | 335 | 100.0% | 100.0% |
-| Syn flood | 3,682 | 99.3% | 99.4% |
-| Combined | 4,017 | ~99.4% | ~99.5% |
+| Portmap-burst | 335 of 490 captured | 100.0% | 100.0% |
+| Syn flood | 3,682 of 11,441 captured | 99.3% | 99.4% |
+| Combined | 4,017 | ~99.4% attack recall | ~99.5% attack recall |
 
-CIC-DDoS2019 has no Flash Crowd class, so this only tests Normal-vs-DDoS
-separability, not whether the models still leave a legitimate traffic
-surge alone on real external data; that half of the claim still rests on
+These are attack-recall figures, not accuracy: no benign CIC-DDoS2019
+traffic was replayed in this exercise, so there is no external
+false-positive measurement yet, only this project's own lab-held-out
+figure (RandomForest LOSO FPR 0.1%, see
+[benchmark-results.md](../../docs/benchmark-results.md#cic-ddos2019-zero-shot-portability)
+for the full exclusion accounting). CIC-DDoS2019 has no Flash Crowd
+class either, so this only tests Normal-vs-DDoS recall, not whether the
+models still leave a legitimate traffic surge alone on real external
+data; that half of the claim still rests on
 this project's own lab captures only.
