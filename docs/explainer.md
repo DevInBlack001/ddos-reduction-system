@@ -51,7 +51,7 @@ For a quantity like the packet rate, the system keeps two running numbers as
 it watches ordinary traffic over time: the average value (the mean), and how
 much that value typically wobbles from window to window around the average
 (the standard deviation). A server whose rate is almost always close to its
-average has a small wobble. A server whose rate genuinely varies a lot,
+average has a small wobble. A server whose rate varies a lot,
 busier at some times of day than others, has a larger one.
 
 Both numbers only update while a window looks ordinary. If a window looks
@@ -86,7 +86,7 @@ sending forty one packets and nine visitors sending one packet each. Both
 add up to the same fifty packets. The first is spread evenly. The second is
 almost entirely one sender. A real flood usually looks like the second
 shape, concentrated on very few senders, or even one, while a real rush of
-genuine visitors usually looks like the first, spread across many.
+visitors usually looks like the first, spread across many.
 
 The system boils this shape down to a single number between 0 and 1, called
 entropy. Zero means every packet came from one sender. One means it was
@@ -196,7 +196,7 @@ together, not to identify an exact device.
 **TCP SYN fingerprint diversity** is then the same entropy idea one more
 time, applied to which fingerprint bucket showed up how often within a
 window. A single tool blasting identical, scripted SYN packets at high
-volume tends to produce one repeated fingerprint. A window with a genuinely
+volume tends to produce one repeated fingerprint. A window with a
 varied set of real client software behind it tends to produce a mix.
 
 This measurement only has anything to say about TCP traffic that includes a
@@ -305,7 +305,7 @@ opinions combine and what does and does not follow from each one.
 ## Why An Anomalous Flag Does Not Retrain Anything By Itself
 
 Being told a window is unfamiliar is not the same as being told what it
-is. It could be a genuinely new attack. It could just as easily be a
+is. It could be a new attack. It could just as easily be a
 legitimate pattern nobody happened to capture while teaching the system
 what "normal" looks like. Automatically feeding flagged windows back into
 the program that learns from labelled examples would mean training it on a

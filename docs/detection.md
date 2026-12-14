@@ -239,7 +239,7 @@ remaining as a backstop for a target still near zero during warm-up. The
 rate sigma ceiling works the same way, one line below in the same
 expression: `--rate-sigma-ceiling-ratio` of the mean, or
 `--rate-sigma-ceiling-floor`, whichever is larger, so the boundary can widen
-with genuinely variable traffic without drifting so far that nothing ever
+with variable traffic without drifting so far that nothing ever
 trips it. The floor ratio must stay below the ceiling ratio; the sensor
 warns at startup if it does not, since `raw.max(floor).min(ceiling)` would
 otherwise resolve silently in the ceiling's favour.
@@ -276,7 +276,7 @@ are matched against a second trie the compiled program checks in addition
 to the protected set, so an excluded host's packets are never counted at
 all, not merely counted and then discarded.
 
-If a gateway genuinely needs protecting in its own right, rather than
+If a gateway needs protecting in its own right, rather than
 merely being caught by a subnet aimed at the hosts behind it, it needs its
 own baseline, which means its own sensor.
 
@@ -384,7 +384,7 @@ whatever that one moment happened to read, and comparing that against a mean
 built from two hundred windows disagrees immediately. The guard then reports
 ordinary variation as poisoning and overwrites a correctly learned baseline
 with a worse number. Seeded from the mean, the two start in agreement and
-diverge only when something genuinely drifts.
+diverge only when something actually drifts.
 
 **One narrow exception to the freeze.** A window flagged only on entropy, at a
 normal rate, with dominance below `--distributed-dominance`, still updates the
@@ -400,7 +400,7 @@ window still freezes, so the slow ramp defence is unchanged.
 **A bound on how long any freeze may last.** The entropy exception above
 only covers one specific, provably safe case. Rate has no equivalent: a
 distributed flood is also high rate and low dominance, the same shape as
-a target's traffic genuinely growing, so a window flagged only on rate
+a target's traffic actually growing, so a window flagged only on rate
 still freezes even where the growth is real. Left alone that freeze does
 not recover on its own, since the boundary it is measured against can
 never move to catch up. `--max-baseline-freeze-windows` (default 400,

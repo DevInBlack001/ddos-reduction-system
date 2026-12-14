@@ -106,7 +106,7 @@ wrong.
 
 `egress_rate` and `drop_ratio` use `-1.0` to mean "not measured", not `0.0`.
 
-A genuine zero drop ratio is a meaningful reading: it says enforcement is
+An actual zero drop ratio is a meaningful reading: it says enforcement is
 removing nothing. That has to stay distinguishable from having no egress sensor
 configured at all. Stage 2 converts `-1.0` to `None` on receipt.
 
