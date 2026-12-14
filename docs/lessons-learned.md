@@ -114,14 +114,14 @@ rated the adaptive system worse than the fixed threshold at correctly
 leaving a legitimate traffic surge alone, backwards from the system's
 actual deployed behavior. The reconstruction wasn't wrong about what it
 computed; it modeled only the first stage's raw per-window rate gate, which
-is *supposed* to fire on a legitimate surge, since that genuinely is an
+is *supposed* to fire on a legitimate surge, since that is an
 unusual rate. It wasn't modeling the second stage, the trained classifier
 that actually distinguishes a surge from an attack using entropy,
 dominance, and protocol mix alongside rate, which is the part the real
 system leans on for exactly the distinction the benchmark existed to test.
 The proxy was internally consistent and still measured the wrong thing.
 
-Re-run using the real, trained classifier under genuine held-out
+Re-run using the real, trained classifier under held-out
 evaluation instead of a hand-derived stand-in, the same comparison flipped
 entirely: 100% precision, 0% false-positive rate, and every real instance
 of the legitimate surge correctly left alone, against the fixed threshold
@@ -132,13 +132,13 @@ named after.
 ## Placeholder values that looked like real ones
 
 Two separate sentinels, in two separate parts of the codebase, ended up
-indistinguishable from genuine data once they left the code that produced
+indistinguishable from real data once they left the code that produced
 them. A fallback address used when nothing else could be resolved was a
 real, in-range private IP, which could collide with an actual host on an
 operator's network; a "no dominant source" placeholder for an empty
 measurement window was `0.0.0.0`, syntactically a valid address, which
 in one exported log turned out to be the single most common "source" in
-the file, ahead of every genuine one, at nearly a fifth of all records.
+the file, ahead of every real one, at nearly a fifth of all records.
 Both were fixed the same way: the sentinel that reaches a human or a log
 is now a value that cannot be confused with a real one, `"Unknown"`, not
 an address indistinguishable from ordinary data until someone reads the
@@ -159,7 +159,7 @@ deliberately left untouched, since a developer running their own code
 under their own account crosses no privilege boundary the deployed service
 does.
 
-A related regression came from a genuinely well-intentioned fix elsewhere:
+A related regression came from a well-intentioned fix elsewhere:
 a change meant to stop the classifier from treating a sensor's warm-up
 telemetry as steady-state traffic accidentally gated a set of
 deterministic, always-on safety enforcement rules on that same warm-up

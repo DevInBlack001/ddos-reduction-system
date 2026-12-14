@@ -327,7 +327,7 @@ precisely because something was already blocked, so training on it would teach
 the model to predict its own past behaviour.
 
 Egress capture is optional. Without it the egress fields report as unavailable
-rather than as a zero drop rate, since a genuine zero is a meaningful reading.
+rather than as a zero drop rate, since an actual zero is a meaningful reading.
 
 The dashboard's traffic flow view draws directly on this: blocked flows are
 rendered stopping short of the protected host, dropped at the gateway,

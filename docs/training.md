@@ -284,7 +284,7 @@ window-scale, or SACK, only `-w` (window) and `--tcp-timestamp`. Every
 scenario before this fix varied window size at most, reaching only 3-4
 of the 64 buckets; `--tcp-timestamp` was never used at all. Confirmed
 live on the gateway's own capture (`tcpdump`) that `--tcp-timestamp`
-genuinely adds the option to the wire, not just to `--help` text.
+actually adds the option to the wire, not just to `--help` text.
 `fingerprint_chaos` now toggles it randomly alongside window size,
 reaching up to 8 of 64 buckets instead of 3-4, still well short of the
 full table: a real limitation of this tool, not something left
@@ -294,7 +294,7 @@ unfixed.
 reason: every other DDoS scenario in this set is a spoofed Layer 4
 flood built on `hping3`, so a classifier could be learning "no TCP
 options and a crafted window" as what low entropy looks like, rather
-than low entropy itself.** `slowloris` is a genuine Layer 7 slow-headers
+than low entropy itself.** `slowloris` is a real Layer 7 slow-headers
 attack: real, fully-handshaked TCP connections (spoofing can't receive
 a response, so this attack family needs this host's own one real
 address by construction), a partial HTTP request line sent immediately,
@@ -348,7 +348,7 @@ The RandomForest script drops rows containing NaN or infinity, computes the
 three derived features, and detects capture sessions.
 
 It prints a per class feature range overlap check so you can see whether your
-captured classes genuinely overlap in rate, entropy, and concentration space.
+captured classes actually overlap in rate, entropy, and concentration space.
 Classes that do not overlap are trivially separable, and a model trained on
 them will score well while learning nothing useful.
 
@@ -408,7 +408,7 @@ asks a different question that holds up on unseen data: on sessions the
 model never trained on, how much does the model's accuracy drop if that
 one column's
 values are shuffled, breaking its real relationship to the label while
-every other column stays intact? A feature the model genuinely depends on
+every other column stays intact? A feature the model actually depends on
 shows a real drop. A feature it only looked like it needed, because of a
 pattern specific to the training sessions, shows a drop near zero, or even
 a small negative one, shuffling it can occasionally help, which is itself
@@ -479,7 +479,7 @@ either model has learned."
 parameter sets what fraction of the training set it treats as outliers,
 and it is swept automatically the same way `train.py` sweeps `max_depth`:
 across a fixed candidate list, refitting for each one and keeping whichever
-value scores best. It does not have a genuine peak the way `max_depth`'s
+value scores best. It does not have a real peak the way `max_depth`'s
 LOSO accuracy does, though. The raw score, the DDoS outlier rate minus the
 benign outlier rate, climbs the entire way through the candidate range
 instead of turning over inside it, because a larger `contamination` simply
@@ -516,7 +516,7 @@ scoring real DDoS traffic less anomalous than ordinary traffic. Capping
 DDoS at the smaller benign class's own count (random sample, seed 42, not
 by session, since this model pools every label and has no session-based
 fold to protect) fixed the mechanism; it does not guarantee positive
-separation on every capture, since that also depends on how much genuine
+separation on every capture, since that also depends on how much
 feature overlap exists, but it removes a real, separate failure mode from
 compounding on top of that.
 
@@ -626,7 +626,7 @@ The freshness check is the core safeguard, not a secondary one. Re-scoring
 a row with the same model that already has a blind spot for it, or with a
 second model trained before that blind spot existed, just reproduces the
 same mistake with new-found confidence. A row only clears this check once
-it has genuinely been re-evaluated by models that postdate it. A row that
+it has actually been re-evaluated by models that postdate it. A row that
 does not clear all three conditions is left exactly where it is, for the
 next run or for a human, the same as an unresolved row already works
 today.
@@ -689,7 +689,7 @@ its first unattended pass, agreement and confidence both satisfied. Cross
 referencing the labeled rows against `training_data.csv` found that 32,595
 of them carried `entropy`, `proto_ratio`, `dominant_ip_ratio`,
 `source_port_entropy`, `ttl_variance`, and `fingerprint_diversity` all
-exactly `0.0`, a zero-traffic window rather than a genuine observation of
+exactly `0.0`, a zero-traffic window rather than a real observation of
 any class. That same all-zero pattern occurs across every label in the
 training set, Normal, Flash Crowd, and DDoS alike, so two models
 agreeing on it reflects a gap shared by both models' training data, not a
