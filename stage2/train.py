@@ -117,6 +117,27 @@ def confident_share(y_true, probas, classes, threshold):
     return float(np.mean((predicted == np.asarray(y_true)) & (top >= threshold)))
 
 
+def resolve_candidate_depths():
+    """Candidate max_depth values for the LOSO sweep below. FLOD_MAX_DEPTHS
+    overrides the full default sweep with a comma-separated list, "None"
+    allowed for unlimited depth (e.g. "2,5,None"), or a single value to
+    skip the sweep and fit directly at that depth, which is the fast path
+    for a routine retrain once a depth has already been chosen once
+    against this dataset. Prompts on a real terminal when the env var is
+    not set, so an operator running this by hand can choose a short list
+    without editing the script; an unattended run (the retrain timer, CI)
+    keeps the full default sweep since there is no terminal to prompt."""
+    default = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, None]
+    raw = os.environ.get("FLOD_MAX_DEPTHS")
+    if raw is None and sys.stdin.isatty():
+        shown = ",".join("None" if d is None else str(d) for d in default)
+        raw = input(f"[?] Candidate max_depth values to sweep (comma-separated, "
+                     f"\"None\" for unlimited, default {shown}): ").strip() or None
+    if not raw:
+        return default
+    return [None if tok.strip().lower() == "none" else int(tok.strip()) for tok in raw.split(",")]
+
+
 def pick_depth(candidates, accuracy_tolerance, share_tolerance):
     """candidates: (depth, accuracy, confident_share, ...) tuples. Among the
     depths within accuracy_tolerance of the best accuracy, keep those within
@@ -320,7 +341,7 @@ def main():
         else:
             eligible_sessions.append(sess_id)
 
-    CANDIDATE_MAX_DEPTHS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, None]
+    CANDIDATE_MAX_DEPTHS = resolve_candidate_depths()
     # Picking the strict-highest LOSO accuracy has no penalty for complexity,
     # the same failure shape already fixed once in this project for the
     # entropy floor and again for the Isolation Forest's contamination sweep:

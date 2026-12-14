@@ -285,50 +285,65 @@ step are in [`lab/cic_replay/README.md`](../lab/cic_replay/README.md).
 Two slices of the CIC-DDoS2019 `03-11` capture (a Portmap-burst and a
 Syn flood, both independently confirmed by raw packet counts to be
 actual concentrated floods against the dataset's own victim IP) were
-replayed through Stage 1's real pcap capture backend at a paced,
-sub-burst rate (native-speed and single-piece capped replay both
-degraded the delivered traffic; see the README for why). The portable
-RandomForest and GradientBoosting models (trained only on this
-project's own lab captures, `training_data_merged_v6_20261211.csv`)
-were then scored against the resulting capture, ground truth asserted
-directly as DDoS for the rows confirmed by measured rate to actually
-carry the flood:
+sliced into fixed-size sub-bursts and replayed through Stage 1's real
+pcap capture backend at a paced rate, one sub-burst at a time with a
+pause between each (native-speed and single-piece capped replay both
+degraded the delivered traffic; see the README for why). All three
+portable models (RandomForest, GradientBoosting, Isolation Forest,
+retrained on `training_data_merged_v6_20261211.csv` after the
+`mean_r` floor fix above) were then scored against the resulting
+capture, ground truth asserted directly as DDoS for the rows confirmed
+by measured rate to actually carry the flood:
 
-| Chunk | Rows scored | RandomForest | GradientBoosting |
-|-|-|-|-|
-| Portmap-burst | 335 | 100.0% | 100.0% |
-| Syn flood | 3,682 | 99.3% | 99.4% |
-| Combined | 4,017 | ~99.4% | ~99.5% |
+| Chunk | Rows scored | RandomForest | GradientBoosting | Isolation Forest |
+|-|-|-|-|-|
+| Portmap-burst | 354 | 100.0% | 100.0% | n/a |
+| Syn flood | 3,278 | 100.0% | 100.0% | n/a |
+| Combined | 3,632 | 100.0% | 100.0% | 30.5% |
 
-Both models, having never seen this dataset or this network, correctly
-flagged essentially all of the scored rows as not-Normal.
+RandomForest and GradientBoosting, having never seen this dataset or
+this network, correctly flagged every scored row as not-Normal. The
+Isolation Forest caught less than a third, consistent with its own
+held-out recall under the portable feature set above (30.0%); it is
+not scored per chunk since its outlier flag carries no class, just an
+outlier/not-outlier call on the combined set.
 
-**This is attack recall, not accuracy.** The figures above are the
-share of attack-labelled rows each model correctly flagged as
-not-Normal. See [known-gaps.md](known-gaps.md) for what this result
-does and does not establish.
+A separate replay of CIC-DDoS2019's own benign traffic (see
+`lab/cic_replay/README.md`'s benign-extraction procedure: real
+BENIGN-labelled flows on ports where the dataset's own attack traffic
+on that port was negligible, extracted from the raw pcaps and replayed
+at native timing since the rate itself is what is being measured)
+gives the other half of the same test, false positives on real
+external legitimate traffic rather than the lab's own held-out figure:
+
+| Model | Rows scored | False positive rate |
+|-|-|-|
+| RandomForest | 6,182 | 0.6% |
+| GradientBoosting | 6,182 | 1.4% |
+| Isolation Forest | 6,182 | 0.5% |
+
+**These are attack recall and false positive figures, not accuracy.**
+See [known-gaps.md](known-gaps.md) for what this result does and does
+not establish.
 
 **Which rows were scored, and why, decided before any model ran.**
 Both exclusions below are thresholds on the sensor's own measured
-`ewma_rate`, fixed before scoring and never adjusted against either
+`ewma_rate`, fixed before scoring and never adjusted against any
 model's predictions:
 
-- Portmap-burst: of 490 rows captured inside the replay's start/end
-  timestamps, 155 (31.6%) were excluded for reading below 500 pps, the
-  pre-burst ramp before the flood actually started (confirmed by a
-  bimodal rate distribution: the excluded rows sit at 1.8-2.4 pps,
-  matching the warm-up trickle rate, the kept rows at 1,837-2,145 pps).
-  335 rows scored.
-- Syn flood: of 11,441 rows captured inside the replay's full
-  start/end timestamps (which ran 98 minutes, not the ~18 expected),
-  only the first 16 minutes (3,682 rows) were scored. The remaining 82
-  minutes (7,759 rows, 67.8% of the window) measured 2-70 pps, matching
-  the warm-up trickle rate, not a flood; `tcpreplay`'s own EAGAIN count
-  confirms this stretch is where the two stalled sub-bursts sit (see
-  `lab/cic_replay/README.md`). The 16-minute cutoff was set by reading
-  a per-minute mean-rate table (minutes 0-15 at 936-1,004 pps, minute 16
-  onward collapsing to single digits) before any model was run against
-  either side of the cut.
+- Portmap-burst: of 502 rows captured inside the replay's start/end
+  timestamps, 148 (29.5%) were excluded for reading below 500 pps, the
+  pre-burst ramp before the flood actually started (the kept rows sit
+  at 1,150-2,007 pps). 354 rows scored.
+- Syn flood: of 3,801 rows captured, 523 (13.8%) were excluded the
+  same way (the kept rows sit at 501-1,591 pps). 3,278 rows scored.
+  The sub-burst replay with a pause between each sub-burst did not
+  stall the way a single continuous replay of the same traffic did in
+  an earlier attempt at this benchmark; every sub-burst completed
+  within its own window and the whole replay ran in under 20 minutes.
+
+No rows were excluded from the benign capture: CIC-DDoS2019's own
+benign traffic has no comparable ramp to exclude.
 
 **What this does not test.** See [known-gaps.md](known-gaps.md) for the
 Flash Crowd coverage gap this benchmark leaves open.

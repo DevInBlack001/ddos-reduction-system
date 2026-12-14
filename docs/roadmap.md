@@ -46,13 +46,14 @@ works, and the tag follows the merge.
 - **`experiment/generalized-training` merged to master.** Lab capture
   campaign, retrained models, and the portable feature set's early work
   landed on `master`. Both test suites green on the gateway at merge time.
-- **G, CIC-DDoS2019 replay.** The portable RandomForest and
-  GradientBoosting models, trained only on this project's own lab
-  traffic, scored zero-shot against replayed CIC-DDoS2019 attack
-  traffic: ~99.4% and ~99.5% attack recall, on a public dataset and
-  network the models never saw during training. Attack recall, not
-  accuracy: no CIC-DDoS2019 benign traffic was replayed, so there is no
-  external false-positive measurement yet. See
+- **G, CIC-DDoS2019 replay.** All three portable models, trained only
+  on this project's own lab traffic, scored zero-shot against replayed
+  CIC-DDoS2019 attack and benign traffic, on a public dataset and
+  network the models never saw during training: RandomForest 100.0%
+  attack recall / 0.6% false positive rate, GradientBoosting 100.0% /
+  1.4%, Isolation Forest 30.5% / 0.5%. The false positive figures are
+  new: an earlier pass only replayed attack traffic, so there was no
+  external false-positive measurement at all. See
   [benchmark-results.md](benchmark-results.md#cic-ddos2019-zero-shot-portability)
   for the full result, exclusion accounting, and
   [lab/cic_replay/README.md](../lab/cic_replay/README.md) for the

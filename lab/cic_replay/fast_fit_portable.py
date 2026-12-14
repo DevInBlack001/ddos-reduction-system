@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
 """
-Fits the portable RF/GB models directly at depths already selected by a
-prior full LOSO sweep (stage2/train.py, stage2/train_second_model.py) on
-the given training CSV, skipping the multi-hour sweep since it has
-already run once against this exact data. Reuses train.py's own
-preprocessing by importing it as a module (its main() does not execute
-on import).
+Fits the portable RF/GB/IF models directly at hyperparameters already
+selected by a prior full sweep (stage2/train.py,
+stage2/train_second_model.py, stage2/train_isolation_forest.py) on the
+given training CSV, skipping the multi-hour sweep since it has already
+run once against this exact data. Reuses train.py's own preprocessing by
+importing it as a module (its main() does not execute on import).
 
-Only valid when the depth has genuinely already been selected by a real
-LOSO sweep against this exact CSV. Run train.py's real sweep instead
-when scoring against a dataset that has not had one yet, or when the
-training CSV changes.
+Only valid when the hyperparameters have already been selected by a real
+sweep against this exact CSV. Run the real training scripts instead when
+scoring against a dataset that has not had one yet, or when the training
+CSV changes.
 """
 import os
 import sys
@@ -31,18 +31,21 @@ os.environ["FLOD_FEATURE_SET"] = "portable"
 import numpy as np
 import pandas as pd
 import joblib
-from sklearn.ensemble import RandomForestClassifier, HistGradientBoostingClassifier
+from sklearn.ensemble import RandomForestClassifier, HistGradientBoostingClassifier, IsolationForest
 
 import train as t
 
 RF_OUT = os.path.join(OUT_DIR, "ddos_rf_model_portable.joblib")
 GB_OUT = os.path.join(OUT_DIR, "ddos_gb_model_portable.joblib")
+IF_OUT = os.path.join(OUT_DIR, "ddos_if_model_portable.joblib")
 
-# Depths already selected by a full LOSO sweep against
-# training_data_merged_v6_20261211.csv (RF max_depth=None, GB
-# max_leaf_nodes=127); see docs/benchmark-results.md.
+# Hyperparameters already selected by a full sweep against
+# training_data_merged_v6_20261211.csv, after the mean_r floor fix (RF
+# max_depth=None, GB max_leaf_nodes=127, IF contamination=0.1); see
+# docs/benchmark-results.md.
 RF_MAX_DEPTH = None
 GB_MAX_LEAF_NODES = 127
+IF_CONTAMINATION = 0.1
 
 df = pd.read_csv(CSV)
 print(f"[+] Loaded {len(df)} raw rows.")
@@ -66,7 +69,7 @@ df["delta_rate"] = df["ewma_rate"] - df["mean_r"]
 df["delta_entropy"] = df["entropy"] - df["mean_h"]
 df["dominant_rate"] = df["ewma_rate"] * df["dominant_ip_ratio"]
 
-df, dropped = t.add_portable_features(df, t.RATE_Z_FLOOR_FRACTION)
+df, dropped = t.add_portable_features(df, t.RATE_Z_FLOOR_FRACTION, t.RATE_FLOOR_PPS)
 print(f"[+] Dropped {dropped} rows with non-positive sigma_r/sigma_h/mean_r.")
 print(df[t.LABEL_COL].value_counts().to_string())
 
@@ -84,5 +87,11 @@ gb = HistGradientBoostingClassifier(max_leaf_nodes=GB_MAX_LEAF_NODES, random_sta
 gb.fit(X_all, y_all)
 joblib.dump(gb, GB_OUT)
 print(f"[+] GB saved to {GB_OUT}")
+
+print(f"\n[+] Fitting IsolationForest (contamination={IF_CONTAMINATION}, pre-selected)...")
+isof = IsolationForest(n_estimators=100, contamination=IF_CONTAMINATION, random_state=42, n_jobs=-1)
+isof.fit(df[t.FEATURE_COLS])
+joblib.dump(isof, IF_OUT)
+print(f"[+] IF saved to {IF_OUT}")
 
 print("\n[+] Done.")
