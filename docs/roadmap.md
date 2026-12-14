@@ -58,6 +58,15 @@ works, and the tag follows the merge.
   [lab/cic_replay/README.md](../lab/cic_replay/README.md) for the
   procedure. Only tests Normal-vs-DDoS recall; CIC-DDoS2019
   has no Flash Crowd class.
+- **E, Isolation Forest LOSO evaluation, portable set.** Held to the
+  same Leave-One-Session-Out standard the RandomForest already has,
+  under `FLOD_FEATURE_SET=portable`: precision 65.6%, recall 29.5%,
+  F1 40.7%, false positive rate 5.2%. Flash Crowd correctly left alone
+  98.3%. Recall is lower than the local feature set's 51.1% on the
+  same evaluation; see
+  [known-gaps.md](known-gaps.md) for what that gap does and does not
+  establish. Full numbers in
+  [benchmark-results.md](benchmark-results.md#isolation-forest-portable-feature-set-leave-one-session-out).
 
 ## In progress
 
@@ -71,10 +80,11 @@ open dependency is blocked until that dependency's row is done.
 | B | Gateway recalibration | Rerun `scripts/calibrate.py` against the lab's own gateway traffic | Core | Easy | A |
 | C | Lab capture campaign | Full labelled capture campaign across the lab VMs, varying every feature so the classifier can't shortcut on one | Core | Medium | A stable Stage 1 |
 | D | Dataset merge and retrain | Merge the campaign data, retrain all three models, rerun LOSO | Core | Easy | C |
-| E | Isolation Forest LOSO evaluation, portable set | Hold the Isolation Forest to the same LOSO standard the RandomForest already has | Core | Easy | D |
 | F | Second lab baseline at a different traffic scale | A second, independent baseline draw for generalization | Stretch | Easy | D |
 
-A, B, C, D, and G are done. E and F are open.
+A, B, C, D, E, and G are done. F is open. F needs the lab VMs, which
+this session's network cannot reach; it stays open for that reason, not
+for lack of a plan.
 
 ## Planned
 
