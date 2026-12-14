@@ -102,7 +102,7 @@ V19 needs mirror/SPAN-capable hardware.
 - **V11, dual time scale adaptive baseline.** A second Welford accumulator
   per target at a longer decay constant, so a sustained gap between a fast
   and a slow reading of the same rate/entropy signal becomes a candidate
-  for genuine traffic drift, separate from an attack-shaped spike. Not
+  for actual traffic drift, separate from an attack-shaped spike. Not
   started.
 - **V12, loss-aware rate and entropy correction.** Measures receive-path
   packet loss (free from libpcap's `pcap_stats()`, a small new per-CPU
