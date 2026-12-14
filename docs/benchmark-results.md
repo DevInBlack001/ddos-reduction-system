@@ -124,30 +124,43 @@ Roadmap stage E: the same held-out standard as above, run with
 cleaning, 109,899 rows across 771 LOSO-eligible sessions.
 
 ```
-contamination=0.01:  DDoS outlier rate=3.4%,  benign outlier rate=0.2%,  separation=+0.032
-contamination=0.02:  DDoS outlier rate=6.6%,  benign outlier rate=0.5%,  separation=+0.062
-contamination=0.05:  DDoS outlier rate=14.3%, benign outlier rate=1.8%,  separation=+0.125
-contamination=0.075: DDoS outlier rate=22.1%, benign outlier rate=2.6%,  separation=+0.195
-contamination=0.1:   DDoS outlier rate=26.9%, benign outlier rate=4.3%,  separation=+0.226  <- selected
-contamination=0.15:  DDoS outlier rate=32.9%, benign outlier rate=9.0%,  separation=+0.239  (over the 5% benign cap)
-contamination=0.2:   DDoS outlier rate=39.9%, benign outlier rate=13.4%, separation=+0.265  (over the cap)
+contamination=0.01:  DDoS outlier rate=3.4%,  benign outlier rate=0.2%,  separation=+0.033
+contamination=0.02:  DDoS outlier rate=6.9%,  benign outlier rate=0.3%,  separation=+0.066
+contamination=0.05:  DDoS outlier rate=14.6%, benign outlier rate=1.8%,  separation=+0.128
+contamination=0.075: DDoS outlier rate=22.0%, benign outlier rate=2.6%,  separation=+0.194
+contamination=0.1:   DDoS outlier rate=26.6%, benign outlier rate=4.4%,  separation=+0.222  <- selected
+contamination=0.15:  DDoS outlier rate=32.8%, benign outlier rate=9.1%,  separation=+0.237  (over the 5% benign cap)
+contamination=0.2:   DDoS outlier rate=42.4%, benign outlier rate=12.5%, separation=+0.299  (over the cap)
 contamination=0.25:  DDoS outlier rate=48.3%, benign outlier rate=17.2%, separation=+0.311  (over the cap)
 ```
+
+These numbers already include a fix (`FLOD_RATE_FLOOR_PPS`, default
+1.0 pps, in `stage2/portable_features.py`) for a confirmed bug:
+`rate_ratio` had no floor on its denominator, and `rate_z`'s own floor
+shrank to nothing exactly when `mean_r` itself was near zero, which
+18.5% of rows in this dataset are, across all three labels. That
+produced `rate_ratio` values up to 11 million on otherwise ordinary
+rows regardless of label, and an Isolation Forest isolates extreme
+values fastest by design, so it was spending its budget on those
+artifacts instead of genuine DDoS rows. Before the fix this same LOSO
+run took 1641.4s; after it, 819.0s, on the identical dataset.
 
 Held-out outlier rate by scenario at `contamination=0.1`:
 
 ```
 Normal        7.4% of 49700 rows flagged as outliers
-Flash Crowd   1.7% of 32656 rows flagged as outliers
-DDoS         29.5% of 27543 rows flagged as outliers
+Flash Crowd   0.7% of 32656 rows flagged as outliers
+DDoS         30.0% of 27543 rows flagged as outliers
 ```
 
-Reading an outlier flag as a DDoS vote: precision 65.6%, recall 29.5%,
-F1 40.7%, false positive rate 5.2%, false negative rate 70.5%. Flash
-Crowd correctly left alone 98.3%. Recall is lower under the portable
-feature set than under the local one (29.5% against 51.1% above); see
-[known-gaps.md](known-gaps.md) for what that difference does and does
-not establish.
+Reading an outlier flag as a DDoS vote: precision 67.9%, recall 30.0%,
+F1 41.7%, false positive rate 4.7%, false negative rate 70.0%. Flash
+Crowd correctly left alone 99.3%. The fix raised precision (65.6% to
+67.9%), lowered the false positive rate (5.2% to 4.7%), and raised
+Flash Crowd retention (98.3% to 99.3%), but recall barely moved (29.5%
+to 30.0%) and stays far below the local feature set's 51.1% above.
+See [known-gaps.md](known-gaps.md) for what that remaining gap does
+and does not establish.
 
 ## Detection comparison
 

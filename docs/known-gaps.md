@@ -136,13 +136,36 @@ legitimate traffic has not been measured yet.
 feature set.** Held to the same Leave-One-Session-Out standard under
 both feature sets (see
 [benchmark-results.md](benchmark-results.md#isolation-forest-leave-one-session-out)
-and its portable-set section just after it), held-out DDoS recall goes
-from 51.1% under the local feature set to 29.5% under the portable one,
-and Flash Crowd retention from 100.0% to 98.3%. The RandomForest does
-not show this drop; its own held-out accuracy and its zero-shot
-CIC-DDoS2019 attack recall both stayed high under the portable set.
-Not yet root-caused. A plausible, unverified direction: the portable
-set's baseline-relative features give the Isolation Forest less to
-separate on than the RandomForest gets from the same features, since
-the RandomForest can combine them nonlinearly for a supervised label
-and the Isolation Forest only sees overall density. Open.
+and its portable-set section just after it), held-out DDoS recall under
+the portable set stays far below the local set's 51.1%.
+
+One real, confirmed cause has been found and fixed:
+`stage2/portable_features.py`'s `rate_ratio` had no floor on its
+denominator, and `rate_z`'s own floor shrank to nothing exactly when
+`mean_r` itself was near zero, which 18.5% of rows in this project's
+own merged training set are, across all three labels. That produced
+rate_ratio values up to 11 million on otherwise ordinary rows,
+regardless of label. An Isolation Forest isolates extreme values
+fastest by design, so it was spending its contamination budget on
+these label-independent artifacts instead of genuine DDoS rows. Fixed
+by flooring `mean_r` at an absolute 1.0 pps (`FLOD_RATE_FLOOR_PPS`,
+configurable) before it is used as a denominator anywhere.
+
+That fix is real and measurable: precision rose from 65.6% to 67.9%,
+false positive rate fell from 5.2% to 4.7%, Flash Crowd retention rose
+from 98.3% to 99.3%, and the LOSO run itself took half the wall time
+(819.0s against 1641.4s), all on the identical 109,899-row, 771-session
+dataset. Recall barely moved, 29.5% to 30.0%, so the fix was not the
+whole story.
+
+A second cause remains open, not yet verified: the portable set drops
+9 absolute-scale columns (`entropy`, `ewma_rate`, `mean_h`, `mean_r`,
+`sigma_h`, `sigma_r`, `delta_rate`, `delta_entropy`, `dominant_rate`)
+in favor of 3 normalized ones (`rate_z`, `rate_ratio`, `entropy_z`).
+The RandomForest does not show this recall drop under the same
+portable set, including on the zero-shot CIC-DDoS2019 test, so the
+loss seems specific to how an unsupervised density method uses these
+features: normalizing against a target's own baseline may remove
+exactly the absolute-scale separation an Isolation Forest needs, where
+a supervised model can still combine the normalized features
+nonlinearly against a label. Open.
