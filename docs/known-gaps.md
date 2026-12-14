@@ -126,7 +126,7 @@ traffic is the first model a brand new institution gets, deployed with
 no local training at all, rather than nothing. The CIC-DDoS2019
 zero-shot result above is evidence this first model catches real
 attacks on a network it never saw. `anomalous_capture.csv`, confidence
-gated auto labeling, and periodic retraining then build a genuinely
+gated auto labeling, and periodic retraining then build a real
 local dataset in the background under that protection, for an eventual
 local retrain. Still open: this only covers attack recall so far, the
 portable model's false positive rate on a brand new institution's own
@@ -147,7 +147,7 @@ own merged training set are, across all three labels. That produced
 rate_ratio values up to 11 million on otherwise ordinary rows,
 regardless of label. An Isolation Forest isolates extreme values
 fastest by design, so it was spending its contamination budget on
-these label-independent artifacts instead of genuine DDoS rows. Fixed
+these label-independent artifacts instead of actual DDoS rows. Fixed
 by flooring `mean_r` at an absolute 1.0 pps (`FLOD_RATE_FLOOR_PPS`,
 configurable) before it is used as a denominator anywhere.
 

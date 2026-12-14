@@ -77,7 +77,7 @@ on the same data it fit on, since the model is unsupervised and has no
 held-out label to score against in production. This benchmark holds it to
 the RandomForest's own standard instead: contamination is picked once
 against the full dataset (matching the production script exactly), and
-only the resulting single value is then evaluated under genuine LOSO.
+only the resulting single value is then evaluated under full LOSO.
 
 ```
 contamination=0.01:  DDoS outlier rate=2.4%,  benign outlier rate=0.4%,  separation=+0.019
@@ -142,7 +142,7 @@ shrank to nothing exactly when `mean_r` itself was near zero, which
 produced `rate_ratio` values up to 11 million on otherwise ordinary
 rows regardless of label, and an Isolation Forest isolates extreme
 values fastest by design, so it was spending its budget on those
-artifacts instead of genuine DDoS rows. Before the fix this same LOSO
+artifacts instead of actual DDoS rows. Before the fix this same LOSO
 run took 1641.4s; after it, 819.0s, on the identical dataset.
 
 Held-out outlier rate by scenario at `contamination=0.1`:
@@ -284,7 +284,7 @@ step are in [`lab/cic_replay/README.md`](../lab/cic_replay/README.md).
 
 Two slices of the CIC-DDoS2019 `03-11` capture (a Portmap-burst and a
 Syn flood, both independently confirmed by raw packet counts to be
-genuine concentrated floods against the dataset's own victim IP) were
+actual concentrated floods against the dataset's own victim IP) were
 replayed through Stage 1's real pcap capture backend at a paced,
 sub-burst rate (native-speed and single-piece capped replay both
 degraded the delivered traffic; see the README for why). The portable
