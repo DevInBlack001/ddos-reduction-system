@@ -26,7 +26,8 @@ from sklearn.ensemble import IsolationForest
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 PROJECT_ROOT = os.path.dirname(SCRIPT_DIR)
 sys.path.insert(0, os.path.join(PROJECT_ROOT, "stage2"))
-from portable_features import PORTABLE_COLS, add_portable_features, rate_z_floor_fraction_from_env
+from portable_features import (PORTABLE_COLS, add_portable_features, rate_z_floor_fraction_from_env,
+                               rate_floor_pps_from_env)
 
 warnings.filterwarnings(
     "ignore",
@@ -44,7 +45,7 @@ BENIGN_OUTLIER_RATE_CAP = 0.05
 CANDIDATE_CONTAMINATIONS = [0.01, 0.02, 0.05, 0.075, 0.1, 0.15, 0.2, 0.25]
 
 
-def load_and_prepare(path, rate_z_floor_fraction):
+def load_and_prepare(path, rate_z_floor_fraction, rate_floor_pps):
     if not os.path.exists(path):
         print(f"[-] Error: '{path}' not found.")
         sys.exit(1)
@@ -71,7 +72,7 @@ def load_and_prepare(path, rate_z_floor_fraction):
         print(f"[!] Dropping {dropped_idle_ddos} idle rows mislabeled as DDoS (rate < 1 pps).")
     df = df[~((df[LABEL_COL] == 2) & (df["ewma_rate"] < 1.0))].reset_index(drop=True)
 
-    df, dropped = add_portable_features(df, rate_z_floor_fraction)
+    df, dropped = add_portable_features(df, rate_z_floor_fraction, rate_floor_pps)
     if dropped:
         print(f"[!] Dropping {dropped} rows with a non-positive sigma_r, sigma_h or mean_r "
               "(the portable features divide by them).")
@@ -153,8 +154,9 @@ def main():
     print("=== Stage E: Isolation Forest LOSO, portable feature set ===")
     csv_path = sys.argv[1] if len(sys.argv) > 1 else DEFAULT_CSV_PATH
     rate_z_floor_fraction = rate_z_floor_fraction_from_env()
+    rate_floor_pps = rate_floor_pps_from_env()
     print(f"[+] Loading dataset from: {csv_path}")
-    df = load_and_prepare(csv_path, rate_z_floor_fraction)
+    df = load_and_prepare(csv_path, rate_z_floor_fraction, rate_floor_pps)
     print(f"[+] {len(df)} rows after cleaning and portable feature derivation.")
 
     eligible = eligible_sessions(df)

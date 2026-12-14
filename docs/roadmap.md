@@ -60,12 +60,17 @@ works, and the tag follows the merge.
   has no Flash Crowd class.
 - **E, Isolation Forest LOSO evaluation, portable set.** Held to the
   same Leave-One-Session-Out standard the RandomForest already has,
-  under `FLOD_FEATURE_SET=portable`: precision 65.6%, recall 29.5%,
-  F1 40.7%, false positive rate 5.2%. Flash Crowd correctly left alone
-  98.3%. Recall is lower than the local feature set's 51.1% on the
-  same evaluation; see
-  [known-gaps.md](known-gaps.md) for what that gap does and does not
-  establish. Full numbers in
+  under `FLOD_FEATURE_SET=portable`. Found and fixed a real bug along
+  the way: `rate_ratio` had no floor on its denominator, exploding into
+  the millions on rows where `mean_r` was near zero, regardless of
+  label; fixed with `FLOD_RATE_FLOOR_PPS` in
+  `stage2/portable_features.py`. After the fix: precision 67.9%,
+  recall 30.0%, F1 41.7%, false positive rate 4.7%, Flash Crowd
+  correctly left alone 99.3%, up from 65.6%/29.5%/40.7%/5.2%/98.3%
+  before it. Recall still stays far below the local feature set's
+  51.1% on the same evaluation; see
+  [known-gaps.md](known-gaps.md) for what that remaining gap does and
+  does not establish. Full numbers in
   [benchmark-results.md](benchmark-results.md#isolation-forest-portable-feature-set-leave-one-session-out).
 
 ## In progress

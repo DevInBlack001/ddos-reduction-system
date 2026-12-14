@@ -21,6 +21,19 @@ DERIVED_COLS = {"delta_rate", "delta_entropy", "dominant_rate", "rate_z", "rate_
 BASE_RAW_COLS = {"ewma_rate", "mean_r", "sigma_r", "mean_h", "sigma_h"}
 # Floor on sigma_r as a share of mean_r. A starting point, not a proven value.
 DEFAULT_RATE_Z_FLOOR_FRACTION = 0.05
+# Absolute floor on mean_r itself (pps), used as the denominator for rate_ratio
+# and inside rate_z's own floor. A starting point, matching the 1.0 pps idle
+# threshold train.py already uses elsewhere to mean "not meaningfully nonzero."
+# Without this, a target whose own baseline mean_r is itself near zero (seen
+# in about 18% of rows in this project's own merged training set, across all
+# three labels, not just DDoS) makes rate_ratio explode into the millions on
+# an otherwise unremarkable row: floor_fraction * mean_r shrinks to nothing
+# right when mean_r itself is the problem, so that floor alone doesn't catch
+# this case. An Isolation Forest isolates extreme values fastest by design,
+# so these label-independent outliers consumed its contamination budget ahead
+# of genuine DDoS rows, which is why its held-out recall under the portable
+# feature set was lower than under the local one (see docs/known-gaps.md).
+DEFAULT_RATE_FLOOR_PPS = 1.0
 
 
 def feature_set_from_env():
@@ -35,21 +48,29 @@ def rate_z_floor_fraction_from_env():
     return float(os.environ.get("FLOD_RATE_Z_FLOOR_FRACTION", str(DEFAULT_RATE_Z_FLOOR_FRACTION)))
 
 
+def rate_floor_pps_from_env():
+    return float(os.environ.get("FLOD_RATE_FLOOR_PPS", str(DEFAULT_RATE_FLOOR_PPS)))
+
+
 def required_raw_cols(feature_cols):
     """Raw CSV columns needed to build feature_cols. The baseline columns are always needed."""
     return sorted(BASE_RAW_COLS | {c for c in feature_cols if c not in DERIVED_COLS})
 
 
-def add_portable_features(df, floor_fraction):
+def add_portable_features(df, floor_fraction, rate_floor_pps=DEFAULT_RATE_FLOOR_PPS):
     """Adds rate_z, rate_ratio and entropy_z. Returns (frame, rows dropped).
 
     Rows with a non-positive mean_r, sigma_r or sigma_h are dropped, since the
-    features divide by them.
+    features divide by them. mean_r is then floored at rate_floor_pps before
+    it is used as a denominator anywhere below, since a target whose own
+    baseline mean rate is near zero (not merely low) makes both rate_ratio
+    and rate_z explode regardless of label, see DEFAULT_RATE_FLOOR_PPS above.
     """
     unsafe = (df["sigma_r"] <= 0) | (df["sigma_h"] <= 0) | (df["mean_r"] <= 0)
     df = df[~unsafe].reset_index(drop=True)
-    sigma_eff = df["sigma_r"].clip(lower=floor_fraction * df["mean_r"])
+    mean_r_eff = df["mean_r"].clip(lower=rate_floor_pps)
+    sigma_eff = df["sigma_r"].clip(lower=floor_fraction * mean_r_eff)
     df["rate_z"] = (df["ewma_rate"] - df["mean_r"]) / sigma_eff
-    df["rate_ratio"] = df["ewma_rate"] / df["mean_r"]
+    df["rate_ratio"] = df["ewma_rate"] / mean_r_eff
     df["entropy_z"] = (df["entropy"] - df["mean_h"]) / df["sigma_h"]
     return df, int(unsafe.sum())

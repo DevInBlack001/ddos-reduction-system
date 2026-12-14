@@ -30,7 +30,7 @@ from sklearn.metrics import classification_report, confusion_matrix
 from sklearn.utils import resample
 from permutation_check import session_holdout_permutation_check
 from portable_features import (PORTABLE_COLS, add_portable_features, feature_set_from_env,
-                               rate_z_floor_fraction_from_env, required_raw_cols)
+                               rate_z_floor_fraction_from_env, rate_floor_pps_from_env, required_raw_cols)
 
 # See train.py's matching comment: cosmetic sklearn/joblib warning about
 # config propagation that does not apply here.
@@ -53,6 +53,7 @@ except ValueError as e:
     print(f"[-] Error: {e}")
     sys.exit(1)
 RATE_Z_FLOOR_FRACTION = rate_z_floor_fraction_from_env()
+RATE_FLOOR_PPS = rate_floor_pps_from_env()
 # Same SECOND_MODEL_PATH environment variable config.py honours, so
 # training against a production install can target the root-owned model
 # directory Stage 2's auto_label.py actually reads from. Portable gets its
@@ -183,7 +184,7 @@ def main():
     df["delta_entropy"] = df["entropy"] - df["mean_h"]
     df["dominant_rate"] = df["ewma_rate"] * df["dominant_ip_ratio"]
 
-    df, dropped = add_portable_features(df, RATE_Z_FLOOR_FRACTION)
+    df, dropped = add_portable_features(df, RATE_Z_FLOOR_FRACTION, RATE_FLOOR_PPS)
     if dropped:
         print(f"[!] Dropping {dropped} rows with a non-positive sigma_r, sigma_h or mean_r "
               "(the portable features divide by them).")
