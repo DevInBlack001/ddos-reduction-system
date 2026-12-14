@@ -6,10 +6,54 @@ Notable changes to the FLOD System, starting from this file's introduction at
 in this repository's own contribution conventions: a patch bump is a fix, a
 minor bump adds a feature, milestones are numbered separately from tags.
 
-## Unreleased
+## 1.10.0, 2026-12-14
 
 ### Added
 
+- `FLOD_MAX_DEPTHS`, `FLOD_MAX_LEAF_NODES`, `FLOD_CONTAMINATIONS`: an
+  environment variable on each of `train.py`, `train_second_model.py`, and
+  `train_isolation_forest.py` that shortens or replaces the full
+  hyperparameter sweep with a chosen list, or a single value to skip the
+  sweep and fit directly. Prompted interactively on a real terminal when
+  unset; an unattended run (the retrain timer) is unaffected and keeps the
+  full default sweep.
+- CIC-DDoS2019 zero-shot replay now covers all three portable models and
+  both directions. Attack recall: RandomForest 100.0%, GradientBoosting
+  100.0%, Isolation Forest 30.5%. False positive rate, on a separate replay
+  of CIC-DDoS2019's own benign traffic, the external measurement this
+  project did not have before: 0.6%, 1.4%, 0.5% respectively.
+
+### Fixed
+
+- The portable feature set's `rate_ratio` had no floor on its denominator,
+  and `rate_z`'s own floor shrank to nothing exactly when a target's own
+  baseline mean rate (`mean_r`) was itself near zero, true for 18.5% of
+  rows in the training set across all three labels, not just DDoS. This
+  produced `rate_ratio` values up to 11 million on otherwise ordinary rows
+  regardless of label, and the Isolation Forest isolates extreme values
+  fastest by design, so it was spending its contamination budget on these
+  artifacts instead of genuine DDoS rows. Fixed with `FLOD_RATE_FLOOR_PPS`
+  (default 1.0 pps) in `stage2/portable_features.py`.
+
+## 1.9.0, 2026-12-13
+
+### Added
+
+- Portable feature set (`FLOD_FEATURE_SET=portable`): baseline-relative
+  features (`rate_z`, `rate_ratio`, `entropy_z`, plus the existing
+  scale-free ratios) instead of raw rate and entropy, so a model trained on
+  one network's traffic scale generalizes to a network with a different
+  one. Trained for both the RandomForest and GradientBoosting models, with
+  live inference support in `ipc_receiver.py`.
+- Permutation importance check (`stage2/permutation_check.py`), stratified
+  by session row count, to verify a feature's measured importance is not an
+  artifact of session length.
+- `train.py`'s LOSO sweep now runs its folds concurrently instead of one at
+  a time.
+- New lab campaign generators: structural-signal scenarios and a randomized
+  source pool, occasional UDP traffic for realistic `proto_ratio`, scenarios
+  that decouple rate from structure (`wide_crowd_surge`, `slowloris`), and
+  `run_campaign.sh` split per label with balanced session counts.
 - Live benchmark: packet latency through the gateway. A probe on a generator
   host sends ICMP echoes to a target behind the gateway for the whole run, and
   the report gives round trip time (mean, p50, p95, p99, maximum), jitter and
@@ -23,6 +67,22 @@ minor bump adds a feature, milestones are numbered separately from tags.
 - `scripts/present.py`: a terminal presentation of the pipeline, one stage per
   section with a title, a description and numbered steps, optionally running
   read only demo commands. Content is in `docs/presentation/stages.json`.
+- CIC-DDoS2019 zero-shot replay (`lab/cic_replay/`): the portable
+  RandomForest and GradientBoosting models, trained only on this project's
+  own lab traffic, scored against a public dataset and network they never
+  saw during training, ~99.4% and ~99.5% attack recall.
+
+### Fixed
+
+- The rate sigma ceiling ratio defaulted below the floor ratio.
+- `auto_label.py` read the production training CSV without a bound.
+- The permutation check's session holdout was not stratified by row count.
+- A fragile `nc` listener replaced with busybox `nc -lk` mode; the remote
+  training CSV is cleared between runs; `slowloris` retries on failure.
+- `fingerprint_chaos` now toggles the TCP timestamp option, not only window
+  size, widening its reachable fingerprint bucket range.
+- The DDoS generator's concurrency is capped, and TTL is randomized in every
+  scenario, not just two of them.
 
 ## 1.8.2, 2026-09-29
 
