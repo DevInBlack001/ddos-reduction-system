@@ -119,3 +119,18 @@ milestone on the roadmap covers this; it depends on a specific
 institution's cooperation, authorization, and possibly hardware to
 generate seed traffic on their network, resources outside the project's
 own lab environment, which is why it sits last. Open.
+
+**The Isolation Forest's attack recall drops under the portable
+feature set.** Held to the same Leave-One-Session-Out standard under
+both feature sets (see
+[benchmark-results.md](benchmark-results.md#isolation-forest-leave-one-session-out)
+and its portable-set section just after it), held-out DDoS recall goes
+from 51.1% under the local feature set to 29.5% under the portable one,
+and Flash Crowd retention from 100.0% to 98.3%. The RandomForest does
+not show this drop; its own held-out accuracy and its zero-shot
+CIC-DDoS2019 attack recall both stayed high under the portable set.
+Not yet root-caused. A plausible, unverified direction: the portable
+set's baseline-relative features give the Isolation Forest less to
+separate on than the RandomForest gets from the same features, since
+the RandomForest can combine them nonlinearly for a supervised label
+and the Isolation Forest only sees overall density. Open.
