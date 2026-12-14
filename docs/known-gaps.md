@@ -118,7 +118,19 @@ surge, so this only closes the gap where it happens to apply. No
 milestone on the roadmap covers this; it depends on a specific
 institution's cooperation, authorization, and possibly hardware to
 generate seed traffic on their network, resources outside the project's
-own lab environment, which is why it sits last. Open.
+own lab environment, which is why it sits last.
+
+The portable feature set (`FLOD_FEATURE_SET=portable`) answers the
+other half of this gap: a model trained once on this project's own lab
+traffic is the first model a brand new institution gets, deployed with
+no local training at all, rather than nothing. The CIC-DDoS2019
+zero-shot result above is evidence this first model catches real
+attacks on a network it never saw. `anomalous_capture.csv`, confidence
+gated auto labeling, and periodic retraining then build a genuinely
+local dataset in the background under that protection, for an eventual
+local retrain. Still open: this only covers attack recall so far, the
+portable model's false positive rate on a brand new institution's own
+legitimate traffic has not been measured yet.
 
 **The Isolation Forest's attack recall drops under the portable
 feature set.** Held to the same Leave-One-Session-Out standard under
