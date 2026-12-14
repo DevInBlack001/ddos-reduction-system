@@ -126,9 +126,9 @@ Only the emergency multiplier still applies: a rate more than
 bypasses entropy scaling regardless of how high entropy has climbed.
 
 Such a flood below that bar tends to be classified as a flash crowd.
-Enforcement would not help much even if it were classified correctly: blocking
-forged addresses punishes whoever really owns them and leaves the attacker
-untouched.
+Enforcement would not help much even if it were classified correctly:
+blocking forged addresses blocks whoever really owns them while the
+attacker stays unaffected.
 
 Closing this needs features invariant under address forgery: source port
 entropy, TTL variance, and TCP option fingerprint diversity. For what these
@@ -152,8 +152,9 @@ See [training.md](training.md) for how to retrain as more varied traffic is
 captured.
 
 Detecting a randomized source flood is also a narrower problem than
-stopping one: blocking a forged address still punishes whoever really owns
-it. These features close the detection blind spot; they do not by
+stopping one: blocking a forged address still blocks whoever really owns
+it, while the attacker goes free. These features close the detection
+blind spot; they do not by
 themselves make enforcement against a spoofed flood safe.
 
 A second, unsupervised model complements the RandomForest for a related but

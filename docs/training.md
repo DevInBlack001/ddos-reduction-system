@@ -391,7 +391,7 @@ run.
 Read the confusion matrix, not the headline accuracy. The numbers that matter
 for this project's central claim are attack recall and precision, and the cell
 counting true flash crowds predicted as attacks. That cell is the one that
-represents blocking real users.
+represents blocking a legitimate crowd.
 
 ### Permutation Importance, a Third Output
 
@@ -404,8 +404,9 @@ much a feature reduced impurity while the tree was being built, on the same
 data it was built from. That number can be high for a feature the model
 does not actually need on new data, if the feature happens to produce a
 clean split early on sessions it has already seen. Permutation importance
-asks a different, more honest question: on sessions the model never
-trained on, how much does the model's accuracy drop if that one column's
+asks a different question that holds up on unseen data: on sessions the
+model never trained on, how much does the model's accuracy drop if that
+one column's
 values are shuffled, breaking its real relationship to the label while
 every other column stays intact? A feature the model genuinely depends on
 shows a real drop. A feature it only looked like it needed, because of a

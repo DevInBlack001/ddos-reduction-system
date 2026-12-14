@@ -42,6 +42,48 @@ one attack tool's TCP stack. See [detection.md](detection.md). Closing
 this needs a more topologically varied capture, more lab setup than the
 two gaps above but nothing outside the current lab environment.
 
+**The CIC-DDoS2019 zero-shot benchmark measures attack recall, not
+accuracy, and does not cover Flash Crowd.** No CIC-DDoS2019 benign
+traffic was replayed, only its two attack chunks, so there is no
+external, CIC-sourced false-positive measurement; the RandomForest's
+own LOSO false positive rate on this project's lab data (0.1%) is the
+only false-positive figure that exists for this classifier. Replaying
+some of CIC-DDoS2019's own benign flows is the natural next step and
+has not been done. CIC-DDoS2019 also has no Flash Crowd class, so the
+benchmark only tests Normal-vs-DDoS recall, not whether the models
+still leave a legitimate traffic surge alone on external data. See
+[benchmark-results.md](benchmark-results.md#cic-ddos2019-zero-shot-portability).
+
+**The v1.3.0 live benchmark run's phase-by-phase breakdown cannot be
+reconstructed.** `benchmark_live.sh`'s own phase tracking stopped
+recording four phases early in that run; `phase_boundaries.tsv` has no
+boundary past "Normal + Flash Crowd" while detection activity
+continued for roughly 35 more minutes after that. The run's totals
+stand, but which phase produced which verdict, including whether Flash
+Crowd traffic ever escalated to a DDoS verdict, is not known for most
+of it. A clean rerun with working phase attribution is needed before
+that run's numbers are treated as a detection-accuracy result. See
+[benchmark-live-v1.3.0.md](benchmark-live-v1.3.0.md#system-health-recording-first-run).
+
+**Network-path-level distribution shift is untested.** The v1.3.0 live
+benchmark's generalization check covers traffic-shape shift (request
+timing, protocol weighting) but not the network path itself: latency,
+jitter, packet loss, MTU changes, or an added routing hop between
+sensor and target. The lab's attacker and flash-crowd VMs have no
+outbound internet access to install `tc` on, and applying `tc netem`
+on the sensor's own XDP-bound capture interface instead silently broke
+packet counting. Closing this needs `netem` applied somewhere other
+than that interface, or internet access on the generator VMs. See
+[benchmark-live-v1.3.0.md](benchmark-live-v1.3.0.md#distribution-shift-follow-up).
+
+**The kernel-vs-libpcap clean comparison's calibration and run-to-run
+spread are unverified.** One target (10.0.0.5) had 40% of its windows
+flagged during calibration against the others' 0.6% to 4.1%, so its
+floors may be biased, and each backend's clean run is a single run
+from a different session about 20 hours apart, so the run-to-run
+spread is unknown. See
+[benchmark-backends.md](benchmark-backends.md#the-clean-comparison-2026-09-20).
+
 **Distributed, low rate connection and flow state pressure is not
 detected.** A low rate accumulation of long lived or half open
 connections, or an equivalent build up of low rate UDP pseudo flows,

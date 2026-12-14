@@ -95,9 +95,10 @@ environment.
 The limit: every training session and this benchmark ran on the
 same lab topology, the same five targets, the same subnet, the same
 generator toolkit. These results demonstrate generalization across
-traffic sessions on this network. Portability to a network
-with a different structure from the simulated lab environment is a separate,
-open question this benchmark does not answer.
+traffic sessions on this network. See
+[known-gaps.md](known-gaps.md) and
+[benchmark-results.md](benchmark-results.md#cic-ddos2019-zero-shot-portability)
+for portability to a network with a different structure.
 
 ## Reproducing this
 
@@ -169,10 +170,8 @@ the freshly relearned baseline from the forced restart is an
 unresolved confound. It is recorded separately from the clean seven-phase
 numbers above.
 
-**Still open.** Network-path-level distribution shift, latency, jitter,
-loss, MTU, an added routing hop, remains untested. It needs either
-internet access on the generator VMs to install `tc` there, or applying
-`netem` somewhere that is not the sensor's own XDP-bound interface.
+**Still open.** See [known-gaps.md](known-gaps.md) for the
+network-path-level distribution shift this follow-up leaves untested.
 
 ## System-health recording: first run
 
@@ -202,17 +201,9 @@ verdicts, 2,492 mitigation actions, ending at 32 hard blocks and 132
 rate-limits, all directly reproducible from `stage2.log` and the final
 `ipset` dump.
 
-**What this run does not establish.** `benchmark_live.sh`'s own phase
-tracking stopped recording four phases early, `phase_boundaries.tsv`
-has no boundary past "Normal + Flash Crowd," while the detection
-activity above continued for roughly 35 more minutes after that. That
-means the phase-by-phase breakdown a normal run reports, and
-specifically the number that matters most for this project's own
-thesis, whether Flash Crowd traffic ever escalated to a DDoS verdict,
-cannot be reconstructed from this session's artifacts. The totals above
-stand; which phase produced which verdict is not known for most of
-this run. A clean rerun with working phase attribution is planned
-before this run's numbers are treated as a detection-accuracy result.
+**What this run does not establish.** See
+[known-gaps.md](known-gaps.md) for what this run's artifacts do and do
+not support.
 
 ## Reruns on 2026-09-18
 
