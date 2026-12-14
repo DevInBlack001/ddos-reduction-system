@@ -128,9 +128,12 @@ zero-shot result above is evidence this first model catches real
 attacks on a network it never saw. `anomalous_capture.csv`, confidence
 gated auto labeling, and periodic retraining then build a real
 local dataset in the background under that protection, for an eventual
-local retrain. Still open: this only covers attack recall so far, the
-portable model's false positive rate on a brand new institution's own
-legitimate traffic has not been measured yet.
+local retrain. The false positive rate on a brand new institution's
+own legitimate traffic is now measured too, by replaying CIC-DDoS2019's
+own benign traffic rather than just its attack traffic: RandomForest
+0.6%, GradientBoosting 1.4%, Isolation Forest 0.5%, on top of attack
+recall of 100.0%, 100.0%, and 30.5%. Full numbers in
+[benchmark-results.md](benchmark-results.md#cic-ddos2019-zero-shot-portability).
 
 **The Isolation Forest's attack recall drops under the portable
 feature set.** Held to the same Leave-One-Session-Out standard under

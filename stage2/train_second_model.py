@@ -112,7 +112,29 @@ def balance_classes(X, y):
 # same reason: the right value depends on how many independent sessions
 # THIS dataset has per class, not a value tuned once on a different
 # capture set. sklearn's own default is 31.
-CANDIDATE_MAX_LEAF_NODES = [3, 7, 15, 31, 63, 127, None]
+DEFAULT_CANDIDATE_MAX_LEAF_NODES = [3, 7, 15, 31, 63, 127, None]
+
+
+def resolve_candidate_max_leaf_nodes():
+    """Candidate max_leaf_nodes values for the LOSO sweep below.
+    FLOD_MAX_LEAF_NODES overrides the full default sweep with a
+    comma-separated list, "None" allowed for unlimited leaves, or a
+    single value to skip the sweep and fit directly at that value, which
+    is the fast path for a routine retrain once a value has already been
+    chosen once against this dataset. Prompts on a real terminal when the
+    env var is not set, so an operator running this by hand can choose a
+    short list without editing the script; an unattended run (the
+    retrain timer, CI) keeps the full default sweep since there is no
+    terminal to prompt."""
+    default = DEFAULT_CANDIDATE_MAX_LEAF_NODES
+    raw = os.environ.get("FLOD_MAX_LEAF_NODES")
+    if raw is None and sys.stdin.isatty():
+        shown = ",".join("None" if n is None else str(n) for n in default)
+        raw = input(f"[?] Candidate max_leaf_nodes values to sweep (comma-separated, "
+                     f"\"None\" for unlimited, default {shown}): ").strip() or None
+    if not raw:
+        return default
+    return [None if tok.strip().lower() == "none" else int(tok.strip()) for tok in raw.split(",")]
 # Same fix as train.py's ACCURACY_TOLERANCE, for the same reason: picking
 # the strict-highest LOSO accuracy has no penalty for complexity, the same
 # failure shape already fixed once in this project for the entropy floor
@@ -239,6 +261,7 @@ def main():
             y_fold_pred = fold_clf.predict(X_fold_test)
             return y_fold_test.values, y_fold_pred
 
+        CANDIDATE_MAX_LEAF_NODES = resolve_candidate_max_leaf_nodes()
         candidates = []  # (max_leaf_nodes, overall_acc, fold_true, fold_pred)
         for max_leaf_nodes in CANDIDATE_MAX_LEAF_NODES:
             fold_results = joblib.Parallel(n_jobs=FOLD_WORKERS)(

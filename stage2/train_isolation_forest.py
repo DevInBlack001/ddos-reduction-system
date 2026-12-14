@@ -105,7 +105,28 @@ LABEL_COL = "label"
 # proven optimal against real traffic.
 BENIGN_OUTLIER_RATE_CAP = 0.05
 FALLBACK_CONTAMINATION = 0.05
-CANDIDATE_CONTAMINATIONS = [0.01, 0.02, 0.05, 0.075, 0.1, 0.15, 0.2, 0.25]
+DEFAULT_CANDIDATE_CONTAMINATIONS = [0.01, 0.02, 0.05, 0.075, 0.1, 0.15, 0.2, 0.25]
+
+
+def resolve_candidate_contaminations():
+    """Candidate contamination values for the sweep below. FLOD_CONTAMINATIONS
+    overrides the full default sweep with a comma-separated list, or a
+    single value to skip the sweep and fit directly at that value, which
+    is the fast path for a routine retrain once a value has already been
+    chosen once against this dataset. Prompts on a real terminal when the
+    env var is not set, so an operator running this by hand can choose a
+    short list without editing the script; an unattended run (the
+    retrain timer, CI) keeps the full default sweep since there is no
+    terminal to prompt."""
+    default = DEFAULT_CANDIDATE_CONTAMINATIONS
+    raw = os.environ.get("FLOD_CONTAMINATIONS")
+    if raw is None and sys.stdin.isatty():
+        shown = ",".join(str(c) for c in default)
+        raw = input(f"[?] Candidate contamination values to sweep (comma-separated, "
+                     f"default {shown}): ").strip() or None
+    if not raw:
+        return default
+    return [float(tok.strip()) for tok in raw.split(",")]
 
 
 def main():
@@ -238,6 +259,7 @@ def main():
         least_noisy_contamination = None
         least_noisy_clf = None
         least_noisy_benign_rate = None
+        CANDIDATE_CONTAMINATIONS = resolve_candidate_contaminations()
         for contamination in CANDIDATE_CONTAMINATIONS:
             candidate_clf = IsolationForest(
                 n_estimators=100,

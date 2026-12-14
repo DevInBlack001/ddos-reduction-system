@@ -90,35 +90,52 @@ tcpreplay -i veth-tx --loop=0 --pps=5 ./output/trickle.pcap &
 #    scoring against a dataset that has not already had one)
 python3 fast_fit_portable.py <path-to-training-csv> ./output
 
-# 7. Score the replay capture against the fitted models
-python3 score_cic.py ./output <portmap-replay-start-iso> <portmap-replay-end-iso> \
-    <syn-replay-start-iso> <syn-clean-end-iso>
+# 7. Score the replay capture against all three fitted models, both
+#    attack recall and false positive rate (benign-csv from a separate
+#    replay of CIC-DDoS2019's own benign traffic; see below)
+python3 score_cic_v2.py ./output <attack-csv> <benign-csv> \
+    <portmap-replay-start-iso> <portmap-replay-end-iso> <syn-replay-start-iso>
 ```
 
-## Result (2026-12-13, this project's own sandboxed replay environment,
+## Benign traffic
+
+CIC-DDoS2019's flow CSVs (`Portmap.csv`, `Syn.csv`) give ground truth
+per flow; destination ports where that same CSV shows the attack
+traffic on the port is negligible (443, 80, 53, 465, 67, 21, 5355; port
+22 excluded, Syn's attack traffic used it heavily) are extracted
+directly from the raw pcaps with `tcpdump -r <pcap> -w <out> 'dst port
+...'`, giving real BENIGN-labelled packets without needing the flow
+CSV's own session reconstruction. Replayed at native timing, no `--pps`
+cap, since the measured rate itself is what this side of the test is
+checking, unlike the attack side above where timing fidelity matters
+less than delivering the traffic at all. The same trickle-plus-Stage-1
+warm-up procedure applies; the benign replay can run as its own
+session, separate from the attack replay.
+
+## Result (2026-12-14, this project's own sandboxed replay environment,
 not the sensor VM used for the other benchmarks in
 [benchmark-results.md](../../docs/benchmark-results.md))
 
-Both portable models (RandomForest, GradientBoosting), trained only on
-this project's own lab traffic, scored zero-shot against CIC-DDoS2019's
-Portmap and Syn attack traffic, after excluding the measured ramp-up and
-stalled-delivery portions (see `score_cic.py`'s thresholds, fixed on
-`ewma_rate` before either model ran, never adjusted against a
+All three portable models (RandomForest, GradientBoosting, Isolation
+Forest, trained only on this project's own lab traffic after the
+`mean_r` floor fix in `stage2/portable_features.py`), scored zero-shot
+against CIC-DDoS2019's Portmap and Syn attack traffic, after excluding
+the measured ramp-up portions (see `score_cic_v2.py`'s thresholds,
+fixed on `ewma_rate` before any model ran, never adjusted against a
 prediction):
 
-| Chunk | Rows scored | RandomForest | GradientBoosting |
-|-|-|-|-|
-| Portmap-burst | 335 of 490 captured | 100.0% | 100.0% |
-| Syn flood | 3,682 of 11,441 captured | 99.3% | 99.4% |
-| Combined | 4,017 | ~99.4% attack recall | ~99.5% attack recall |
+| Chunk | Rows scored | RandomForest | GradientBoosting | Isolation Forest |
+|-|-|-|-|-|
+| Portmap-burst | 354 of 502 captured | 100.0% | 100.0% | n/a |
+| Syn flood | 3,278 of 3,801 captured | 100.0% | 100.0% | n/a |
+| Combined | 3,632 | 100.0% attack recall | 100.0% attack recall | 30.5% attack recall |
 
-These are attack-recall figures, not accuracy: no benign CIC-DDoS2019
-traffic was replayed in this exercise, so there is no external
-false-positive measurement yet, only this project's own lab-held-out
-figure (RandomForest LOSO FPR 0.1%, see
-[benchmark-results.md](../../docs/benchmark-results.md#cic-ddos2019-zero-shot-portability)
-for the full exclusion accounting). CIC-DDoS2019 has no Flash Crowd
-class either, so this only tests Normal-vs-DDoS recall, not whether the
-models still leave a legitimate traffic surge alone on real external
-data; that half of the claim still rests on
-this project's own lab captures only.
+Scored again, separately, against a replay of CIC-DDoS2019's own
+benign traffic (see "Benign traffic" above), giving the false positive
+rate this project did not have before: RandomForest 0.6% (n=6,182),
+GradientBoosting 1.4%, Isolation Forest 0.5%. CIC-DDoS2019 has no Flash
+Crowd class, so this still only tests Normal-vs-DDoS, not whether the
+models leave a legitimate traffic surge alone on real external data;
+that half of the claim still rests on this project's own lab captures
+only. Full accounting in
+[benchmark-results.md](../../docs/benchmark-results.md#cic-ddos2019-zero-shot-portability).
