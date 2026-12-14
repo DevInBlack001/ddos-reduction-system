@@ -259,14 +259,8 @@ flagged essentially all of the scored rows as not-Normal.
 
 **This is attack recall, not accuracy.** The figures above are the
 share of attack-labelled rows each model correctly flagged as
-not-Normal; they say nothing about how often ordinary traffic gets
-flagged, because no benign CIC-DDoS2019 traffic was replayed in this
-exercise, only the two attack chunks. The RandomForest's own LOSO
-false positive rate on this project's lab data (0.1%, see above) is
-the only false-positive figure that exists for this classifier; there
-is currently no external, CIC-sourced false-positive measurement.
-Replaying some of CIC-DDoS2019's own benign flows is the natural next
-step and has not been done.
+not-Normal. See [known-gaps.md](known-gaps.md) for what this result
+does and does not establish.
 
 **Which rows were scored, and why, decided before any model ran.**
 Both exclusions below are thresholds on the sensor's own measured
@@ -290,8 +284,5 @@ model's predictions:
   onward collapsing to single digits) before any model was run against
   either side of the cut.
 
-**What this does not test.** CIC-DDoS2019 has no Flash Crowd class, so
-this only tests Normal-vs-DDoS recall, not whether the models still
-leave a legitimate traffic surge alone on real external data, and (per
-the false-positive point above) not whether they leave ordinary CIC
-traffic alone either.
+**What this does not test.** See [known-gaps.md](known-gaps.md) for the
+Flash Crowd coverage gap this benchmark leaves open.

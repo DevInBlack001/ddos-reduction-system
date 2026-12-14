@@ -62,8 +62,8 @@ dominant_rate > max(block_rate_floor_pps, mean_r + block_sigma_multiplier * sigm
 ```
 
 This checks the busiest single source, not aggregate volume. Aggregate volume
-cannot separate one attacker producing an extreme rate from many real users
-each producing a normal trickle, because a flash crowd's total scales with
+cannot separate one attacker producing an extreme rate from many legitimate
+sources each producing a normal trickle, because a flash crowd's total scales with
 participant count exactly the way an attacker's does. Checking the busiest
 source instead means a large genuine crowd is no longer force classified as an
 attack purely because enough people showed up.

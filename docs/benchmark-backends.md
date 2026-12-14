@@ -435,8 +435,8 @@ Normal traffic added.
 - **Manual changes during a session.** In the first session NetworkManager was
   restarted by hand 47 times as a workaround for the egress fault. The second
   session had none.
-- **One run per backend.** The spread between identical runs is still unknown,
-  and the latency stalls above show that some figures move a lot from run to run.
+- **One run per backend.** See [known-gaps.md](known-gaps.md) for the
+  run-to-run spread this leaves open.
 
 ### Follow-up on the open findings (2026-09-19)
 
@@ -602,9 +602,7 @@ runs come from different sessions, so they are one run each, about 20 hours apar
 - **Stage 2 kept up.** No window took a second or more, the largest handoff maximum was
   429 ms, and the auto-label job ran once during the run (4.5 seconds) with no effect. Stage 1
   logged five failed IPC writes, one at each Stage 2 restart between the attack types.
-- **One caveat in the calibration.** Four targets had 0.6% to 4.1% of their windows
-  flagged. The fifth, 10.0.0.5, had 40% flagged and the report warned about it, so its
-  floors may be biased. Antigravity's summary said under 5% for all.
-- **Limits.** One run per backend, the two from different sessions, so the run to run
-  spread is still unknown. The side by side report is in
+- **Caveats and limits.** See [known-gaps.md](known-gaps.md) for the
+  calibration and run-to-run concerns this comparison leaves open. The
+  side by side report is in
   `benchmark-live-results/combined_clean_20260920/report.txt`.

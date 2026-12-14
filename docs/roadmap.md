@@ -68,7 +68,7 @@ open dependency is blocked until that dependency's row is done.
 | # | Stage | What it delivers | Priority | Difficulty | Needs |
 | --- | --- | --- | --- | --- | --- |
 | A | Rate boundary ratio defaults | Fix `--rate-sigma-floor-ratio` defaulting above `--rate-sigma-ceiling-ratio` | Core | Easy | Nothing |
-| B | Gateway recalibration | Rerun `scripts/calibrate.py` against real traffic | Core | Easy | A |
+| B | Gateway recalibration | Rerun `scripts/calibrate.py` against the lab's own gateway traffic | Core | Easy | A |
 | C | Lab capture campaign | Full labelled capture campaign across the lab VMs, varying every feature so the classifier can't shortcut on one | Core | Medium | A stable Stage 1 |
 | D | Dataset merge and retrain | Merge the campaign data, retrain all three models, rerun LOSO | Core | Easy | C |
 | E | Isolation Forest LOSO evaluation, portable set | Hold the Isolation Forest to the same LOSO standard the RandomForest already has | Core | Easy | D |

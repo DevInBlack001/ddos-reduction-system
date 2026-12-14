@@ -16,8 +16,9 @@ DDoS Mitigation Using Behavioral Traffic Analysis
 
 Most DDoS mitigation uses fixed thresholds: block anything sending more than
 some hard coded number of packets per second. That fails in both directions.
-Legitimate traffic spikes during a busy period and real users get blocked, or
-an attacker stays just under the line and gets through.
+Legitimate traffic spikes during a busy period and the people using the
+service get blocked, or an attacker stays just under the line and gets
+through.
 
 FLOD learns what your normal traffic looks like and moves its own detection
 boundaries to match. It distinguishes a DDoS flood from a flash crowd, a
@@ -80,8 +81,9 @@ entropy instead of lowering it, inverting the signal the address based
 features look for. Source port entropy, TTL variance, and TCP SYN
 fingerprint diversity are invariant under address forgery and close this
 detection blind spot, but detecting a spoofed flood is a narrower problem
-than stopping one: blocking a forged address still punishes whoever really
-owns it, so safe enforcement against this class remains open. See
+than stopping one: blocking a forged address still blocks whoever really
+owns it while the attacker goes free, so safe enforcement against this
+class remains open. See
 [Detection](docs/detection.md) and the [Explainer](docs/explainer.md).
 
 
