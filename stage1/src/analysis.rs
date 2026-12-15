@@ -798,7 +798,15 @@ pub fn run_analysis_thread(cfg: AnalysisConfig, mut source: PacketSource) {
                 let is_rate_outlier = !escaped_freeze
                     && sigma_r > 0.0
                     && (r - target_state.welford_rate.mean).abs() > cfg.outlier_sigma * sigma_r;
-                if !is_rate_outlier && target_state.welford_rate.mean < cfg.rate_mean_cap {
+                // Scaled off the target's own peacetime reference, mirroring
+                // `ceiling_r` above: a flat cap is either meaningless for a
+                // quiet target or capped a busy target's real growth as if
+                // it were an attack. `unwrap_or(0.0)` resolves to the floor
+                // alone before a target has a peacetime reference yet.
+                let rate_mean_cap = (cfg.rate_mean_cap_ratio
+                    * target_state.peacetime_rate_ref.unwrap_or(0.0))
+                .max(cfg.rate_mean_cap_floor);
+                if !is_rate_outlier && target_state.welford_rate.mean < rate_mean_cap {
                     target_state.welford_rate.update(r);
                 }
 

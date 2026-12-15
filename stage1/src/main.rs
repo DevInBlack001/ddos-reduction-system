@@ -135,7 +135,8 @@ struct CliArgs {
     rate_sigma_ceiling_ratio: f64,
     rate_sigma_ceiling_floor: f64,
     outlier_sigma:            f64,
-    rate_mean_cap:            f64,
+    rate_mean_cap_ratio:      f64,
+    rate_mean_cap_floor:      f64,
     cooldown_windows:         u64,
     cooldown_k_factor:        f64,
     peacetime_ewma_weight:    f64,
@@ -177,7 +178,8 @@ impl CliArgs {
         let mut rate_sigma_ceiling_ratio = state::DEFAULT_RATE_SIGMA_CEILING_RATIO;
         let mut rate_sigma_ceiling_floor = state::DEFAULT_RATE_SIGMA_CEILING_FLOOR;
         let mut outlier_sigma = state::DEFAULT_OUTLIER_SIGMA;
-        let mut rate_mean_cap = state::DEFAULT_RATE_MEAN_CAP;
+        let mut rate_mean_cap_ratio = state::DEFAULT_RATE_MEAN_CAP_RATIO;
+        let mut rate_mean_cap_floor = state::DEFAULT_RATE_MEAN_CAP_FLOOR;
         let mut cooldown_windows = state::DEFAULT_COOLDOWN_WINDOWS;
         let mut cooldown_k_factor = state::DEFAULT_COOLDOWN_K_FACTOR;
         let mut peacetime_ewma_weight = state::DEFAULT_PEACETIME_EWMA_WEIGHT;
@@ -279,9 +281,13 @@ impl CliArgs {
                     i += 1;
                     outlier_sigma = parse_positive(args.get(i), "--outlier-sigma");
                 }
-                "--rate-mean-cap" => {
+                "--rate-mean-cap-ratio" => {
                     i += 1;
-                    rate_mean_cap = parse_positive(args.get(i), "--rate-mean-cap");
+                    rate_mean_cap_ratio = parse_positive(args.get(i), "--rate-mean-cap-ratio");
+                }
+                "--rate-mean-cap-floor" => {
+                    i += 1;
+                    rate_mean_cap_floor = parse_positive(args.get(i), "--rate-mean-cap-floor");
                 }
                 "--cooldown-windows" => {
                     i += 1;
@@ -444,7 +450,7 @@ impl CliArgs {
                entropy_sigma_floor, entropy_sigma_ceiling, rate_sigma_floor, rate_sigma_floor_ratio, distributed_dominance,
                entropy_min_packets, max_sources, max_flows, max_protected_hosts,
                emergency_volume_sigma, entropy_k_fallback, rate_sigma_ceiling_ratio, rate_sigma_ceiling_floor,
-               outlier_sigma, rate_mean_cap, cooldown_windows, cooldown_k_factor, peacetime_ewma_weight,
+               outlier_sigma, rate_mean_cap_ratio, rate_mean_cap_floor, cooldown_windows, cooldown_k_factor, peacetime_ewma_weight,
                max_baseline_freeze_windows }
     }
 }
@@ -520,8 +526,12 @@ fn print_usage(bin: &str) {
     eprintln!("  --outlier-sigma <F>          Samples this many sigma from the mean are");
     eprintln!("                               rejected rather than folded into the baseline");
     eprintln!("                               [default: {}]", state::DEFAULT_OUTLIER_SIGMA);
-    eprintln!("  --rate-mean-cap <F>          Hard ceiling on the learned mean rate, in pps");
-    eprintln!("                               [default: {}]", state::DEFAULT_RATE_MEAN_CAP);
+    eprintln!("  --rate-mean-cap-ratio <F>    Ceiling on the learned mean rate, as a multiple of");
+    eprintln!("                               the target's own peacetime reference");
+    eprintln!("                               [default: {}]", state::DEFAULT_RATE_MEAN_CAP_RATIO);
+    eprintln!("  --rate-mean-cap-floor <F>    Floor under that ceiling, in pps, used before a");
+    eprintln!("                               peacetime reference exists for a target");
+    eprintln!("                               [default: {}]", state::DEFAULT_RATE_MEAN_CAP_FLOOR);
     eprintln!("  --cooldown-windows <N>       Windows of heightened sensitivity after a real");
     eprintln!("                               anomaly [default: {}]", state::DEFAULT_COOLDOWN_WINDOWS);
     eprintln!("  --cooldown-k-factor <F>      How much cooldown reduces k, floored at 1.0");
@@ -729,7 +739,8 @@ fn main() {
         rate_sigma_ceiling_ratio: args.rate_sigma_ceiling_ratio,
         rate_sigma_ceiling_floor: args.rate_sigma_ceiling_floor,
         outlier_sigma:            args.outlier_sigma,
-        rate_mean_cap:            args.rate_mean_cap,
+        rate_mean_cap_ratio:      args.rate_mean_cap_ratio,
+        rate_mean_cap_floor:      args.rate_mean_cap_floor,
         cooldown_windows:         args.cooldown_windows,
         cooldown_k_factor:        args.cooldown_k_factor,
         peacetime_ewma_weight:    args.peacetime_ewma_weight,
