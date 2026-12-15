@@ -6,6 +6,21 @@ Notable changes to the FLOD System, starting from this file's introduction at
 in this repository's own contribution conventions: a patch bump is a fix, a
 minor bump adds a feature, milestones are numbered separately from tags.
 
+## Unreleased
+
+### Added
+
+- Unprotected control run for the live benchmark: `CAPTURE_MODES="off ..."`
+  stops Stage 1 and Stage 2, empties both ipsets and keeps the gateway
+  forwarding, then runs the same phases, so the effect of an attack on a victim
+  with no defence can be compared with each protected run.
+- `scripts/benchmark_host_sampler.sh` records CPU, load, memory, network and
+  TCP, UDP, ICMP and IP counters on the gateway, victims and generators in
+  every run, and `scripts/benchmark_client_probe.sh` records request success,
+  latency and goodput as a client sees them.
+- `scripts/analyze_victim_metrics.py` reports those figures per phase and
+  compares the unprotected run with each protected one.
+
 ## 1.10.0, 2026-12-14
 
 ### Added

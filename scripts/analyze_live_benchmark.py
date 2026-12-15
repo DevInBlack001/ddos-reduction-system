@@ -1471,6 +1471,8 @@ def find_runs(directory):
     runs = []
     for entry in sorted(os.listdir(directory)):
         sub = os.path.join(directory, entry)
+        if entry.startswith("unprotected"):
+            continue
         if os.path.isdir(sub) and os.path.exists(os.path.join(sub, "phase_boundaries.tsv")):
             runs.append(sub)
     return runs
