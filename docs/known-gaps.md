@@ -173,39 +173,6 @@ exactly the absolute-scale separation an Isolation Forest needs, where
 a supervised model can still combine the normalized features
 nonlinearly against a label. Open.
 
-## The lab's attack volume cannot degrade an unconstrained victim fixture
+## A UDP flood could not degrade even an unprotected victim fixture
 
-Tested in the simulated lab environment with the gateway fully
-unprotected: even an in-kernel `pktgen` flood (`traffic-gen/attacker/
-attack_pktgen`), delivering up to roughly 100 Mbit/s and 90,000 pps to
-the victim, produced no measurable load or availability impact on the
-victim fixture (a single nginx worker on a 1-vCPU VM). This is a
-lab-scale capacity limit (shared host CPU across four VMs, and a
-lightweight fixture that is simply cheap to serve), not evidence that
-volumetric floods are harmless.
-
-To make a flood within this lab's reach actually threaten the victim,
-the victim's own resources were constrained instead of scaling the
-attack further: its vCPU is capped to 30% of one core
-(`virsh schedinfo`), and its own NIC carries a permanent, SSH-exempted
-bidirectional 1mbit cap (`traffic-gen/victim/victim_tc_cap.start`,
-installed as an OpenRC boot script so it survives reboot). With both
-caps and the gateway unprotected, the flood does saturate the victim's
-ingress (confirmed: ~98.5% of attack packets dropped at the cap), but a
-UDP flood is ingress-only traffic, and the cap's egress budget (an
-independent `tc htb`, not shared with the ingress policer) is untouched
-by it. A benchmark run measuring an actual file download's throughput
-during the attack showed no slowdown versus the no-attack baseline for
-exactly this reason, while Flash Crowd's own bidirectional traffic
-(real requests in, real responses out) did show a real slowdown in the
-same setup, since it contends on both directions.
-
-A single shared ingress+egress budget, closer to how a real cheap
-uplink actually works (one physical medium shared between upload and
-download, not two independent pipes), is the fix if a pure-flood-shape
-attack needs to visibly compete with content delivery; not implemented
-yet. A genuine Layer-7 connection-exhaustion attack (`traffic-gen/
-scenarios/slowloris`, already in this repo) does reliably take the
-unprotected victim down via its own nginx worker-connection limit, but
-that is explicitly outside FLOD's Layer-4 volumetric detection scope,
-so it is not used as the benchmark's attack. Open.
+Resolved; see [Lessons Learned](lessons-learned.md#a-pure-flood-saturated-ingress-and-still-never-touched-the-victims-own-content).

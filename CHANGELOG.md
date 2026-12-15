@@ -20,15 +20,23 @@ minor bump adds a feature, milestones are numbered separately from tags.
   latency and goodput as a client sees them.
 - `scripts/analyze_victim_metrics.py` reports those figures per phase and
   compares the unprotected run with each protected one.
-- `traffic-gen/attacker/attack_pktgen`, an in-kernel `pktgen`-based flood
-  generator for the live benchmark's attacker, substantially higher
-  throughput per attacker CPU than the existing `hping3`-based scenarios.
 - `traffic-gen/victim/victim_tc_cap.start`, a permanent, SSH-exempted
   bandwidth cap on the victim fixture's own NIC (installed as an OpenRC
   boot script), simulating a realistic uplink instead of the lab's
   virtio-speed link; paired with a host-side vCPU cap on the victim VM.
-  See `docs/known-gaps.md` for why this is still a two-bucket
-  (ingress/egress) cap rather than one shared budget.
+
+### Fixed
+
+- The live benchmark's attacker now uses `traffic-gen/scenarios/
+  concentrated_flood` (a SYN flood against the real listening port)
+  instead of a pure UDP flood: the UDP flood never elicited a response
+  from the victim, so it only ever saturated the victim's capped
+  ingress bucket and never competed with the victim's own outbound
+  content on the capped egress bucket. See `docs/lessons-learned.md`
+  for the full story. With this fix, a full `off/kernel/pcap` run
+  showed the unprotected victim's availability fall from 100% to 0.0%
+  in every attack phase, while both protected backends held 100%
+  availability throughout the same attacks.
 
 ## 1.10.0, 2026-12-14
 

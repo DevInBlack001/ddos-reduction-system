@@ -271,6 +271,16 @@ proven values, and can be changed with `--availability-drop`, `--latency-factor`
 and `--cpu-busy`. If no attack phase degrades the unprotected victim, the report
 says the attack is too weak to show what the gateway prevents.
 
+A run against a resource-constrained victim (a 30%-of-one-core CPU cap,
+a permanent 1mbit bandwidth cap on its own NIC, and an attack that
+elicits a real response per packet rather than a pure one-directional
+flood; see `docs/lessons-learned.md` for why the attack shape mattered
+here) showed this working end to end: the unprotected victim's
+availability fell from 100% to 0.0% in every attack phase, CPU busy
+93-96%, while both protected backends held 100% availability throughout
+the same attacks, with victim-received packet rates cut from
+30,000-33,000 pps down to 159-576 pps.
+
 Host clocks differ, so each host's offset from the gateway is measured when its
 sampler starts (accurate to about a second) and applied when samples are placed in
 phases. The probes and samplers add some traffic and load of their own, which is
