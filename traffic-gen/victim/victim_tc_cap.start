@@ -1,0 +1,46 @@
+#!/bin/sh
+# Permanent bandwidth cap on the victim fixture's eth0, simulating a weak
+# real-world uplink rather than the lab's actual virtio-speed link.
+# Installed as /etc/local.d/victim_tc_cap.start on the victim VM (Alpine,
+# OpenRC) via `rc-update add local default`, so it re-applies on every
+# boot. SSH (port 22, either direction) is always exempted so management
+# access survives regardless of load: the first version of this cap had
+# no exemption and a too-tight 4Kb burst, and locked out SSH entirely
+# within minutes, with no serial console or guest agent configured as a
+# way back in; recovered only via `virsh reboot` (tc rules are not
+# persistent, so a plain reboot without this exemption would have
+# re-applied the same lockout). Do not remove the two SSH filters below.
+#
+# The victim's CPU is capped separately, on the host side, via
+# `virsh schedinfo victim --live --config --set vcpu_quota=30000`
+# (30% of one core); that setting is not part of this script since it is
+# a hypervisor-level setting, not something the guest can set on itself.
+#
+# Known limitation (2026-12-15): this is two independent tc buckets
+# (htb egress, ingress policer), not one shared budget. A pure
+# ingress-only flood (e.g. a UDP flood) saturates the ingress bucket but
+# never contends with the egress bucket that carries the victim's own
+# responses, so it does not slow down a legitimate download the way a
+# real shared-medium uplink would. A single shared ingress+egress budget
+# is the fix if that contention needs to be visible; not implemented yet.
+IFACE=eth0
+CAP_RATE=1mbit
+
+tc qdisc del dev "$IFACE" ingress 2>/dev/null
+tc qdisc del dev "$IFACE" root 2>/dev/null
+
+# Egress: SSH gets its own uncapped class, everything else gets $CAP_RATE.
+tc qdisc add dev "$IFACE" root handle 1: htb default 20
+tc class add dev "$IFACE" parent 1: classid 1:1 htb rate 1000mbit ceil 1000mbit
+tc class add dev "$IFACE" parent 1:1 classid 1:10 htb rate 1000mbit ceil 1000mbit
+tc class add dev "$IFACE" parent 1:1 classid 1:20 htb rate "$CAP_RATE" ceil "$CAP_RATE"
+tc filter add dev "$IFACE" parent 1: protocol ip prio 1 u32 match ip sport 22 0xffff flowid 1:10
+tc filter add dev "$IFACE" parent 1: protocol ip prio 1 u32 match ip dport 22 0xffff flowid 1:10
+
+# Ingress: SSH (either direction) always passes; everything else is
+# policed at $CAP_RATE with a burst generous enough not to drop a normal
+# SSH-sized exchange even before the exemption filter is confirmed.
+tc qdisc add dev "$IFACE" handle ffff: ingress
+tc filter add dev "$IFACE" parent ffff: protocol ip prio 1 u32 match ip dport 22 0xffff action ok
+tc filter add dev "$IFACE" parent ffff: protocol ip prio 1 u32 match ip sport 22 0xffff action ok
+tc filter add dev "$IFACE" parent ffff: protocol ip prio 2 matchall action police rate "$CAP_RATE" burst 16k drop
