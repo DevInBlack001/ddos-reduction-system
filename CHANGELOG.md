@@ -20,6 +20,15 @@ minor bump adds a feature, milestones are numbered separately from tags.
   latency and goodput as a client sees them.
 - `scripts/analyze_victim_metrics.py` reports those figures per phase and
   compares the unprotected run with each protected one.
+- `traffic-gen/attacker/attack_pktgen`, an in-kernel `pktgen`-based flood
+  generator for the live benchmark's attacker, substantially higher
+  throughput per attacker CPU than the existing `hping3`-based scenarios.
+- `traffic-gen/victim/victim_tc_cap.start`, a permanent, SSH-exempted
+  bandwidth cap on the victim fixture's own NIC (installed as an OpenRC
+  boot script), simulating a realistic uplink instead of the lab's
+  virtio-speed link; paired with a host-side vCPU cap on the victim VM.
+  See `docs/known-gaps.md` for why this is still a two-bucket
+  (ingress/egress) cap rather than one shared budget.
 
 ## 1.10.0, 2026-12-14
 
