@@ -231,8 +231,21 @@ if [[ -d "$STAGE2_DIR" ]]; then
         chown -R root:root "$STAGE2_INSTALL_DIR/venv"
     fi
 
-    "$STAGE2_INSTALL_DIR/venv/bin/pip" install --upgrade pip
-    "$STAGE2_INSTALL_DIR/venv/bin/pip" install -r "$STAGE2_INSTALL_DIR/requirements.txt"
+    # Neither pip call is allowed to abort the script: under set -euo
+    # pipefail a failure here (most commonly no internet access, hit for
+    # real on an isolated lab gateway) used to exit before Stage 1's own
+    # binary install and service restart below ever ran, leaving both
+    # services stopped with the old binary still in place and no warning
+    # that the update never actually finished.
+    if ! "$STAGE2_INSTALL_DIR/venv/bin/pip" install --upgrade pip; then
+        warn "pip self-upgrade failed (no internet access?). Continuing with the existing pip."
+    fi
+    if ! "$STAGE2_INSTALL_DIR/venv/bin/pip" install -r "$STAGE2_INSTALL_DIR/requirements.txt"; then
+        warn "Stage 2 Python dependency install failed (no internet access?)."
+        warn "Stage 2's existing venv is left as-is; if a requirement actually"
+        warn "changed, Stage 2 may fail to start. Stage 1's rebuild, binary"
+        warn "install and service restart below continue regardless."
+    fi
 
     # WeasyPrint has no Python-level dependency for this, it dlopen()s
     # Pango at runtime, so pip install succeeding is not enough: an

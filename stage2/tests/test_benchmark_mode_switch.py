@@ -223,6 +223,47 @@ class BenchmarkModeSwitchTests(unittest.TestCase):
             self.assertEqual(handle.read(), "keep")
 
 
+    def test_unprotect_stops_both_services_and_empties_both_ipsets(self):
+        result = self.run_helper("unprotect", "ddos-stage1.service", "ddos-stage2.service",
+                                 "ddos_blocklist", "ddos_ratelimit", self.out())
+        self.assertEqual(result.returncode, 0, result.stderr)
+        calls = self.calls()
+        self.assertIn("systemctl stop ddos-stage2.service", calls)
+        self.assertIn("systemctl stop ddos-stage1.service", calls)
+        self.assertIn("ipset flush ddos_blocklist", calls)
+        self.assertIn("ipset flush ddos_ratelimit", calls)
+        self.assertNotIn("systemctl start", calls)
+
+    def test_unprotect_leaves_the_tuning_file_alone_and_rollback_restores_it(self):
+        self.run_helper("unprotect", "ddos-stage1.service", "ddos-stage2.service",
+                        "ddos_blocklist", "ddos_ratelimit", self.out())
+        with open(self.tuning) as handle:
+            self.assertEqual(handle.read(), "FLOD_TUNING=--k 2\n")
+        result = self.run_helper("rollback", "ddos-stage1.service", self.out("rb.txt"), "pcap")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        with open(self.tuning) as handle:
+            self.assertEqual(handle.read(), "FLOD_TUNING=--k 2\n")
+        self.assertIn("systemctl start ddos-stage1.service", self.calls())
+
+    def test_unprotect_refuses_a_unit_name_with_shell_characters(self):
+        result = self.run_helper("unprotect", "ddos-stage1.service; reboot", "ddos-stage2.service",
+                                 "ddos_blocklist", "ddos_ratelimit", self.out())
+        self.assertEqual(result.returncode, 2)
+        self.assertEqual(self.calls(), "")
+
+    def test_unprotect_refuses_an_ipset_name_with_shell_characters(self):
+        result = self.run_helper("unprotect", "ddos-stage1.service", "ddos-stage2.service",
+                                 "ddos_blocklist; id", "ddos_ratelimit", self.out())
+        self.assertEqual(result.returncode, 2)
+        self.assertEqual(self.calls(), "")
+
+    def test_verify_unprotected_fails_while_a_service_is_still_active(self):
+        result = self.run_helper("verify-unprotected", "ddos-stage1.service", "ddos-stage2.service", "",
+                                 "ddos_blocklist", "ddos_ratelimit")
+        self.assertIn("check=stage1_stopped result=fail", result.stdout)
+        self.assertIn("check=stage2_stopped result=fail", result.stdout)
+
+
 class BenchmarkLiveConfigTests(unittest.TestCase):
     BASE = (
         'GATEWAY_HOST="root@192.0.2.1"\nGATEWAY_SSH_KEY="/home/user/.ssh/key"\n'
@@ -251,6 +292,25 @@ class BenchmarkLiveConfigTests(unittest.TestCase):
         result = self.run_live('CAPTURE_MODES="kernel xdp"\n')
         self.assertEqual(result.returncode, 1)
         self.assertIn("CAPTURE_MODES", result.stderr)
+
+    def test_the_unprotected_control_is_accepted_as_a_capture_mode(self):
+        result = self.run_live('CAPTURE_MODES="off pcap"\n')
+        self.assertNotIn("CAPTURE_MODES", result.stderr)
+
+    def test_a_host_sample_label_with_shell_characters_is_rejected(self):
+        result = self.run_live('HOST_SAMPLE_LABELS="victim; id"\n')
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("HOST_SAMPLE_LABELS", result.stderr)
+
+    def test_a_client_probe_url_with_shell_characters_is_rejected(self):
+        result = self.run_live('CLIENT_PROBE_URLS="http://192.0.2.10/ ; id"\nCLIENT_PROBE_HOST="root@192.0.2.5"\nCLIENT_PROBE_SSH_KEY="/k"\n')
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("CLIENT_PROBE_URLS", result.stderr)
+
+    def test_a_client_probe_without_a_host_is_rejected(self):
+        result = self.run_live('CLIENT_PROBE_URLS="http://192.0.2.10/"\n')
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("CLIENT_PROBE_HOST", result.stderr)
 
     def test_a_non_numeric_phase_duration_is_rejected(self):
         result = self.run_live('ATTACK_SECS="180; id"\n')

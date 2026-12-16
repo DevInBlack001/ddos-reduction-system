@@ -128,6 +128,15 @@ source "$CONFIG"
 : "${LIMIT_SSH_KEY_2:=}"
 : "${LIMIT_START_CMD:=}"
 : "${LIMIT_STOP_CMD:=}"
+: "${UNPROTECTED_SETTLE_SECS:=60}"
+: "${HOST_SAMPLE_INTERVAL_SECS:=1}"
+: "${HOST_SAMPLE_GATEWAY:=1}"
+: "${HOST_SAMPLE_LABELS:=}"
+: "${CLIENT_PROBE_URLS:=}"
+: "${CLIENT_PROBE_HOST:=${NORMAL_HOST:-}}"
+: "${CLIENT_PROBE_SSH_KEY:=${NORMAL_SSH_KEY:-}}"
+: "${CLIENT_PROBE_INTERVAL_SECS:=1}"
+: "${CLIENT_PROBE_TIMEOUT_SECS:=3}"
 
 # The generator start and stop commands are shell you wrote, run over SSH on
 # the generator hosts, and this file is sourced as shell, so keep it out of
@@ -135,6 +144,7 @@ source "$CONFIG"
 # command line on the gateway, which runs as root, so each one is checked
 # against a strict pattern before anything runs.
 config_error() { echo "Config error: $*" >&2; exit 1; }
+host_var() { local n="HOST_${1}_${2}"; printf '%s' "${!n:-}"; }
 check_value() { [[ "$2" =~ $3 ]] || config_error "$1 has an invalid value: '$2'"; }
 validate_config() {
     local unit_re='^[A-Za-z0-9@:._-]{1,100}$' set_re='^[A-Za-z0-9_.-]{1,31}$'
@@ -160,7 +170,7 @@ validate_config() {
     done
     [ "$RUNS_PER_MODE" -ge 1 ] || config_error "RUNS_PER_MODE must be at least 1"
     for mode in $CAPTURE_MODES; do
-        [[ "$mode" =~ ^(pcap|kernel)$ ]] || config_error "CAPTURE_MODES holds '$mode', expected pcap or kernel"
+        [[ "$mode" =~ ^(pcap|kernel|off)$ ]] || config_error "CAPTURE_MODES holds '$mode', expected pcap, kernel or off (the unprotected control)"
     done
     [[ "$CALIBRATE" =~ ^(off|measure|apply)$ ]] || config_error "CALIBRATE is '$CALIBRATE', expected off, measure or apply"
     for name in CALIBRATE_WINDOWS CALIBRATE_TIMEOUT_MINS; do
@@ -186,6 +196,28 @@ validate_config() {
                 LATENCY_PROBE_SSH_KEY LIMIT_SSH_KEY LIMIT_SSH_KEY_2; do
         [ -z "${!name:-}" ] || check_value "$name" "${!name}" "$key_re"
     done
+    for name in UNPROTECTED_SETTLE_SECS HOST_SAMPLE_GATEWAY; do
+        check_value "$name" "${!name}" '^[0-9]{1,6}$'
+    done
+    for name in HOST_SAMPLE_INTERVAL_SECS CLIENT_PROBE_INTERVAL_SECS CLIENT_PROBE_TIMEOUT_SECS; do
+        check_value "$name" "${!name}" '^[0-9]{1,3}(\.[0-9]{1,3})?$'
+    done
+    for name in $HOST_SAMPLE_LABELS; do
+        [[ "$name" =~ ^[a-z0-9]{1,20}$ ]] || config_error "HOST_SAMPLE_LABELS holds '$name', labels use lowercase letters and digits"
+        [ "$name" != gateway ] || config_error "HOST_SAMPLE_LABELS must not list gateway, set HOST_SAMPLE_GATEWAY=1 instead"
+        check_value "HOST_${name}_HOST" "$(host_var "$name" HOST)" "$host_re"
+        check_value "HOST_${name}_SSH_KEY" "$(host_var "$name" SSH_KEY)" "$key_re"
+        [ -z "$(host_var "$name" IFACES)" ] || check_value "HOST_${name}_IFACES" "$(host_var "$name" IFACES)" '^[A-Za-z0-9_.:,-]{1,100}$'
+    done
+    if [ -n "$CLIENT_PROBE_URLS" ]; then
+        for name in $CLIENT_PROBE_URLS; do
+            check_value CLIENT_PROBE_URLS "$name" '^https?://[A-Za-z0-9:/._?=&%-]{1,200}$'
+        done
+        [ -n "$CLIENT_PROBE_HOST" ] && [ -n "$CLIENT_PROBE_SSH_KEY" ] \
+            || config_error "CLIENT_PROBE_URLS needs CLIENT_PROBE_HOST and CLIENT_PROBE_SSH_KEY (or NORMAL_HOST and NORMAL_SSH_KEY)"
+        check_value CLIENT_PROBE_HOST "$CLIENT_PROBE_HOST" "$host_re"
+        check_value CLIENT_PROBE_SSH_KEY "$CLIENT_PROBE_SSH_KEY" "$key_re"
+    fi
     if [ -n "$LATENCY_PROBE_TARGET" ]; then
         check_value LATENCY_PROBE_TARGET "$LATENCY_PROBE_TARGET" '^[0-9A-Fa-f:.]{2,45}$'
         check_value LATENCY_PROBE_INTERVAL_SECS "$LATENCY_PROBE_INTERVAL_SECS" '^[0-9]{1,3}(\.[0-9]{1,3})?$'
@@ -524,6 +556,117 @@ run_limit_ladder() {
     done
 }
 
+# --- Host level sampling on every device in the lab (the gateway, the victims,
+# the generators) and a client probe, so a run records what each device
+# experienced and not only what the gateway decided. Every sampler writes
+# cumulative counters with its own host's clock, so each host's clock offset
+# from the gateway is recorded for the analysis to line the phases up. ---
+HOST_SAMPLER_LOCAL="$(dirname "$0")/benchmark_host_sampler.sh"
+CLIENT_PROBE_LOCAL="$(dirname "$0")/benchmark_client_probe.sh"
+HOSTS_RUNNING=""
+CLIENT_PROBE_RUNNING=0
+OFFSETS_TSV=""
+
+# clock_offset <host> <key>: seconds the host's clock is ahead of the gateway's
+clock_offset() {
+    local g1 p g2
+    g1=$($GW_SSH "date +%s" 2>/dev/null | tr -d '[:space:]')
+    p=$(run_remote "$1" "$2" "date +%s" 2>/dev/null | tr -d '[:space:]')
+    g2=$($GW_SSH "date +%s" 2>/dev/null | tr -d '[:space:]')
+    if [[ "$g1" =~ ^[0-9]+$ && "$p" =~ ^[0-9]+$ && "$g2" =~ ^[0-9]+$ ]]; then
+        echo $(( p - (g1 + g2) / 2 ))
+    else
+        echo 0
+    fi
+}
+
+start_host_samplers() {
+    local dir="$1" label host key ifaces off
+    OFFSETS_TSV="$dir/clock_offsets.tsv"
+    : > "$OFFSETS_TSV"
+    mkdir -p "$dir/hosts"
+    HOSTS_RUNNING=""
+    if [ "$HOST_SAMPLE_GATEWAY" -eq 1 ]; then
+        if $GW_SCP "$HOST_SAMPLER_LOCAL" "$GATEWAY_HOST:$REMOTE_DIR/host_sampler.sh" >/dev/null 2>&1; then
+            $GW_SSH "chmod +x $REMOTE_DIR/host_sampler.sh; nohup $REMOTE_DIR/host_sampler.sh $HOST_SAMPLE_INTERVAL_SECS $REMOTE_DIR/host_samples.csv all >/dev/null 2>&1 & echo \$! > $REMOTE_DIR/host_sampler.pid" >/dev/null 2>&1
+            printf 'gateway\t0\n' >> "$OFFSETS_TSV"
+            HOSTS_RUNNING="gateway"
+        else
+            log "WARNING: could not copy the host sampler to the gateway, gateway host metrics are off"
+        fi
+    fi
+    for label in $HOST_SAMPLE_LABELS; do
+        host=$(host_var "$label" HOST); key=$(host_var "$label" SSH_KEY); ifaces=$(host_var "$label" IFACES)
+        run_remote "$host" "$key" "umask 077; mkdir -p -m 700 '$REMOTE_DIR'; pkill -f '[h]ost_sampler.sh' 2>/dev/null; true" >/dev/null 2>&1
+        if ! scp -i "$key" -o BatchMode=yes -o ConnectTimeout=10 "$HOST_SAMPLER_LOCAL" "$host:$REMOTE_DIR/host_sampler.sh" >/dev/null 2>&1; then
+            log "WARNING: could not copy the host sampler to $label ($host), its metrics are off"
+            continue
+        fi
+        off=$(clock_offset "$host" "$key")
+        printf '%s\t%s\n' "$label" "$off" >> "$OFFSETS_TSV"
+        run_remote "$host" "$key" "chmod +x '$REMOTE_DIR/host_sampler.sh'; nohup '$REMOTE_DIR/host_sampler.sh' '$HOST_SAMPLE_INTERVAL_SECS' '$REMOTE_DIR/host_samples.csv' '${ifaces:-all}' >/dev/null 2>&1 & echo \$! > '$REMOTE_DIR/host_sampler.pid'" >/dev/null 2>&1
+        HOSTS_RUNNING="$HOSTS_RUNNING $label"
+    done
+    log "host samplers started on:${HOSTS_RUNNING:- none} (interval ${HOST_SAMPLE_INTERVAL_SECS}s)"
+}
+
+# stop_host_samplers [<run-dir>]: stops every sampler and, given a run
+# directory, fetches the files there.
+stop_host_samplers() {
+    local dir="${1:-}" label host key
+    for label in $HOSTS_RUNNING; do
+        if [ "$label" = gateway ]; then
+            $GW_SSH "kill \$(cat $REMOTE_DIR/host_sampler.pid 2>/dev/null) 2>/dev/null; pkill -f '[h]ost_sampler.sh' 2>/dev/null; true" >/dev/null 2>&1
+            if [ -n "$dir" ]; then
+                $GW_SSH "cat $REMOTE_DIR/host_samples.csv 2>/dev/null" > "$dir/hosts/gateway.csv" 2>/dev/null
+                $GW_SSH "cat $REMOTE_DIR/host_samples.csv.net 2>/dev/null" > "$dir/hosts/gateway.csv.net" 2>/dev/null
+            fi
+            $GW_SSH "rm -f $REMOTE_DIR/host_sampler.sh $REMOTE_DIR/host_sampler.pid $REMOTE_DIR/host_samples.csv $REMOTE_DIR/host_samples.csv.net" >/dev/null 2>&1
+        else
+            host=$(host_var "$label" HOST); key=$(host_var "$label" SSH_KEY)
+            run_remote "$host" "$key" "kill \$(cat '$REMOTE_DIR/host_sampler.pid' 2>/dev/null) 2>/dev/null; pkill -f '[h]ost_sampler.sh' 2>/dev/null; true" >/dev/null 2>&1
+            if [ -n "$dir" ]; then
+                run_remote "$host" "$key" "cat '$REMOTE_DIR/host_samples.csv' 2>/dev/null" > "$dir/hosts/$label.csv" 2>/dev/null
+                run_remote "$host" "$key" "cat '$REMOTE_DIR/host_samples.csv.net' 2>/dev/null" > "$dir/hosts/$label.csv.net" 2>/dev/null
+            fi
+            run_remote "$host" "$key" "rm -f '$REMOTE_DIR/host_sampler.sh' '$REMOTE_DIR/host_sampler.pid' '$REMOTE_DIR/host_samples.csv' '$REMOTE_DIR/host_samples.csv.net'" >/dev/null 2>&1
+        fi
+    done
+    HOSTS_RUNNING=""
+    [ -z "$dir" ] || log "host samplers stopped"
+}
+
+CLIENT_PROBE_REMOTE="$REMOTE_DIR/client_probe.sh"
+CLIENT_PROBE_OUT_REMOTE="$REMOTE_DIR/client_probe.csv"
+CLIENT_PROBE_PIDFILE="$REMOTE_DIR/client_probe.pid"
+start_client_probe() {
+    [ -n "$CLIENT_PROBE_URLS" ] || return 0
+    local off
+    run_remote "$CLIENT_PROBE_HOST" "$CLIENT_PROBE_SSH_KEY" "umask 077; mkdir -p -m 700 '$REMOTE_DIR'; pkill -f '[c]lient_probe.sh' 2>/dev/null; true" >/dev/null 2>&1
+    if ! scp -i "$CLIENT_PROBE_SSH_KEY" -o BatchMode=yes -o ConnectTimeout=10 "$CLIENT_PROBE_LOCAL" "$CLIENT_PROBE_HOST:$CLIENT_PROBE_REMOTE" >/dev/null 2>&1; then
+        log "WARNING: could not copy the client probe to $CLIENT_PROBE_HOST, client metrics are off for this run"
+        return
+    fi
+    off=$(clock_offset "$CLIENT_PROBE_HOST" "$CLIENT_PROBE_SSH_KEY")
+    printf 'client_probe\t%s\n' "$off" >> "$OFFSETS_TSV"
+    run_remote "$CLIENT_PROBE_HOST" "$CLIENT_PROBE_SSH_KEY" "chmod +x '$CLIENT_PROBE_REMOTE'; nohup '$CLIENT_PROBE_REMOTE' '$CLIENT_PROBE_INTERVAL_SECS' '$CLIENT_PROBE_TIMEOUT_SECS' '$CLIENT_PROBE_OUT_REMOTE' $CLIENT_PROBE_URLS >/dev/null 2>&1 & echo \$! > '$CLIENT_PROBE_PIDFILE'" >/dev/null 2>&1
+    CLIENT_PROBE_RUNNING=1
+    printf '%s\n' $CLIENT_PROBE_URLS > "$OFFSETS_TSV.urls"
+    log "client probe started: $CLIENT_PROBE_HOST requests $CLIENT_PROBE_URLS every ${CLIENT_PROBE_INTERVAL_SECS}s (timeout ${CLIENT_PROBE_TIMEOUT_SECS}s)"
+}
+
+stop_client_probe() {
+    [ "$CLIENT_PROBE_RUNNING" -eq 1 ] || return 0
+    run_remote "$CLIENT_PROBE_HOST" "$CLIENT_PROBE_SSH_KEY" "kill \$(cat '$CLIENT_PROBE_PIDFILE' 2>/dev/null) 2>/dev/null; pkill -f '[c]lient_probe.sh' 2>/dev/null; true" >/dev/null 2>&1
+    if [ -n "${1:-}" ]; then
+        run_remote "$CLIENT_PROBE_HOST" "$CLIENT_PROBE_SSH_KEY" "cat '$CLIENT_PROBE_OUT_REMOTE' 2>/dev/null" > "$1/client_probe.csv" 2>/dev/null
+        mv "$OFFSETS_TSV.urls" "$1/client_probe_urls.txt" 2>/dev/null
+    fi
+    run_remote "$CLIENT_PROBE_HOST" "$CLIENT_PROBE_SSH_KEY" "rm -f '$CLIENT_PROBE_REMOTE' '$CLIENT_PROBE_OUT_REMOTE' '$CLIENT_PROBE_PIDFILE'" >/dev/null 2>&1
+    CLIENT_PROBE_RUNNING=0
+    log "client probe stopped"
+}
+
 # --- Capture mode switching and rollback. The gateway side of this is
 # benchmark_mode_switch.sh; every timestamp it records comes from the
 # gateway's own clock. ---
@@ -561,6 +704,20 @@ switch_mode() {
     # switch_mode <mode> <run-number> <run-dir>
     local mode="$1" run="$2" dir="$3"
     local baseline="$BASELINE_DIR/flod_benchmark_${mode}_run${run}.json"
+    if [ "$mode" = off ]; then
+        log "Putting the gateway into the unprotected state (Stage 1 and Stage 2 stopped, both ipsets emptied, forwarding kept)..."
+        SWITCHED=1
+        $GW_SSH "$HELPER_REMOTE unprotect $STAGE1_UNIT $STAGE2_UNIT $BLOCKLIST_SET $RATELIMIT_SET $REMOTE_DIR/mode_switch.txt"
+        $GW_SCP "$GATEWAY_HOST:$REMOTE_DIR/mode_switch.txt" "$dir/mode_switch.txt" >/dev/null 2>&1
+        $GW_SSH "$HELPER_REMOTE verify-unprotected $STAGE1_UNIT $STAGE2_UNIT '$INGRESS_IFACE' $BLOCKLIST_SET $RATELIMIT_SET" > "$dir/mode_verify.txt" 2>&1
+        if grep -q "result=fail" "$dir/mode_verify.txt"; then
+            log "ERROR: the gateway is not in the unprotected state, see $dir/mode_verify.txt"
+            exit 1
+        fi
+        log "Gateway unprotected: $(grep -E '^ip_forward=' "$dir/mode_switch.txt" | tr '
+' ' ')"
+        return
+    fi
     log "Switching Stage 1 to the $mode backend (fresh baseline file $baseline)..."
     SWITCHED=1
     $GW_SSH "$HELPER_REMOTE switch $mode $baseline $STAGE1_UNIT $REMOTE_DIR/mode_switch.txt $STAGE2_UNIT $BLOCKLIST_SET $RATELIMIT_SET"
@@ -590,6 +747,8 @@ cleanup() {
         stop_attack >/dev/null 2>&1
         [ -z "$LIMIT_STEPS_PPS" ] || stop_limit_generators >/dev/null 2>&1
         stop_latency_probe >/dev/null 2>&1
+        stop_client_probe >/dev/null 2>&1
+        stop_host_samplers >/dev/null 2>&1
         stop_system_sampling >/dev/null 2>&1
         do_rollback "$SESSION_DIR/rollback_emergency"
     fi
@@ -764,24 +923,32 @@ run_session() {
     log "Targets: $TARGET_IPS"
     mark_phase "session_start"
     start_system_sampling
+    start_host_samplers "$dir"
+    start_client_probe
     start_latency_probe
 
     log "--- Warm-up stage: Normal traffic, warm-up, and calibration ---"
     goto_phase "warmup" 1 0 0
 
-    log "Waiting for warm-up (up to ${WARMUP_TIMEOUT_SECS}s)..."
     local warmup_start warmed elapsed
-    warmup_start=$(awk -F'\t' '$1=="warmup"{print $2}' "$PHASES_FILE")
-    warmup_start="${warmup_start%.*}"
-    wait_for_warmup "$warmup_start"
-    warmed="$WARM_OK"; elapsed="$WARM_SECS"
-    if [ "$warmed" -eq 1 ]; then
-        log "warm-up complete after ~${elapsed}s"
+    if [ "$mode" = off ]; then
+        log "Unprotected run: no sensor to warm up, settling for ${UNPROTECTED_SETTLE_SECS}s under Normal traffic"
+        sleep "$UNPROTECTED_SETTLE_SECS"
+        warmed=0; elapsed="$UNPROTECTED_SETTLE_SECS"
     else
-        log "WARNING: no warm-up completion seen after ${WARMUP_TIMEOUT_SECS}s, proceeding anyway"
-    fi
-    if [ "$CALIBRATE" != off ]; then
-        run_calibration "$mode" "$dir"
+        log "Waiting for warm-up (up to ${WARMUP_TIMEOUT_SECS}s)..."
+        warmup_start=$(awk -F'\t' '$1=="warmup"{print $2}' "$PHASES_FILE")
+        warmup_start="${warmup_start%.*}"
+        wait_for_warmup "$warmup_start"
+        warmed="$WARM_OK"; elapsed="$WARM_SECS"
+        if [ "$warmed" -eq 1 ]; then
+            log "warm-up complete after ~${elapsed}s"
+        else
+            log "WARNING: no warm-up completion seen after ${WARMUP_TIMEOUT_SECS}s, proceeding anyway"
+        fi
+        if [ "$CALIBRATE" != off ]; then
+            run_calibration "$mode" "$dir"
+        fi
     fi
     {
         echo "mode=$mode"
@@ -802,6 +969,9 @@ run_session() {
         echo "calibrate=$CALIBRATE"
         echo "probe_target=$LATENCY_PROBE_TARGET"
         echo "probe_clock_offset_secs=$PROBE_CLOCK_OFFSET"
+        echo "protected=$([ "$mode" = off ] && echo 0 || echo 1)"
+        echo "host_samplers=${HOSTS_RUNNING# }"
+        echo "client_probe_urls=$CLIENT_PROBE_URLS"
         echo "limit_steps_pps=$LIMIT_STEPS_PPS"
         echo "limit_profiles=$([ -n "$LIMIT_STEPS_PPS" ] && echo "$LIMIT_PROFILES")"
     } > "$dir/run_info.txt"
@@ -850,6 +1020,8 @@ run_session() {
     log "--- Stopping all traffic ---"
     stop_all_generators
     stop_latency_probe "$dir"
+    stop_client_probe "$dir"
+    stop_host_samplers "$dir"
     stop_system_sampling
     mark_phase "session_end"
 
@@ -882,7 +1054,7 @@ log "Gateway is running the '${ORIGINAL_MODE:-unknown}' backend before the bench
 for mode in $CAPTURE_MODES; do
     run=1
     while [ "$run" -le "$RUNS_PER_MODE" ]; do
-        run_dir="$SESSION_DIR/${mode}_run${run}"
+        run_dir="$SESSION_DIR/${mode/off/unprotected}_run${run}"
         mkdir -p "$run_dir"
         switch_mode "$mode" "$run" "$run_dir"
         run_session "$mode" "$run" "$run_dir"
@@ -895,3 +1067,5 @@ do_rollback "$SESSION_DIR/rollback"
 log "=== Session complete. Results in $SESSION_DIR ==="
 log "Running analysis..."
 python3 "$(dirname "$0")/analyze_live_benchmark.py" "$SESSION_DIR" | tee "$SESSION_DIR/report.txt"
+log "Running the victim and client metrics analysis..."
+python3 "$(dirname "$0")/analyze_victim_metrics.py" "$SESSION_DIR" | tee "$SESSION_DIR/victim_report.txt"

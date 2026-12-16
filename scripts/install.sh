@@ -573,8 +573,22 @@ if [[ -d "$STAGE2_DIR" ]]; then
     chown -R root:root "$STAGE2_INSTALL_DIR/venv"
 
     info "Installing dependencies from requirements.txt..."
-    "$STAGE2_INSTALL_DIR/venv/bin/pip" install --upgrade pip
-    "$STAGE2_INSTALL_DIR/venv/bin/pip" install -r "$STAGE2_INSTALL_DIR/requirements.txt"
+    # Neither pip call is allowed to abort the script: under set -euo
+    # pipefail a failure here (most commonly no internet access) used to
+    # exit before Stage 1's own systemd unit was ever generated below,
+    # even though Stage 1's binary (no internet needed) was already built
+    # and installed above it. Stage 2 will not actually run without these
+    # dependencies, so this is still reported loudly, just not fatally.
+    if ! "$STAGE2_INSTALL_DIR/venv/bin/pip" install --upgrade pip; then
+        warn "pip self-upgrade failed (no internet access?). Continuing with the existing pip."
+    fi
+    if ! "$STAGE2_INSTALL_DIR/venv/bin/pip" install -r "$STAGE2_INSTALL_DIR/requirements.txt"; then
+        warn "Stage 2 Python dependency install failed (no internet access?)."
+        warn "Stage 2 will not run until this is fixed: re-run"
+        warn "  $STAGE2_INSTALL_DIR/venv/bin/pip install -r $STAGE2_INSTALL_DIR/requirements.txt"
+        warn "once this host has internet access, or on a venv seeded from a"
+        warn "wheel cache. Stage 1 does not depend on this and continues below."
+    fi
 
     # Mutable state: database, JSON config, models, logs, the anomalous
     # traffic review CSV. Never under $STAGE2_INSTALL_DIR: everything

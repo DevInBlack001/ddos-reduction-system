@@ -47,7 +47,16 @@ pub const DEFAULT_ENTROPY_K_FALLBACK: f64 = 0.8;
 pub const DEFAULT_RATE_SIGMA_CEILING_RATIO: f64 = 0.40;
 pub const DEFAULT_RATE_SIGMA_CEILING_FLOOR: f64 = 10000.0;
 pub const DEFAULT_OUTLIER_SIGMA: f64 = 5.0;
-pub const DEFAULT_RATE_MEAN_CAP: f64 = 10000.0;
+/// Was a single flat ceiling (10000.0 pps) applied the same way to every
+/// target regardless of its own traffic scale, so a quiet target's cap was
+/// effectively meaningless while a genuinely busy target's own real growth
+/// could be capped as if it were an attack. Scaled the same way
+/// `rate_sigma_ceiling_ratio`/`floor` already scale the sigma ceiling:
+/// a multiple of the target's own peacetime reference, with the old flat
+/// value kept as the floor for a target that has none yet. 5.0 is an
+/// unmeasured starting point, not a calibrated value. See `docs/roadmap.md`.
+pub const DEFAULT_RATE_MEAN_CAP_RATIO: f64 = 5.0;
+pub const DEFAULT_RATE_MEAN_CAP_FLOOR: f64 = 10000.0;
 pub const DEFAULT_COOLDOWN_WINDOWS: u64 = 10;
 pub const DEFAULT_COOLDOWN_K_FACTOR: f64 = 0.5;
 pub const DEFAULT_PEACETIME_EWMA_WEIGHT: f64 = 0.001;
@@ -155,8 +164,13 @@ pub struct AnalysisConfig {
     /// A sample this many standard deviations from the mean is rejected as
     /// an outlier rather than folded into the baseline.
     pub outlier_sigma: f64,
-    /// Hard ceiling on the learned mean rate, in packets per second.
-    pub rate_mean_cap: f64,
+    /// Ceiling on the learned mean rate, as a multiple of the target's own
+    /// peacetime reference, mirroring how `rate_sigma_ceiling_ratio` scales
+    /// the sigma ceiling off the same target's mean.
+    pub rate_mean_cap_ratio: f64,
+    /// Floor under that ceiling, in packets per second, used before a
+    /// target has a peacetime reference yet; see `rate_mean_cap_ratio`.
+    pub rate_mean_cap_floor: f64,
     /// How many windows of heightened sensitivity follow a real anomaly.
     pub cooldown_windows: u64,
     /// How much a window inside the cooldown window reduces k, floored at
@@ -205,7 +219,8 @@ impl Default for AnalysisConfig {
             rate_sigma_ceiling_ratio: DEFAULT_RATE_SIGMA_CEILING_RATIO,
             rate_sigma_ceiling_floor: DEFAULT_RATE_SIGMA_CEILING_FLOOR,
             outlier_sigma:          DEFAULT_OUTLIER_SIGMA,
-            rate_mean_cap:          DEFAULT_RATE_MEAN_CAP,
+            rate_mean_cap_ratio:    DEFAULT_RATE_MEAN_CAP_RATIO,
+            rate_mean_cap_floor:    DEFAULT_RATE_MEAN_CAP_FLOOR,
             cooldown_windows:       DEFAULT_COOLDOWN_WINDOWS,
             cooldown_k_factor:      DEFAULT_COOLDOWN_K_FACTOR,
             peacetime_ewma_weight:  DEFAULT_PEACETIME_EWMA_WEIGHT,

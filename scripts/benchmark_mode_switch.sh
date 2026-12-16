@@ -17,6 +17,8 @@
 #   benchmark_mode_switch.sh switch <pcap|kernel> <baseline-path> <stage1-unit> <out-file> [stage2-unit blocklist-set ratelimit-set]
 #   benchmark_mode_switch.sh rollback <stage1-unit> <out-file> <original-mode> [baseline-dir] [stage2-unit blocklist-set ratelimit-set]
 #   benchmark_mode_switch.sh verify <stage1-unit> <stage2-unit> <ingress-iface> <expected-mode> <blocklist-set> <ratelimit-set>
+#   benchmark_mode_switch.sh unprotect <stage1-unit> <stage2-unit> <blocklist-set> <ratelimit-set> <out-file>
+#   benchmark_mode_switch.sh verify-unprotected <stage1-unit> <stage2-unit> <ingress-iface> <blocklist-set> <ratelimit-set>
 #   benchmark_mode_switch.sh snapshot
 #   benchmark_mode_switch.sh reset-enforcement <stage2-unit> <blocklist-set> <ratelimit-set>
 #   benchmark_mode_switch.sh apply-floors <flags> <stage1-unit> <out-file> <mode>
@@ -294,6 +296,62 @@ cmd_snapshot() {
     done
 }
 
+# unprotect: puts the gateway into the unprotected control state. Stage 2 and
+# Stage 1 are stopped and both ipsets emptied, so nothing is detected,
+# blocked, or rate limited, while the kernel keeps forwarding packets as a
+# plain router. The tuning file is backed up the same way switch does, so
+# rollback restores the original configuration and restarts both services.
+cmd_unprotect() {
+    local unit="$1" unit2="$2" blocklist="$3" ratelimit="$4" out="$5" t_issue t_stopped fwd
+    require unit "$unit" "$UNIT_RE"
+    require unit "$unit2" "$UNIT_RE"
+    require blocklist-set "$blocklist" "$SET_RE"
+    require ratelimit-set "$ratelimit" "$SET_RE"
+    require_path out-file "$out"
+    refuse_symlink "$out"
+    : > "$out"
+    echo "action=unprotect" >> "$out"
+    mkdir -p "$(dirname "$TUNING_FILE")"
+    check_tuning_path
+    if [ ! -e "$BACKUP" ] && [ ! -e "$ABSENT_MARK" ]; then
+        if [ -f "$TUNING_FILE" ]; then cp -p "$TUNING_FILE" "$BACKUP"; else : > "$ABSENT_MARK"; fi
+        if [ -e "$DEBUG_DROPIN" ]; then : > "$DROPIN_MARK"; else rm -f "$DROPIN_MARK"; fi
+    fi
+    t_issue=$(now)
+    systemctl stop "$unit2"
+    systemctl stop "$unit"
+    t_stopped=$(now)
+    ipset flush "$blocklist" 2>/dev/null
+    ipset flush "$ratelimit" 2>/dev/null
+    fwd=$(cat /proc/sys/net/ipv4/ip_forward 2>/dev/null)
+    {
+        echo "t_issue=$t_issue"
+        echo "t_stopped=$t_stopped"
+        echo "stop_secs=$(diff_secs "$t_issue" "$t_stopped")"
+        echo "ip_forward=${fwd:-unknown}"
+    } >> "$out"
+}
+
+cmd_verify_unprotected() {
+    local unit="$1" unit2="$2" iface="$3" blocklist="$4" ratelimit="$5" set_name n
+    require unit "$unit" "$UNIT_RE"
+    require unit "$unit2" "$UNIT_RE"
+    require_optional interface "$iface" "$IFACE_RE"
+    require blocklist-set "$blocklist" "$SET_RE"
+    require ratelimit-set "$ratelimit" "$SET_RE"
+    check() { echo "check=$1 result=$2 detail=$3"; }
+    if [ "$(systemctl is-active "$unit")" = "active" ]; then check stage1_stopped fail active; else check stage1_stopped pass "$(systemctl is-active "$unit")"; fi
+    if [ "$(systemctl is-active "$unit2")" = "active" ]; then check stage2_stopped fail active; else check stage2_stopped pass "$(systemctl is-active "$unit2")"; fi
+    for set_name in "$blocklist" "$ratelimit"; do
+        n=$(ipset list "$set_name" 2>/dev/null | awk '/^Number of entries:/ {print $4}')
+        if [ "${n:-0}" = "0" ]; then check "ipset_${set_name}_empty" pass "${n:-absent}"; else check "ipset_${set_name}_empty" fail "$n"; fi
+    done
+    if [ "$(cat /proc/sys/net/ipv4/ip_forward 2>/dev/null)" = "1" ]; then check ip_forward pass 1; else check ip_forward fail "$(cat /proc/sys/net/ipv4/ip_forward 2>/dev/null)"; fi
+    if [ -n "$iface" ] && command -v ip >/dev/null 2>&1; then
+        if ip -d link show "$iface" 2>/dev/null | grep -q "xdp"; then check xdp_program fail attached; else check xdp_program pass absent; fi
+    fi
+}
+
 case "${1:-}" in
     snapshot) cmd_snapshot ;;
     apply-floors) shift; cmd_apply_floors "${1:?flags}" "${2:?stage1 unit}" "${3:?out file}" "${4:-}" ;;
@@ -305,6 +363,8 @@ case "${1:-}" in
         reset_enforcement "$1" "$2" "$3" ;;
     switch)   shift; cmd_switch "${1:?mode}" "${2:?baseline path}" "${3:?stage1 unit}" "${4:?out file}" "${5:-}" "${6:-}" "${7:-}" ;;
     rollback) shift; cmd_rollback "${1:?stage1 unit}" "${2:?out file}" "${3:-}" "${4:-}" "${5:-}" "${6:-}" "${7:-}" ;;
+    unprotect) shift; cmd_unprotect "${1:?stage1 unit}" "${2:?stage2 unit}" "${3:?blocklist set}" "${4:?ratelimit set}" "${5:?out file}" ;;
+    verify-unprotected) shift; cmd_verify_unprotected "${1:?stage1 unit}" "${2:?stage2 unit}" "${3:-}" "${4:?blocklist set}" "${5:?ratelimit set}" ;;
     verify)   shift; cmd_verify "${1:?stage1 unit}" "${2:?stage2 unit}" "${3:-}" "${4:-}" "${5:-}" "${6:-}" ;;
-    *) echo "Usage: $0 switch|rollback|verify ..." >&2; exit 2 ;;
+    *) echo "Usage: $0 switch|rollback|verify|unprotect|verify-unprotected ..." >&2; exit 2 ;;
 esac

@@ -373,3 +373,42 @@ being measured are enough to explain all of it on their own, without needing
 to doubt the detection logic itself. A benchmark run has to hold the sensor
 still: set the floors, restart once, warm up, then run, and don't touch it
 again until the run ends.
+
+## A pure flood saturated ingress and still never touched the victim's own content
+
+An in-kernel `pktgen` UDP flood, delivering up to roughly 100 Mbit/s and
+90,000 pps to the victim with the gateway fully unprotected, produced no
+measurable load or availability impact on the victim fixture (a single
+nginx worker on a 1-vCPU VM) in the simulated lab environment. Shrinking
+the victim's own resources to something this lab's attack volume could
+actually threaten (a 30%-of-one-core `virsh schedinfo` CPU cap, plus a
+permanent, SSH-exempted 1mbit bandwidth cap on its own NIC,
+`traffic-gen/victim/victim_tc_cap.start`) still did not fix it: the
+flood saturated the victim's ingress bucket (confirmed, ~98.5% of attack
+packets dropped at the cap), but a UDP flood is ingress-only traffic,
+and the cap's egress budget, an independent `tc htb` not shared with the
+ingress policer, was never touched by it. The victim's actual content
+(a file download, the thing a client cares about) travels over that
+untouched egress budget, so no amount of ingress saturation ever slowed
+it down, even while the shaper's own counters showed heavy drops.
+
+The fix was not to shrink the cap further (an unrealistically tiny cap
+would have made the whole demonstration less credible, not more) and not
+to rebuild the cap as a single shared ingress+egress budget either,
+though that remains a valid alternative. It was to change what the
+attack does: `traffic-gen/scenarios/concentrated_flood`, a SYN flood
+against the real listening port with fixed, unspoofed sources, forces
+the victim to generate a SYN-ACK for every packet it receives, which is
+real egress traffic on the same capped NIC. Confirmed by hand first (a
+2MB download's throughput fell from ~120KB/s to ~39KB/s during the
+attack, full recovery once it stopped, cap unchanged at 1mbit), then
+inside the actual benchmark harness: the unprotected victim's
+availability fell from 100% to 0.0% in every attack phase, while both
+protected backends (kernel, pcap) held 100% availability throughout the
+same attack.
+
+A flood's traffic *shape*, specifically whether it elicits any real
+response from the target, determines whether it can contend with that
+target's own outbound content at all. A cap can be saturated on paper
+while remaining functionally invisible to anything measuring the
+resource the attack doesn't touch.

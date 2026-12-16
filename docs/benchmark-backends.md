@@ -228,6 +228,65 @@ gets no answer within one second counts as lost. The attack phases also show how
 much the firewall's drops and the load itself add to the delay a legitimate packet
 sees.
 
+## Unprotected control and victim metrics
+
+A protected run shows what the gateway decided. It does not show whether the
+attack would have hurt a victim without the gateway, so every figure the gateway
+produces has nothing to compare against. `CAPTURE_MODES="off kernel pcap"` adds an
+unprotected control run in front of the protected ones. In an `off` run the
+gateway stops Stage 1 and Stage 2, empties both ipsets and keeps forwarding as a
+plain router (`ip_forward` is checked), then runs the same phases with the same
+traffic variants. The gateway cannot be switched off completely, because it is the
+only route to the victims. The run directory is named `unprotected_run1`, and the
+existing gateway report skips it, since there is no sensor to report on. Rollback
+restores the original configuration and restarts both services as for any run.
+
+Every run, protected or not, can record what each device and client experienced:
+
+- `scripts/benchmark_host_sampler.sh` runs on the gateway (`HOST_SAMPLE_GATEWAY`)
+  and on each host in `HOST_SAMPLE_LABELS`. It reads `/proc` once per
+  `HOST_SAMPLE_INTERVAL_SECS` and records CPU time (user, system, softirq, iowait,
+  steal), context switches, load, memory, TCP, UDP, ICMP and IP counters (new
+  connections, failed attempts, resets, retransmits, discards, forwarded packets),
+  listen queue overflows and drops, SYN cookies, socket counts, connection tracking,
+  and per interface bytes, packets, errors and drops in each direction.
+- `scripts/benchmark_client_probe.sh` runs on `CLIENT_PROBE_HOST` and requests each
+  URL in `CLIENT_PROBE_URLS` in turn. Each request logs whether it succeeded, the
+  connect, first byte and total times, the bytes received and the transfer speed. A
+  timeout or refusal counts against availability. A small page measures latency and
+  a larger file measures bandwidth.
+- The ICMP probe described above keeps measuring round trip time and loss.
+
+`scripts/analyze_victim_metrics.py` writes `victim_report.txt` and
+`victim_results.json` at the end of the session. Each phase lists the client view
+(requests per second, success, timeout, refused and server error shares, latency
+p50, p95, p99 and maximum, connect and first byte times, goodput), the ICMP figures,
+and for every host the per interface bandwidth and packet rates plus the counters
+above as rates. The comparison puts the unprotected and protected runs side by side
+per phase and ends with a verdict: an attack phase counts as degrading a victim
+when the success rate drops by 5 points, p95 latency reaches twice the run's own
+Normal phase, victim CPU is busy for 80 percent or more, or the victim drops
+connections at its listen queue. Those four thresholds are starting points, not
+proven values, and can be changed with `--availability-drop`, `--latency-factor`
+and `--cpu-busy`. If no attack phase degrades the unprotected victim, the report
+says the attack is too weak to show what the gateway prevents.
+
+A run against a resource-constrained victim (a 30%-of-one-core CPU cap,
+a permanent 1mbit bandwidth cap on its own NIC, and an attack that
+elicits a real response per packet rather than a pure one-directional
+flood; see `docs/lessons-learned.md` for why the attack shape mattered
+here) showed this working end to end: the unprotected victim's
+availability fell from 100% to 0.0% in every attack phase, CPU busy
+93-96%, while both protected backends held 100% availability throughout
+the same attacks, with victim-received packet rates cut from
+30,000-33,000 pps down to 159-576 pps.
+
+Host clocks differ, so each host's offset from the gateway is measured when its
+sampler starts (accurate to about a second) and applied when samples are placed in
+phases. The probes and samplers add some traffic and load of their own, which is
+the same in every run. The victim in the simulated lab environment is a single vCPU
+machine, so figures from it describe that environment only.
+
 ## Gateway limit ladder
 
 With `LIMIT_STEPS_PPS` set, each run ends with a ladder after the standard phases
