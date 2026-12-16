@@ -250,9 +250,11 @@ benchmark-live-results/
 # actual lab host addresses and private key paths. Never the shared remote.
 scripts/benchmark_live.env
 scripts/validate_v11_drift.env
+scripts/validate_rate_mean_cap.env
 scripts/*.env
 !scripts/benchmark_live.example.env
 !scripts/validate_v11_drift.example.env
+!scripts/validate_rate_mean_cap.example.env
 
 # Thesis synopsis drafts
 /synopsis/
