@@ -24,6 +24,17 @@ minor bump adds a feature, milestones are numbered separately from tags.
   bandwidth cap on the victim fixture's own NIC (installed as an OpenRC
   boot script), simulating a realistic uplink instead of the lab's
   virtio-speed link; paired with a host-side vCPU cap on the victim VM.
+- V11, dual time scale adaptive baseline: a second Welford accumulator
+  per target (`--slow-welford-max-n`) updates every window unconditionally,
+  including while the fast one is frozen. A sustained narrow gap between
+  the two (`--drift-gap-tolerance`, `--drift-confirm-windows`) now accepts
+  a frozen baseline as drift sooner than the existing freeze-escape
+  cap alone would. The fast accumulator's own recency cap
+  (`--welford-max-n`) is now an operator flag too, matching the slow one
+  rather than staying a compiled-in constant. Validated on the gateway VM
+  against `traffic-gen/scenarios/poison_ramp`: an attack-magnitude ramp
+  stayed frozen for the whole run, while a separate, much smaller
+  deviation converged and was accepted as drift. See `docs/detection.md`.
 
 ### Fixed
 
@@ -37,6 +48,12 @@ minor bump adds a feature, milestones are numbered separately from tags.
   showed the unprotected victim's availability fall from 100% to 0.0%
   in every attack phase, while both protected backends held 100%
   availability throughout the same attacks.
+- `--rate-mean-cap` was a single flat ceiling (10000.0 pps) applied the
+  same way to every target regardless of its own traffic scale. Replaced
+  with `--rate-mean-cap-ratio` (default 5.0x) scaled off each target's own
+  peacetime reference, mirroring how `--rate-sigma-ceiling-ratio` already
+  scales the sigma ceiling, plus `--rate-mean-cap-floor` (the old flat
+  value) used before a target has a peacetime reference yet.
 
 ## 1.10.0, 2026-12-14
 

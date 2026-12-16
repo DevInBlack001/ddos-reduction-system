@@ -430,6 +430,31 @@ escape firing. Only a window that is clean specifically because it
 escaped a freeze skips the check; a window that was already naturally
 clean, or one still frozen, is unaffected.
 
+**V11: a second, usually faster, way out of a freeze.** The cap above is
+a backstop: it treats a target that has sustained elevated traffic for
+long enough the same regardless of whether that traffic is a gradual
+shift or a sustained attack. Each target
+also keeps a second Welford accumulator per metric (`--slow-welford-max-n`,
+default 2500, five times the fast accumulator's own recency cap, itself
+now also an operator flag, `--welford-max-n`, default 500) that
+updates every window unconditionally, including while the fast one above
+is frozen. When the fast mean sits within `--drift-gap-tolerance` (default
+0.15, i.e. 15%) of the slow mean for `--drift-confirm-windows` (default
+100) consecutive windows, that counts as a confirmed drift candidate and
+the baseline is accepted the same way the freeze-escape cap accepts it,
+just sooner. The two signals work in opposite directions by design: an
+attack-shaped spike moves the fast mean immediately but barely nudges a
+tracker with five times the recency memory, so the gap stays wide and the
+drift path never fires; gradual growth narrows it over many real
+windows instead. Nothing here weakens reporting either, for the same
+reason as the cap above: only the learning side is affected. Validated
+on the gateway VM against `traffic-gen/scenarios/poison_ramp` under
+test-only tuning sized to confirm within the test's own runtime: a ramp
+to 200+ pps against a ~13 pps baseline stayed frozen for the whole run,
+never triggering the drift path, while a separate, much smaller
+deviation on another protected host converged and was accepted as drift
+within 20 windows.
+
 ## Baseline Persistence
 
 **File:** `stage1/src/persistence.rs`
