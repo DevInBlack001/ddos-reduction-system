@@ -172,3 +172,7 @@ features: normalizing against a target's own baseline may remove
 exactly the absolute-scale separation an Isolation Forest needs, where
 a supervised model can still combine the normalized features
 nonlinearly against a label. Open.
+
+## A UDP flood could not degrade even an unprotected victim fixture
+
+Resolved; see [Lessons Learned](lessons-learned.md#a-pure-flood-saturated-ingress-and-still-never-touched-the-victims-own-content).

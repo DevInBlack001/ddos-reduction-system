@@ -369,11 +369,14 @@ dragging "normal" up to include their own flood.
 *more* poisonable, since shorter memory is easier to shift. The freeze is what
 makes it safe. A recency cap without the freeze would be a net loss.
 
-On top of both: a ceiling on the mean rate (`--rate-mean-cap`, default
-10000.0 pps), rejection of outliers beyond `--outlier-sigma` (default 5.0)
-standard deviations, and reversion to a peacetime reference if the mean
-drifts more than 50 percent away from it. The reference itself is an EWMA
-with weight `--peacetime-ewma-weight` (default 0.001), deliberately far
+On top of both: a ceiling on the mean rate, scaled off the target's own
+peacetime reference (`--rate-mean-cap-ratio`, default 5.0x) rather than one
+flat number for every target regardless of its own traffic scale, with
+`--rate-mean-cap-floor` (default 10000.0 pps) used before a target has a
+peacetime reference yet; rejection of outliers beyond `--outlier-sigma`
+(default 5.0) standard deviations; and reversion to the peacetime reference
+if the mean drifts more than 50 percent away from it. The reference itself
+is an EWMA with weight `--peacetime-ewma-weight` (default 0.001), deliberately far
 slower than `--alpha`: it needs to move slower than the mean it guards, or it
 cannot distinguish drift from ordinary variation.
 
