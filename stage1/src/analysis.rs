@@ -110,41 +110,6 @@ fn apply_freeze_escape(
     }
 }
 
-/// V11: whether the fast mean currently sits within `tolerance` of the slow
-/// accumulator's mean, as a fraction of the slow mean.
-///
-/// `slow_mean` updates every window unconditionally, including while
-/// `fast_mean` is frozen during a flagged run, so the two agreeing despite
-/// that freeze is a candidate for genuine traffic drift: an attack-shaped
-/// spike moves `fast_mean` immediately but barely nudges a tracker with
-/// several times the recency memory, so the gap would stay wide, not close.
-fn fast_slow_gap_within_tolerance(fast_mean: f64, slow_mean: f64, tolerance: f64) -> bool {
-    slow_mean > 0.0 && (fast_mean - slow_mean).abs() / slow_mean <= tolerance
-}
-
-/// V11: companion to `apply_freeze_escape` below, tracking a second,
-/// independent path out of a frozen baseline. Resets whenever the window is
-/// naturally clean (nothing to confirm) or the gap widens again (the
-/// candidate did not hold): only a *sustained* run of narrow-gap windows
-/// counts, not an isolated one, since a spike can briefly land close to the
-/// slow mean by coincidence.
-fn apply_drift_confirmation(
-    naturally_clean: bool,
-    gap_within_tolerance: bool,
-    consecutive_drift_candidate_windows: u64,
-    drift_confirm_windows: u64,
-) -> (u64, bool) {
-    if naturally_clean || !gap_within_tolerance {
-        return (0, false);
-    }
-    let updated = consecutive_drift_candidate_windows + 1;
-    if updated >= drift_confirm_windows {
-        (0, true)
-    } else {
-        (updated, false)
-    }
-}
-
 /// How far the running mean may sit from the peacetime reference before it is
 /// treated as poisoned and reverted.
 const MAX_BASELINE_DRIFT: f64 = 0.50;
@@ -213,10 +178,7 @@ fn ensure_target<'a>(
                 victim, r.rate_n, r.entropy_n, crate::welford::WARMUP_WINDOWS
             );
         }
-        targets_map.insert(
-            victim,
-            TargetState::new(cfg.ewma_alpha, cfg.slow_welford_max_n, restored.as_ref()),
-        );
+        targets_map.insert(victim, TargetState::new(cfg.ewma_alpha, restored.as_ref()));
     }
     targets_map.get_mut(&victim)
 }
@@ -690,8 +652,6 @@ pub fn run_analysis_thread(cfg: AnalysisConfig, mut source: PacketSource) {
                 // During warm-up, always update the Welford trackers.
                 target_state.welford_rate.update(r);
                 target_state.welford_entropy.update(h);
-                target_state.slow_welford_rate.update(r);
-                target_state.slow_welford_entropy.update(h);
 
                 info!(
                     "Analysis [victim={}]: warm-up window {}/{} | r={r:.1} pps | h={h:.3} bits",
@@ -742,13 +702,6 @@ pub fn run_analysis_thread(cfg: AnalysisConfig, mut source: PacketSource) {
                 // the deployed sensor cannot generate.
                 continue;
             }
-
-            // V11: unconditional, unlike the fast accumulators below, which
-            // freeze while a window is flagged. This one has to keep moving
-            // through an attack to be any use as the slow side of the gap
-            // check further down.
-            target_state.slow_welford_rate.update(r);
-            target_state.slow_welford_entropy.update(h);
 
             if !target_state.warmup_completed_logged {
                 info!("Analysis [victim={}]: warm-up complete! Active monitoring started.", victim_ip);
@@ -812,40 +765,12 @@ pub fn run_analysis_thread(cfg: AnalysisConfig, mut source: PacketSource) {
             );
 
             let was_frozen = target_state.consecutive_frozen_windows;
-            let (consecutive_frozen_windows, is_clean_from_freeze_escape) = apply_freeze_escape(
+            let (consecutive_frozen_windows, is_clean_window) = apply_freeze_escape(
                 naturally_clean,
                 target_state.consecutive_frozen_windows,
                 cfg.max_baseline_freeze_windows,
             );
             target_state.consecutive_frozen_windows = consecutive_frozen_windows;
-
-            // V11: a second, independent path to the same "treat this
-            // window as clean" decision, usually reached sooner than the
-            // freeze-escape cap above. See `fast_slow_gap_within_tolerance`
-            // and `apply_drift_confirmation`.
-            let gap_within_tolerance = fast_slow_gap_within_tolerance(
-                target_state.welford_rate.mean,
-                target_state.slow_welford_rate.mean,
-                cfg.drift_gap_tolerance,
-            );
-            let was_drift_candidate = target_state.consecutive_drift_candidate_windows;
-            let (consecutive_drift_candidate_windows, drift_confirmed) = apply_drift_confirmation(
-                naturally_clean,
-                gap_within_tolerance,
-                target_state.consecutive_drift_candidate_windows,
-                cfg.drift_confirm_windows,
-            );
-            target_state.consecutive_drift_candidate_windows = consecutive_drift_candidate_windows;
-
-            if drift_confirmed {
-                info!(
-                    "Analysis [victim={}]: fast and slow rate readings agreed within {:.0}% for {} \
-                     consecutive windows; treating this as genuine traffic drift, not an attack spike.",
-                    victim_ip, cfg.drift_gap_tolerance * 100.0, was_drift_candidate + 1
-                );
-            }
-
-            let is_clean_window = is_clean_from_freeze_escape || drift_confirmed;
 
             // A window that is clean only because it just escaped a freeze,
             // not because it looked ordinary on its own merits, is exactly
@@ -862,11 +787,7 @@ pub fn run_analysis_thread(cfg: AnalysisConfig, mut source: PacketSource) {
             // and `sigma_r` still read the floor on every single row.
             let escaped_freeze = is_clean_window && !naturally_clean;
 
-            // Only the cap path gets this specific warning; the drift path
-            // already logged its own reason above, and both set
-            // `escaped_freeze` the same way for the outlier-exception logic
-            // below.
-            if is_clean_from_freeze_escape && !naturally_clean {
+            if escaped_freeze {
                 warn!(
                     "Analysis [victim={}]: baseline was frozen for {} consecutive windows, \
                      past the configured cap ({}); accepting current traffic as the new baseline.",
@@ -1228,54 +1149,6 @@ mod tests {
             counter = c2;
         }
         assert_eq!(counter, 0);
-    }
-
-    #[test]
-    fn the_gap_is_within_tolerance_when_the_fast_mean_sits_close_to_the_slow_mean() {
-        assert!(fast_slow_gap_within_tolerance(105.0, 100.0, 0.15));
-    }
-
-    #[test]
-    fn an_attack_shaped_spike_leaves_the_gap_outside_tolerance() {
-        assert!(!fast_slow_gap_within_tolerance(5000.0, 100.0, 0.15));
-    }
-
-    #[test]
-    fn a_zero_slow_mean_is_never_within_tolerance() {
-        // Guards the division: a target with no slow reading yet (still in
-        // warm-up, or genuinely at zero traffic) must not read as a drift
-        // candidate just because 0/0 would otherwise look like agreement.
-        assert!(!fast_slow_gap_within_tolerance(0.0, 0.0, 0.15));
-    }
-
-    #[test]
-    fn a_naturally_clean_window_resets_the_drift_candidate_counter() {
-        let (counter, confirmed) = apply_drift_confirmation(true, true, 42, 100);
-        assert_eq!(counter, 0);
-        assert!(!confirmed);
-    }
-
-    #[test]
-    fn a_widening_gap_resets_the_drift_candidate_counter() {
-        let (counter, confirmed) = apply_drift_confirmation(false, false, 42, 100);
-        assert_eq!(counter, 0);
-        assert!(!confirmed);
-    }
-
-    #[test]
-    fn a_sustained_narrow_gap_confirms_drift_at_exactly_the_configured_bound() {
-        let bound = 5;
-        let mut counter = 0u64;
-        let mut confirmed_at = None;
-        for window in 1..=(bound + 2) {
-            let (new_counter, confirmed) = apply_drift_confirmation(false, true, counter, bound);
-            counter = new_counter;
-            if confirmed {
-                confirmed_at = Some(window);
-                break;
-            }
-        }
-        assert_eq!(confirmed_at, Some(bound));
     }
 
     #[test]
