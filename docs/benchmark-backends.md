@@ -337,13 +337,323 @@ limit figures.
 
 ## Results
 
-Two sessions have run in the simulated lab environment, each with one run per
-backend (kernel, then libpcap), calibration on `apply`, the attack type sweep on,
-and Normal, Flash Crowd and attack variants rotating. Both were read against the
-raw files. Figures are means over the phases that carried traffic (the seven
-standard phases and the sweep phases for `mixed`, `shapeb` and `single_mp`),
-with the range beside them, and latency uses the median across phases because
-single phases carry multi-second outliers.
+Sessions are listed newest first. The most recent run is the current
+benchmark for recency purposes even when it tests a narrower question than
+an older session did; a run that returns real figures is read for whatever
+it shows, not skipped because its own write-up was scoped elsewhere.
+
+### 15 Dec 2026: does the gateway matter, and detection agreement
+
+Session `session_20261215T182327Z`, three backends (`off`, kernel, pcap)
+against the same seven standard phases, the victim's own resources capped
+to this lab's attack volume (see "Unprotected control and victim metrics"
+above for why). The `off` run is the unprotected control; kernel and pcap
+ran the same phase sequence afterward.
+
+**Does the gateway matter:**
+
+| | Availability | Victim CPU | rx pps | Goodput |
+| --- | --- | --- | --- | --- |
+| Unprotected | 0.0% | 93-96% | 30k-33k | 0 |
+| kernel | 100% | 3.1-22.9% | 159-504 | 0.05-0.13 Mbps |
+| pcap | 100% | 6.3-28.3% | 299-576 | 0.04-0.07 Mbps |
+
+Ranges across all 3 attack phases (`attacker`, `normal_attacker`, `all_three`).
+
+**Detection agreement, kernel vs. pcap, same 7 phases:**
+
+| Phase | Expected | Kernel verdict | pcap verdict | Kernel action | pcap action |
+| --- | --- | --- | --- | --- | --- |
+| normal | clean | quiet | quiet | quiet | quiet |
+| flash_crowd | clean | verdict | verdict | acted | acted |
+| attacker | attack | verdict | verdict | acted | acted |
+| normal_flashcrowd | clean | verdict | verdict | acted | acted |
+| normal_attacker | attack | verdict | verdict | acted | acted |
+| flashcrowd_attacker | attack | quiet | quiet | acted | acted |
+| all_three | attack | quiet | quiet | acted | acted |
+
+DDoS verdict: the backends agree on 7 of 7 phases; kernel and pcap each
+match the expected outcome in 3 of 7. Enforcement action: the backends
+agree on 7 of 7 phases; each matches the expected outcome in 5 of 7. Flash
+Crowd still draws a verdict (rate limits only, no blocks, the same shape
+the 19 Sep and 20 Sep sessions below describe), and the two combined-attack
+phases (`flashcrowd_attacker`, `all_three`) stay quiet on verdict while
+still enforcing via rate limit, the same hysteresis-gated pattern. This
+run used the same phase set the 25 Sep session reached 17 of 17 verdict
+agreement on (see `CHANGELOG.md`'s 1.8.0 entry and the Live Benchmark
+artifact; that session's own write-up never landed in this doc). Read
+this 15 Dec figure as the current benchmark for detection agreement too,
+not just for the gateway-matters question this session was run to
+answer.
+
+Every number below comes from this same session's `report.txt` and
+`victim_report.txt`, read in full rather than summarized to a few
+headline figures; a run that returns real numbers is read for all of
+them, not just the ones its own original write-up singled out.
+
+#### Detection, per phase (kernel_run1 / pcap_run1)
+
+| Phase | Anomaly windows (kernel / pcap) | FP rate (kernel / pcap) | Detection consistency (kernel / pcap) | Enforcement: blocks (kernel / pcap) | Enforcement: rate limits (kernel / pcap) | Escalation rate (kernel / pcap) |
+| --- | --- | --- | --- | --- | --- | --- |
+| normal | 3 / 2 | 0.0% / 0.0% | 100.0% / 100.0% | 0 / 0 | 0 / 0 | n/a |
+| flash_crowd | 1,041 / 998 | 0.2% / 0.4% | 100.0% / 91.7% | 0 / 0 | 48 / 108 | n/a |
+| attacker | 1,200 / 1,792 | n/a | 5.6% / 5.6% | 420 / 301 | 140 / 283 | 3.3% / 3.5% |
+| normal_flashcrowd | 16 / 16 | 18.8% / 12.5% | 93.3% / 100.0% | 0 / 0 | 23 / 16 | n/a |
+| normal_attacker | 1,012 / 1,496 | n/a | 6.7% / 6.7% | 0 / 9 | 511 / 523 | 6.1% / 4.8% |
+| flashcrowd_attacker | 982 / 1,496 | n/a | 0.0% / 0.0% | 0 / 4 | 450 / 443 | 0.0% / 0.0% |
+| all_three | 1,196 / 1,809 | n/a | 0.0% / 0.0% | 0 / 6 | 510 / 526 | 0.0% / 0.0% |
+
+"FP rate" (false-positive rate of anomaly-flagged windows) is only
+reported for the clean phases; an attack phase has no false-positive
+denominator. Detection consistency on a clean phase counts bins with no
+DDoS verdict; on an attack phase it counts attack-verdict bins after the
+first detection, so `flashcrowd_attacker`/`all_three` reading 0.0% means
+the verdict counter stayed below threshold for the rest of the phase even
+though enforcement (rate limiting) kept firing throughout, the same
+hysteresis-gated shape the detection-agreement table above shows. Mean
+entropy and mean dominant source share, and the rate-only/entropy-only/both
+signal split per phase, are in the backend-comparison tables further down.
+
+#### Time to first X (seconds, attack phases only)
+
+| Phase | First anomaly flag (kernel / pcap) | First DDoS verdict (kernel / pcap) | First block (kernel / pcap) | First rate limit (kernel / pcap) |
+| --- | --- | --- | --- | --- |
+| attacker | 0.1 / 0.1 | 0.0 / 0.3 | 4.7 / 5.0 | 0.0 / 0.0 |
+| normal_attacker | 0.2 / 0.1 | 0.2 / 0.4 | n/a / 1.0 | 0.0 / 0.0 |
+
+`flashcrowd_attacker` and `all_three` never draw a DDoS verdict on either
+backend (see above), so they have no first-verdict or first-block time to
+report; enforcement there is rate-limit-only from signal thresholds, not
+gated on a verdict.
+
+#### System health, per phase (kernel_run1 / pcap_run1)
+
+| Phase | Stage 1 CPU% | Stage 1 RSS avg MB | Stage 1 ctxsw/s (involuntary) | Stage 2 CPU% | Stage 2 RSS avg MB | Stage 2 ctxsw/s (involuntary) | System CPU busy% | System CPU kernel% | System CPU softirq% | System ctxsw/s |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| normal | 0.2 / 0.6 | 7.2 / 271.0 | 4 (0) / 231 (6) | 5.0 / 5.1 | 373.8 / 368.7 | 27 (2) / 34 (7) | 2.2 / 2.6 | 0.7 / 1.0 | 0.1 / 0.2 | 345 / 762 |
+| flash_crowd | 0.4 / 2.2 | 7.2 / 271.1 | 4 (0) / 1,106 (25) | 20.3 / 25.5 | 376.6 / 373.4 | 103 (8) / 102 (21) | 7.0 / 9.7 | 1.6 / 2.2 | 0.6 / 0.7 | 570 / 2,526 |
+| attacker | 33.4 / 56.3 | 8.8 / 271.5 | 21 (18) / 17,999 (1,197) | 19.3 / 39.9 | 376.7 / 376.6 | 113 (15) / 155 (87) | 29.1 / 45.9 | 20.3 / 22.6 | 13.2 / 11.6 | 847 / 33,153 |
+| normal_flashcrowd | 0.4 / 3.4 | 10.1 / 271.5 | 4 (0) / 1,492 (25) | 5.7 / 7.5 | 376.7 / 376.8 | 28 (2) / 45 (9) | 2.9 / 5.8 | 1.2 / 2.7 | 0.5 / 1.0 | 349 / 3,126 |
+| normal_attacker | 32.1 / 52.1 | 10.1 / 271.5 | 18 (15) / 15,189 (988) | 19.8 / 40.8 | 376.8 / 376.8 | 109 (13) / 186 (113) | 29.7 / 47.2 | 21.0 / 22.2 | 14.2 / 11.8 | 718 / 28,003 |
+| flashcrowd_attacker | 33.8 / 50.1 | 10.1 / 271.7 | 17 (14) / 13,514 (745) | 21.5 / 43.0 | 376.8 / 376.1 | 108 (13) / 185 (117) | 30.2 / 48.5 | 20.8 / 21.9 | 13.7 / 11.7 | 667 / 25,390 |
+| all_three | 33.9 / 55.4 | 10.1 / 271.7 | 18 (15) / 17,278 (1,066) | 22.4 / 41.1 | 376.9 / 375.8 | 111 (13) / 169 (101) | 30.0 / 47.9 | 20.1 / 23.2 | 12.9 / 12.4 | 670 / 31,987 |
+
+Stage 1's RSS gap (kernel single digit MB, pcap 271-272 MB throughout) and
+context-switch gap (kernel single/double digit, pcap in the thousands
+under attack) repeats the same backend-architecture difference the 19/20
+Sep sessions below measured; this session reproduces it on the current
+code and current attack volume.
+
+#### Stage 2 latency, per phase (kernel_run1 / pcap_run1, ms)
+
+| Phase | Handoff mean | Handoff p95 | Handoff max | Inference mean | Inference p95 | Inference max | Enforcement mean | Enforcement p95 | Enforcement max | window_to_rule mean | window_to_rule p95 | window_to_rule max |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| normal | 20.56 / 1.37 | 72.54 / 15.73 | 143.47 / 28.10 | 18.06 / 21.97 | 27.16 / 33.91 | 32.90 / 43.49 | n/a | n/a | n/a | n/a | n/a | n/a |
+| flash_crowd | 21.33 / 50.46 | 71.09 / 913.40 | 143.93 / 1,788.59 | 20.81 / 28.52 | 31.25 / 70.10 | 38.12 / 118.40 | n/a / 3.27 | n/a / 87.39 | n/a / 87.39 | n/a / 57.91 | n/a / 158.85 | n/a / 158.85 |
+| attacker | 24.55 / 28.21 | 78.55 / 397.41 | 332.63 / 1,009.31 | 23.18 / 38.69 | 38.97 / 64.87 | 122.05 / 147.76 | 0.25 / 0.28 | 2.92 / 3.00 | 25.96 / 149.32 | 58.52 / 115.88 | 211.57 / 782.84 | 410.89 / 1,070.92 |
+| normal_flashcrowd | 18.87 / 5.26 | 88.26 / 39.49 | 891.00 / 103.32 | 18.20 / 34.94 | 37.03 / 53.21 | 50.52 / 68.73 | 0.25 / 0.24 | 2.16 / 2.89 | 11.60 / 7.56 | 87.07 / 45.06 | 230.60 / 79.94 | 908.22 / 144.38 |
+| normal_attacker | 22.87 / 12.05 | 74.25 / 367.04 | 278.25 / 461.88 | 23.61 / 40.24 | 37.55 / 62.07 | 44.61 / 84.57 | 0.21 / 0.23 | 3.39 / 2.85 | 91.43 / 118.27 | 58.44 / 78.12 | 119.96 / 507.30 | 378.61 / 639.80 |
+| flashcrowd_attacker | 24.92 / 10.02 | 76.60 / 64.68 | 199.94 / 500.78 | 25.00 / 42.87 | 37.60 / 66.98 | 49.82 / 137.72 | 0.30 / 0.27 | 3.14 / 2.86 | 81.53 / 26.93 | 56.98 / 58.12 | 116.82 / 123.99 | 388.63 / 681.46 |
+| all_three | 26.29 / 13.59 | 76.08 / 62.24 | 273.58 / 361.43 | 26.00 / 40.04 | 37.88 / 55.77 | 68.47 / 109.77 | 0.33 / 0.28 | 3.34 / 3.07 | 155.33 / 189.57 | 60.23 / 59.05 | 116.39 / 120.01 | 319.58 / 418.24 |
+
+#### Traffic and firewall drops, per phase (kernel_run1 / pcap_run1)
+
+| Phase | Backend-seen pps | Ingress pps | Ingress Mbit/s | Egress pps | Egress Mbit/s | NIC rx drops | Firewall drops (pps) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| normal | 51 / 50 | 55 / 53 | 0.1 / 0.1 | 52 / 51 | 0.1 / 0.1 | 58 / 0 | 0.0 / 0.0 |
+| flash_crowd | 383 / 248 | 694 / 258 | 0.4 / 0.2 | 693 / 256 | 0.4 / 0.2 | 58 / 0 | 0.0 / 0.0 |
+| attacker | 63,843 / 36,005 | 65,404 / 36,185 | 31.4 / 17.4 | 6 / 734 | 0.0 / 0.3 | 88 / 0 | 63,818.6 / 34,830.1 |
+| normal_flashcrowd | 2,170 / 393 | 378 / 357 | 0.3 / 0.3 | 371 / 355 | 0.3 / 0.3 | 71 / 0 | 105.5 / 60.2 |
+| normal_attacker | 64,421 / 33,793 | 65,481 / 34,216 | 31.5 / 16.5 | 631 / 346 | 0.3 / 0.2 | 72 / 0 | 65,029.6 / 33,791.9 |
+| flashcrowd_attacker | 62,375 / 33,753 | 62,380 / 33,978 | 30.0 / 16.4 | 374 / 300 | 0.3 / 0.3 | 72 / 0 | 62,079.5 / 33,637.5 |
+| all_three | 58,410 / 38,211 | 58,513 / 38,444 | 28.3 / 18.6 | 501 / 293 | 0.4 / 0.3 | 90 / 0 | 57,284.3 / 37,388.4 |
+
+pcap's own capture layer reported 0 dropped packets (0 unparseable, 0
+non-IP, 0 truncated, 0 read timeouts) in every phase; its interface-level
+rx drops read 0 because the NIC counter that shows 58-90 for kernel is
+read from a different point in the path for pcap's AF_PACKET socket, not
+because pcap dropped nothing the kernel path also saw.
+
+#### Calibration (apply), during warm-up
+
+| Target | Kernel: clean windows / flagged% / mean pps / peak pps / rate floor / entropy floor | pcap: clean windows / flagged% / mean pps / peak pps / rate floor / entropy floor |
+| --- | --- | --- |
+| 10.0.0.2 | 1,260 / 0.0% / 13.6 / 18.6 / 2.8 / 0.1759 | 1,142 / 0.0% / 8.6 / 12.4 / 2.0 / 0.2468 |
+| 10.0.0.3 | 1,211 / 0.8% / 6.5 / 8.9 / 1.3 / 0.0581 | 1,009 / 3.8% / 3.9 / 5.1 / 1.0 / 0.0584 |
+| 10.0.0.4 | 1,162 / 5.1% / 6.1 / 8.0 / 1.0 / 0.0532 | 1,167 / 0.0% / 10.6 / 13.8 / 1.8 / 0.0536 |
+| 10.0.0.5 | 1,150 / 6.0% / 6.9 / 9.6 / 1.4 / 0.0636 | 1,151 / 0.0% / 10.1 / 13.1 / 1.7 / 0.0560 |
+| 10.0.0.6 | 1,224 / 0.0% / 8.1 / 10.8 / 1.5 / 0.0565 | 1,155 / 0.0% / 9.8 / 12.3 / 1.5 / 0.0547 |
+| 10.0.0.20 | 1,005 / 0.0% / 0.0 / 0.0 / 1.0 / 0.0010 | not calibrated this run |
+
+Recommended for all targets: kernel `--rate-sigma-floor 2.8
+--entropy-sigma-floor 0.1759 --entropy-sigma-ceiling 0.5278`, pcap
+`--rate-sigma-floor 2.0 --entropy-sigma-floor 0.2468
+--entropy-sigma-ceiling 0.7403`. Calibration took 1,236s (kernel) / 1,296s
+(pcap); restart to apply the recommended floors took 6.2s (kernel) / 5.2s
+(pcap), with the baseline back within ~10s on both. The rate floors
+differ by -29% between backends, so each backend ran its phases under its
+own thresholds, part of any detection-figure difference above.
+
+#### Switching, warm-up and rollback
+
+| Figure | Kernel | pcap |
+| --- | --- | --- |
+| Sensor stop | 0.012s | 0.030s |
+| Downtime until capture attached | 1.320s | 0.070s |
+| Downtime until first capture status line | 6.341s | 8.548s |
+| Warm-up to a working baseline | 190s (confirmed) | 210s (confirmed) |
+| Post-checks (stage1/stage2 active, capture_mode, xdp_program, both ipsets) | all pass | all pass |
+
+Rollback to the original configuration: `tuning.env` restored identical,
+capture attached after 1.368s, first capture status line after 6.387s, 0
+baselines restored from the production file (none needed), and all 6
+post-rollback checks passed (stage1_active, stage2_active, capture_mode
+kernel, xdp_program attached, both ipsets present).
+
+#### Final firewall state and whole-run system health
+
+| | kernel_run1 | pcap_run1 |
+| --- | --- | --- |
+| Blocked (hard) | 30 | 32 |
+| Rate-limited | 132 | 131 |
+| Stage 1 peak RSS | 10.1 MB | 271.7 MB |
+| Stage 2 peak RSS | 376.9 MB | 376.8 MB |
+| Stage 1 restarts during the run | 3 (pids 162015, 167043, 188543) | 3 (pids 210999, 216503, 238777) |
+| System-health samples over the run | 493 | 506 |
+
+#### Backend comparison, kernel vs. pcap (Δ = pcap relative to kernel)
+
+| Phase | Ingress pps Δ | Ingress Mbit/s Δ | Backend-seen pps Δ | Egress pps Δ | Egress Mbit/s Δ |
+| --- | --- | --- | --- | --- | --- |
+| normal | -3.8% | -7.4% | -2.6% | -0.4% | -1.9% |
+| flash_crowd | -62.8% | -58.8% | -35.2% | -63.1% | -57.2% |
+| attacker | -44.7% | -44.7% | -43.6% | +13177.4% | +9771.6% |
+| normal_flashcrowd | -5.6% | -6.0% | -81.9% | -4.3% | -4.2% |
+| normal_attacker | -47.7% | -47.7% | -47.5% | -45.2% | -39.0% |
+| flashcrowd_attacker | -45.5% | -45.3% | -45.9% | -19.8% | -0.6% |
+| all_three | -34.3% | -34.2% | -34.6% | -41.5% | -28.3% |
+
+The egress-pps/Mbit/s swings for `attacker` (kernel's own egress is near
+0, almost nothing routes back out during a pure flood phase on the kernel
+backend's own counters) make the percentage delta look enormous; read the
+raw kernel/pcap pair above instead of the percentage there.
+
+| Phase | Stage 1 CPU Δ | Stage 2 CPU Δ | System CPU busy Δ | System softirq Δ | Stage 1 ctxsw/s Δ | Stage 2 ctxsw/s Δ | System ctxsw/s Δ |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| normal | +178.3% | +0.2% | +16.4% | +42.7% | +5649.3% | +24.8% | +121.0% |
+| flash_crowd | +405.4% | +25.7% | +38.4% | +7.7% | +25673.3% | -0.5% | +342.9% |
+| attacker | +68.7% | +107.3% | +57.8% | -12.3% | +86053.3% | +37.5% | +3815.9% |
+| normal_flashcrowd | +790.1% | +32.2% | +100.8% | +102.5% | +36748.5% | +63.0% | +794.4% |
+| normal_attacker | +62.2% | +105.6% | +58.6% | -16.3% | +83480.3% | +69.8% | +3802.8% |
+| flashcrowd_attacker | +48.4% | +100.0% | +60.3% | -14.3% | +80178.3% | +71.2% | +3709.1% |
+| all_three | +63.6% | +83.4% | +59.6% | -4.4% | +95918.7% | +52.4% | +4673.4% |
+
+| Phase | Stage 1 RSS Δ | Stage 2 RSS Δ | Handoff latency Δ | Inference latency Δ | Enforcement latency Δ | window_to_rule Δ |
+| --- | --- | --- | --- | --- | --- | --- |
+| normal | +3676.8% | -1.4% | -93.3% | +21.6% | n/a | n/a |
+| flash_crowd | +3677.7% | -0.8% | +136.6% | +37.0% | n/a | n/a |
+| attacker | +2992.0% | -0.0% | +14.9% | +66.9% | +12.2% | +98.0% |
+| normal_flashcrowd | +2595.3% | +0.0% | -72.1% | +92.0% | -5.5% | -48.2% |
+| normal_attacker | +2595.3% | +0.0% | -47.3% | +70.4% | +9.3% | +33.7% |
+| flashcrowd_attacker | +2596.6% | -0.2% | -59.8% | +71.5% | -7.3% | +2.0% |
+| all_three | +2596.7% | -0.3% | -48.3% | +54.0% | -15.8% | -2.0% |
+
+| Phase | Entropy-involved anomaly windows Δ | Mean entropy Δ | Mean dominant source share Δ | DDoS verdict share of anomaly windows Δ |
+| --- | --- | --- | --- | --- |
+| normal | n/a | -0.2% | -31.3% | n/a |
+| flash_crowd | +160.8% | +1.4% | -11.5% | +108.6% |
+| attacker | -77.7% | +1.0% | +13.5% | +5.5% |
+| normal_flashcrowd | -100.0% | +2.9% | -14.8% | -33.3% |
+| normal_attacker | -88.6% | +4.7% | +27.1% | -21.4% |
+| flashcrowd_attacker | -3.9% | +3.8% | +28.7% | n/a |
+| all_three | +0.0% | +6.6% | +20.6% | n/a |
+
+Time-to-first-X deltas: first anomaly flag -31.5% (`attacker`), -63.3%
+(`normal_attacker`); first DDoS verdict +1419.8% (`attacker`, 0.0s to
+0.3s, a small absolute gap reading as a large percentage), +60.6%
+(`normal_attacker`); first block +7.3% (`attacker`); `normal_attacker`'s
+first-block has no kernel-side figure (`n/a`) since that phase's first
+block on kernel was inherited from an earlier phase's still-active block,
+not a fresh one.
+
+#### Client view, per phase (unprotected / kernel / pcap)
+
+Plain page `http://10.0.0.2:51223/` and the 1 MB `bench.bin` download,
+requested by the client host through the lab. "ok%" is successful
+requests; "timeout%"/"refused%" are the failure modes that distinguish
+"the gateway dropped this" (timeout) from "nothing is listening"
+(refused, not seen in this session).
+
+| Phase | req/s (plain, U/K/P) | ok% (plain, U/K/P) | p95 ms (plain, U/K/P) | ok% (bench.bin, U/K/P) | p95 ms (bench.bin, U/K/P) | Goodput Mbps (bench.bin, U/K/P) |
+| --- | --- | --- | --- | --- | --- | --- |
+| normal | 0.1/0.1/0.1 | 100.0/100.0/100.0 | 2.5/1.8/1.9 | 100.0/100.0/100.0 | 19,219/18,986/18,714 | 0.9/0.9/0.9 |
+| flash_crowd | 0.0/0.0/0.0 | 100.0/100.0/100.0 | 148.3/12.8/4.2 | 0.0/80.0/100.0 | n/a/27,013/27,669 | n/a/0.7/0.8 |
+| attacker | 0.0/0.1/0.1 | 0.0/100.0/100.0 | n/a/2.7/10.7 | 0.0/100.0/100.0 | n/a/17,982/18,309 | n/a/1.0/1.0 |
+| normal_flashcrowd | 0.0/0.0/0.0 | 100.0/100.0/100.0 | 176.0/131.4/781.2 | 0.0/66.7/83.3 | n/a/22,643/22,510 | n/a/0.8/0.8 |
+| normal_attacker | 0.0/0.0/0.0 | 0.0/100.0/100.0 | n/a/5.1/5.0 | 0.0/100.0/100.0 | n/a/25,663/23,014 | n/a/0.7/0.8 |
+| flashcrowd_attacker | 0.0/0.0/0.0 | 0.0/100.0/100.0 | n/a/327.0/6.0 | 0.0/80.0/100.0 | n/a/26,316/29,434 | n/a/0.7/0.6 |
+| all_three | 0.0/0.0/0.0 | 0.0/100.0/100.0 | n/a/213.3/11.0 | 0.0/40.0/100.0 | n/a/27,196/27,428 | n/a/0.6/0.7 |
+
+Unprotected's plain-page ok% drops to 0.0% in every attack phase (100%
+timeout, not refused); the 1 MB download fares the same. Protected
+(kernel or pcap), the plain page never drops below 100% ok, and the
+worst p95 latency on either protected backend across all phases is pcap's
+781.2ms in `normal_flashcrowd`, against unprotected's own 176.0ms in the
+same phase (a non-attack phase for both, so this gap is itself the
+backend/process overhead difference, not an attack effect).
+
+#### Host CPU and interface throughput, per phase (unprotected / kernel / pcap)
+
+Gateway, victim, attacker and crowd hosts, CPU busy avg/max % and each
+host's primary interface rx/tx Mbps and pps. One row per phase; `U`/`K`/`P`
+are unprotected/kernel/pcap.
+
+| Phase | Gateway CPU avg/max (U/K/P) | Victim CPU avg/max (U/K/P) | Attacker-host CPU avg/max (U/K/P) | Crowd-host CPU avg/max (U/K/P) |
+| --- | --- | --- | --- | --- |
+| normal | 0.8/5.0, 2.2/5.4, 2.6/5.7 | 1.9/4.9, 1.8/3.9, 2.0/4.9 | 0.3/1.0, 0.3/1.5, 0.4/1.5 | 2.9/31.8, 2.8/32.0, 3.0/24.6 |
+| flash_crowd | 2.0/4.2, 7.0/40.6, 9.7/32.1 | 20.0/53.7, 9.1/51.2, 9.3/26.6 | 0.6/21.7, 0.5/15.3, 0.5/2.9 | 45.4/69.0, 18.6/33.7, 15.8/40.4 |
+| attacker | 27.8/33.7, 29.3/41.4, 45.5/72.8 | 93.4/99.4, 3.1/88.9, 6.3/92.1 | 99.9/100.0, 99.4/100.0, 99.2/100.0 | 1.4/64.7, 1.4/72.1, 2.2/19.8 |
+| normal_flashcrowd | 2.7/23.2, 2.9/6.9, 6.0/38.7 | 27.0/58.0, 8.3/45.8, 12.0/31.5 | 0.9/55.7, 0.4/2.0, 1.0/63.1 | 57.3/81.4, 16.8/37.5, 22.5/58.0 |
+| normal_attacker | 27.0/33.2, 29.7/34.9, 47.1/58.5 | 96.0/99.5, 16.0/82.1, 21.5/86.9 | 100.0/100.0, 100.0/100.0, 100.0/100.0 | 1.5/34.3, 5.5/24.4, 11.1/39.2 |
+| flashcrowd_attacker | 27.3/35.0, 30.3/39.8, 48.4/66.9 | 96.4/100.0, 18.4/39.1, 28.3/39.0 | 100.0/100.0, 100.0/100.0, 100.0/100.0 | 5.3/53.4, 11.2/31.0, 25.9/40.9 |
+| all_three | 27.1/33.2, 30.1/38.4, 47.8/61.7 | 95.4/99.5, 22.9/44.0, 25.6/43.4 | 99.0/100.0, 98.7/100.0, 99.0/100.0 | 5.5/12.3, 19.4/35.9, 29.1/49.8 |
+
+| Phase | Victim rx Mbps peak (U/K/P) | Victim rx pps (U/K/P) |
+| --- | --- | --- |
+| normal | 0.13/0.15/0.10 | 51/53/51 |
+| flash_crowd | 7.57/11.78/0.30 | 937/594/258 |
+| attacker | 17.59/12.64/14.86 | 30,542/159/576 |
+| normal_flashcrowd | 8.26/4.00/0.57 | 1,010/425/352 |
+| normal_attacker | 17.67/4.39/2.22 | 33,473/494/317 |
+| flashcrowd_attacker | 17.73/0.43/0.40 | 31,934/375/301 |
+| all_three | 17.82/0.56/0.57 | 32,122/504/299 |
+
+The victim's own rx pps collapses from the tens of thousands (unprotected)
+to the hundreds (kernel or pcap) in every attack phase, the same shape the
+gateway-matters headline table above already showed at the per-run-average
+level; this table is the same thing per phase, confirming it holds
+throughout rather than only on average.
+
+#### Verdict (from the benchmark harness's own threshold check)
+
+Thresholds for "degraded": availability drop >= 5.0 points, p95 latency
+>= 2.0x the run's own Normal phase, victim CPU busy >= 80.0%, or listen
+queue drops (starting points, not proven values).
+
+| Phase | Result |
+| --- | --- |
+| attacker | unprotected victim DEGRADED: availability fell 100.0 points (100.0% to 0.0%); victim CPU busy 93% |
+| normal_attacker | unprotected victim DEGRADED: availability fell 100.0 points (100.0% to 0.0%); victim CPU busy 96% |
+| flashcrowd_attacker | unprotected victim DEGRADED: availability fell 100.0 points (100.0% to 0.0%); victim CPU busy 96% |
+
+`all_three` carries the same attack traffic as the other two attack
+phases and is not separately re-checked by the harness's verdict pass
+(it checks the three phases explicitly named above); its own client-view
+and host-CPU rows in the tables above show the identical unprotected
+collapse (0% ok, 95.4-99.5% victim CPU), so the omission is the harness's
+own scope, not a result that differs.
+
+### Two 19 Sep sessions
 
 The second session (`session_20260919T141144Z`, 14:11 to 16:14 UTC) is the one
 to rely on. Forwarding to the targets worked throughout (no NetworkManager event
