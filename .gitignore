@@ -249,8 +249,10 @@ benchmark-live-results/
 # Real scripts/benchmark_live.sh configs, filled in from the example with
 # actual lab host addresses and private key paths. Never the shared remote.
 scripts/benchmark_live.env
+scripts/validate_v11_drift.env
 scripts/*.env
 !scripts/benchmark_live.example.env
+!scripts/validate_v11_drift.example.env
 
 # Thesis synopsis drafts
 /synopsis/
