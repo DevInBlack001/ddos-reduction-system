@@ -31,6 +31,7 @@ from sklearn.utils import resample
 from permutation_check import session_holdout_permutation_check
 from portable_features import (PORTABLE_COLS, add_portable_features, feature_set_from_env,
                                rate_z_floor_fraction_from_env, rate_floor_pps_from_env, required_raw_cols)
+import hyperparam_cache
 
 # See train.py's matching comment: cosmetic sklearn/joblib warning about
 # config propagation that does not apply here.
@@ -115,7 +116,7 @@ def balance_classes(X, y):
 DEFAULT_CANDIDATE_MAX_LEAF_NODES = [3, 7, 15, 31, 63, 127, None]
 
 
-def resolve_candidate_max_leaf_nodes():
+def resolve_candidate_max_leaf_nodes(model_out=None):
     """Candidate max_leaf_nodes values for the LOSO sweep below.
     FLOD_MAX_LEAF_NODES overrides the full default sweep with a
     comma-separated list, "None" allowed for unlimited leaves, or a
@@ -123,11 +124,19 @@ def resolve_candidate_max_leaf_nodes():
     is the fast path for a routine retrain once a value has already been
     chosen once against this dataset. Prompts on a real terminal when the
     env var is not set, so an operator running this by hand can choose a
-    short list without editing the script; an unattended run (the
-    retrain timer, CI) keeps the full default sweep since there is no
-    terminal to prompt."""
+    short list without editing the script. An unattended run (the retrain
+    timer, CI) with a cached value from a previous run against this
+    model_out takes that fast path automatically instead of resweeping
+    every cycle; set FLOD_FORCE_RESWEEP=1 to ignore the cache. Only an
+    unattended run with no cache yet keeps the full default sweep."""
     default = DEFAULT_CANDIDATE_MAX_LEAF_NODES
     raw = os.environ.get("FLOD_MAX_LEAF_NODES")
+    if raw is None and not sys.stdin.isatty() and model_out:
+        cached = hyperparam_cache.read_cached(model_out, "max_leaf_nodes")
+        if cached is not None:
+            print(f"[+] Reusing cached max_leaf_nodes={cached} from a previous retrain "
+                  f"({hyperparam_cache.cache_path_for(model_out)}); set FLOD_FORCE_RESWEEP=1 to sweep fresh.")
+            return [cached]
     if raw is None and sys.stdin.isatty():
         shown = ",".join("None" if n is None else str(n) for n in default)
         raw = input(f"[?] Candidate max_leaf_nodes values to sweep (comma-separated, "
@@ -261,7 +270,7 @@ def main():
             y_fold_pred = fold_clf.predict(X_fold_test)
             return y_fold_test.values, y_fold_pred
 
-        CANDIDATE_MAX_LEAF_NODES = resolve_candidate_max_leaf_nodes()
+        CANDIDATE_MAX_LEAF_NODES = resolve_candidate_max_leaf_nodes(model_out)
         candidates = []  # (max_leaf_nodes, overall_acc, fold_true, fold_pred)
         for max_leaf_nodes in CANDIDATE_MAX_LEAF_NODES:
             fold_results = joblib.Parallel(n_jobs=FOLD_WORKERS)(
@@ -282,6 +291,11 @@ def main():
         best_max_leaf_nodes, best_acc, best_fold_true, best_fold_pred = min(
             within_tolerance, key=lambda c: c[0] if c[0] is not None else float("inf")
         )
+
+        # Cache the selection actually swept this run, not the LOSO-unavailable
+        # fallback elsewhere in this script, so the next unattended run reuses
+        # a real result instead of resweeping from scratch.
+        hyperparam_cache.write_cached(model_out, "max_leaf_nodes", best_max_leaf_nodes)
 
         print(f"\n[+] Peak LOSO accuracy {peak_acc:.3f}. Selected max_leaf_nodes="
               f"{best_max_leaf_nodes} (LOSO accuracy={best_acc:.3f}), the simplest value "
