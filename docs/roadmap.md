@@ -103,13 +103,8 @@ V19 needs mirror/SPAN-capable hardware.
 - **V11, dual time scale adaptive baseline.** A second Welford accumulator
   per target at a longer decay constant, so a sustained gap between a fast
   and a slow reading of the same rate/entropy signal becomes a candidate
-  for actual traffic drift, separate from an attack-shaped spike. Done:
-  the slow accumulator updates every window unconditionally, including
-  while the fast one is frozen; a sustained narrow gap between the two now
-  accepts a frozen baseline sooner than the existing freeze-escape cap
-  alone would. See `docs/detection.md`'s "V11" section. Not yet run
-  against a real ramp attack on the lab VMs, since the generator has no
-  ramp scenario built; that is tracked separately in known-gaps.md.
+  for actual traffic drift, separate from an attack-shaped spike. Not
+  started.
 - **V12, loss-aware rate and entropy correction.** Measures receive-path
   packet loss (free from libpcap's `pcap_stats()`, a small new per-CPU
   counter for the kernel backend) and uses it to down-weight lossy windows

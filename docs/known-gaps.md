@@ -42,16 +42,6 @@ one attack tool's TCP stack. See [detection.md](detection.md). Closing
 this needs a more topologically varied capture, more lab setup than the
 two gaps above but nothing outside the current lab environment.
 
-**V11's drift-confirmation path has no ramp attack to test it against.**
-The fast/slow gap check (`docs/detection.md`'s "V11" section) is built and
-unit tested against the two accumulators in isolation, but the traffic
-generator has no scenario that ramps a rate up slowly enough to exercise
-it end to end against a real attack shape, only step-function attack
-phases. Closing this needs a new `traffic-gen` scenario, a gradual rate
-ramp held long enough to cross `--drift-confirm-windows`, then a live
-benchmark run against it. Resolvable with the lab environment already
-available, no new hardware.
-
 **The CIC-DDoS2019 zero-shot benchmark measures attack recall, not
 accuracy, and does not cover Flash Crowd.** No CIC-DDoS2019 benign
 traffic was replayed, only its two attack chunks, so there is no

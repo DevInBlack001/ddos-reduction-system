@@ -66,22 +66,6 @@ pub const DEFAULT_PEACETIME_EWMA_WEIGHT: f64 = 0.001;
 /// fresh baseline at that point costs nothing a fresh target's warm-up
 /// does not already cost.
 pub const DEFAULT_MAX_BASELINE_FREEZE_WINDOWS: u64 = 400;
-/// V11: five times `welford::MAX_N`, so the slow accumulator keeps
-/// responding to roughly five times as many windows as the fast one
-/// before its own recency cap kicks in. Unmeasured starting point, not a
-/// calibrated value. See `docs/roadmap.md`.
-pub const DEFAULT_SLOW_WELFORD_MAX_N: u64 = 2500;
-/// V11: how close the fast mean must sit to the slow accumulator's mean,
-/// as a fraction of the slow mean, to count as a drift candidate this
-/// window rather than an attack-shaped spike. Unmeasured starting point.
-pub const DEFAULT_DRIFT_GAP_TOLERANCE: f64 = 0.15;
-/// V11: consecutive drift-candidate windows needed before a frozen
-/// baseline is accepted as genuine drift. Roughly a quarter of
-/// `DEFAULT_MAX_BASELINE_FREEZE_WINDOWS`: sustained agreement between two
-/// independently-decaying accumulators is a stronger signal than either
-/// accumulator alone, so this does not need to wait as long as the
-/// freeze-escape cap does. Unmeasured starting point.
-pub const DEFAULT_DRIFT_CONFIRM_WINDOWS: u64 = 100;
 
 /// Runtime parameters for the analysis thread.
 #[derive(Debug, Clone)]
@@ -208,23 +192,6 @@ pub struct AnalysisConfig {
     /// a target's very first warm-up already makes for its initial
     /// baseline.
     pub max_baseline_freeze_windows: u64,
-    /// V11: recency cap for each target's slow rate/entropy accumulator,
-    /// which updates every window unconditionally, including while the
-    /// fast accumulator above is frozen. A sustained gap between the two
-    /// closing while the fast one stays frozen is a candidate for genuine
-    /// traffic drift rather than an attack-shaped spike: a spike moves the
-    /// fast reading immediately but barely nudges a tracker with this many
-    /// times the recency memory.
-    pub slow_welford_max_n: u64,
-    /// V11: how close the fast mean must sit to the slow mean, as a
-    /// fraction of the slow mean, to count as a drift candidate this
-    /// window.
-    pub drift_gap_tolerance: f64,
-    /// V11: consecutive drift-candidate windows needed before a frozen
-    /// baseline is accepted as genuine drift and allowed to update, same
-    /// effect as reaching `max_baseline_freeze_windows` but on a
-    /// independent, usually faster, path.
-    pub drift_confirm_windows: u64,
 }
 
 impl Default for AnalysisConfig {
@@ -258,9 +225,6 @@ impl Default for AnalysisConfig {
             cooldown_k_factor:      DEFAULT_COOLDOWN_K_FACTOR,
             peacetime_ewma_weight:  DEFAULT_PEACETIME_EWMA_WEIGHT,
             max_baseline_freeze_windows: DEFAULT_MAX_BASELINE_FREEZE_WINDOWS,
-            slow_welford_max_n:     DEFAULT_SLOW_WELFORD_MAX_N,
-            drift_gap_tolerance:    DEFAULT_DRIFT_GAP_TOLERANCE,
-            drift_confirm_windows:  DEFAULT_DRIFT_CONFIRM_WINDOWS,
         }
     }
 }
@@ -352,12 +316,6 @@ pub struct TargetState {
     pub(crate) welford_entropy: WelfordAccumulator,
     pub(crate) peacetime_rate_ref: Option<f64>,
     pub(crate) peacetime_entropy_ref: Option<f64>,
-    /// V11: second accumulator per metric, updated every window
-    /// unconditionally (unlike `welford_rate`/`welford_entropy`, which
-    /// freeze while a window is flagged), at a much longer recency cap.
-    /// See `AnalysisConfig::slow_welford_max_n`.
-    pub(crate) slow_welford_rate: WelfordAccumulator,
-    pub(crate) slow_welford_entropy: WelfordAccumulator,
     pub(crate) window_id: u64,
     pub(crate) ip_counts: HashMap<IpAddr, u32>,
     /// V7: source port entropy. Same lifecycle as `entropy` above, reset
@@ -390,11 +348,6 @@ pub struct TargetState {
     /// by construction, so a restored baseline was never mid-freeze, and a
     /// restart already gives warm-up its own fresh look regardless.
     pub(crate) consecutive_frozen_windows: u64,
-    /// V11: same shape as `consecutive_frozen_windows` above, but counting
-    /// consecutive windows where the fast and slow accumulators have
-    /// agreed within `drift_gap_tolerance`. Not persisted, for the same
-    /// reason: a restored baseline was never mid-confirmation either.
-    pub(crate) consecutive_drift_candidate_windows: u64,
 }
 
 impl TargetState {
@@ -406,11 +359,9 @@ impl TargetState {
     /// is intentionally transient and correctly starts fresh regardless;
     /// see persistence.rs's module docs for why only the statistical
     /// baseline itself is worth carrying across a restart.
-    pub fn new(ewma_alpha: f64, slow_welford_max_n: u64, persisted: Option<&PersistedBaseline>) -> Self {
+    pub fn new(ewma_alpha: f64, persisted: Option<&PersistedBaseline>) -> Self {
         let mut welford_rate = WelfordAccumulator::default();
         let mut welford_entropy = WelfordAccumulator::default();
-        let mut slow_welford_rate = WelfordAccumulator::new(slow_welford_max_n);
-        let mut slow_welford_entropy = WelfordAccumulator::new(slow_welford_max_n);
         let mut ewma = EwmaState::with_alpha(ewma_alpha);
         let mut cooldown_counter = 0;
         let mut peacetime_rate_ref = None;
@@ -423,12 +374,6 @@ impl TargetState {
             welford_entropy.n = p.entropy_n;
             welford_entropy.mean = p.entropy_mean;
             welford_entropy.m2 = p.entropy_m2;
-            slow_welford_rate.n = p.slow_rate_n;
-            slow_welford_rate.mean = p.slow_rate_mean;
-            slow_welford_rate.m2 = p.slow_rate_m2;
-            slow_welford_entropy.n = p.slow_entropy_n;
-            slow_welford_entropy.mean = p.slow_entropy_mean;
-            slow_welford_entropy.m2 = p.slow_entropy_m2;
             ewma.set_value(p.ewma_rate);
             cooldown_counter = p.cooldown_counter;
             peacetime_rate_ref = p.peacetime_rate_ref;
@@ -448,8 +393,6 @@ impl TargetState {
             welford_entropy,
             peacetime_rate_ref,
             peacetime_entropy_ref,
-            slow_welford_rate,
-            slow_welford_entropy,
             window_id: 0,
             ip_counts: HashMap::new(),
             port_entropy: EntropyAccumulator::new(),
@@ -462,7 +405,6 @@ impl TargetState {
             last_sent_time: 0.0,
             warmup_completed_logged: false,
             consecutive_frozen_windows: 0,
-            consecutive_drift_candidate_windows: 0,
         }
     }
 
@@ -482,12 +424,6 @@ impl TargetState {
             cooldown_counter: self.cooldown_counter,
             peacetime_rate_ref: self.peacetime_rate_ref,
             peacetime_entropy_ref: self.peacetime_entropy_ref,
-            slow_rate_n: self.slow_welford_rate.n,
-            slow_rate_mean: self.slow_welford_rate.mean,
-            slow_rate_m2: self.slow_welford_rate.m2,
-            slow_entropy_n: self.slow_welford_entropy.n,
-            slow_entropy_mean: self.slow_welford_entropy.mean,
-            slow_entropy_m2: self.slow_welford_entropy.m2,
         }
     }
 }
