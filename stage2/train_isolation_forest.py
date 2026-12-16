@@ -28,6 +28,7 @@ import numpy as np
 from sklearn.ensemble import IsolationForest
 from portable_features import (PORTABLE_COLS, add_portable_features, feature_set_from_env,
                                rate_z_floor_fraction_from_env, rate_floor_pps_from_env, required_raw_cols)
+import hyperparam_cache
 
 # See train.py's matching comment: n_jobs=-1 below triggers a cosmetic
 # sklearn/joblib warning about config propagation that doesn't apply here,
@@ -108,18 +109,26 @@ FALLBACK_CONTAMINATION = 0.05
 DEFAULT_CANDIDATE_CONTAMINATIONS = [0.01, 0.02, 0.05, 0.075, 0.1, 0.15, 0.2, 0.25]
 
 
-def resolve_candidate_contaminations():
+def resolve_candidate_contaminations(model_out=None):
     """Candidate contamination values for the sweep below. FLOD_CONTAMINATIONS
     overrides the full default sweep with a comma-separated list, or a
     single value to skip the sweep and fit directly at that value, which
     is the fast path for a routine retrain once a value has already been
     chosen once against this dataset. Prompts on a real terminal when the
     env var is not set, so an operator running this by hand can choose a
-    short list without editing the script; an unattended run (the
-    retrain timer, CI) keeps the full default sweep since there is no
-    terminal to prompt."""
+    short list without editing the script. An unattended run (the retrain
+    timer, CI) with a cached contamination from a previous run against this
+    model_out takes that fast path automatically instead of resweeping
+    every cycle; set FLOD_FORCE_RESWEEP=1 to ignore the cache. Only an
+    unattended run with no cache yet keeps the full default sweep."""
     default = DEFAULT_CANDIDATE_CONTAMINATIONS
     raw = os.environ.get("FLOD_CONTAMINATIONS")
+    if raw is None and not sys.stdin.isatty() and model_out:
+        cached = hyperparam_cache.read_cached(model_out, "contamination")
+        if cached is not None:
+            print(f"[+] Reusing cached contamination={cached} from a previous retrain "
+                  f"({hyperparam_cache.cache_path_for(model_out)}); set FLOD_FORCE_RESWEEP=1 to sweep fresh.")
+            return [cached]
     if raw is None and sys.stdin.isatty():
         shown = ",".join(str(c) for c in default)
         raw = input(f"[?] Candidate contamination values to sweep (comma-separated, "
@@ -259,7 +268,7 @@ def main():
         least_noisy_contamination = None
         least_noisy_clf = None
         least_noisy_benign_rate = None
-        CANDIDATE_CONTAMINATIONS = resolve_candidate_contaminations()
+        CANDIDATE_CONTAMINATIONS = resolve_candidate_contaminations(model_out)
         for contamination in CANDIDATE_CONTAMINATIONS:
             candidate_clf = IsolationForest(
                 n_estimators=100,
@@ -298,6 +307,9 @@ def main():
                   "the production model below. This was chosen fresh from the sessions currently "
                   "in the CSV, a different or expanded capture set may select a different value, "
                   "so re-run this script (not just reuse this number) whenever sessions change.")
+        # Cache the selection actually swept this run, not the ddos_present=False
+        # fallback above, so the next unattended run reuses a real result.
+        hyperparam_cache.write_cached(model_out, "contamination", best_contamination)
 
     if best_clf is not None:
         if_clf = best_clf

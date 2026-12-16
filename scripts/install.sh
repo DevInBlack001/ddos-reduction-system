@@ -891,6 +891,13 @@ Environment="FLOD_STATE_DIR=$STAGE2_STATE_DIR"
 Environment="MODEL_PATH=$STAGE2_STATE_DIR/ddos_rf_model.joblib"
 Environment="IF_MODEL_PATH=$STAGE2_STATE_DIR/ddos_if_model.joblib"
 Environment="SECOND_MODEL_PATH=$STAGE2_STATE_DIR/ddos_gb_model.joblib"
+# Each script sweeps its own hyperparameter (tree depth, contamination,
+# max_leaf_nodes) only the first time it runs against this model path; after
+# that it caches its pick in <model_path>.hyperparams.json and reuses it on
+# every later cycle instead of resweeping from scratch. Set
+# FLOD_FORCE_RESWEEP=1 (uncomment below, or run manually) to force a fresh
+# sweep once, e.g. after a known distribution shift in the training data.
+#Environment="FLOD_FORCE_RESWEEP=1"
 ExecStart=/bin/bash -c 'source "$STAGE2_INSTALL_DIR/venv/bin/activate" && python3 train.py "$TRAINING_CSV" && python3 train_isolation_forest.py "$TRAINING_CSV" && exec python3 train_second_model.py "$TRAINING_CSV"'
 Nice=10
 CPUWeight=20
