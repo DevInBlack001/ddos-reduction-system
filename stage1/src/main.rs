@@ -141,6 +141,10 @@ struct CliArgs {
     cooldown_k_factor:        f64,
     peacetime_ewma_weight:    f64,
     max_baseline_freeze_windows: u64,
+    welford_max_n:        u64,
+    slow_welford_max_n:   u64,
+    drift_gap_tolerance:  f64,
+    drift_confirm_windows: u64,
     /// Kernel map capacities. See `kernel::MapSizes`.
     max_sources:          u32,
     max_flows:            u32,
@@ -184,6 +188,10 @@ impl CliArgs {
         let mut cooldown_k_factor = state::DEFAULT_COOLDOWN_K_FACTOR;
         let mut peacetime_ewma_weight = state::DEFAULT_PEACETIME_EWMA_WEIGHT;
         let mut max_baseline_freeze_windows = state::DEFAULT_MAX_BASELINE_FREEZE_WINDOWS;
+        let mut welford_max_n = crate::welford::MAX_N;
+        let mut slow_welford_max_n = state::DEFAULT_SLOW_WELFORD_MAX_N;
+        let mut drift_gap_tolerance = state::DEFAULT_DRIFT_GAP_TOLERANCE;
+        let mut drift_confirm_windows = state::DEFAULT_DRIFT_CONFIRM_WINDOWS;
         let mut victim_ips: Option<String> = None;
         let mut victim_subnet: Option<String> = None;
         let mut exclude_ips_str: Option<String> = None;
@@ -304,6 +312,22 @@ impl CliArgs {
                 "--max-baseline-freeze-windows" => {
                     i += 1;
                     max_baseline_freeze_windows = parse_positive_u64(args.get(i), "--max-baseline-freeze-windows");
+                }
+                "--welford-max-n" => {
+                    i += 1;
+                    welford_max_n = parse_positive_u64(args.get(i), "--welford-max-n");
+                }
+                "--slow-welford-max-n" => {
+                    i += 1;
+                    slow_welford_max_n = parse_positive_u64(args.get(i), "--slow-welford-max-n");
+                }
+                "--drift-gap-tolerance" => {
+                    i += 1;
+                    drift_gap_tolerance = parse_positive(args.get(i), "--drift-gap-tolerance");
+                }
+                "--drift-confirm-windows" => {
+                    i += 1;
+                    drift_confirm_windows = parse_positive_u64(args.get(i), "--drift-confirm-windows");
                 }
                 "--victim-ip" | "--victim-ips" => {
                     i += 1;
@@ -451,7 +475,7 @@ impl CliArgs {
                entropy_min_packets, max_sources, max_flows, max_protected_hosts,
                emergency_volume_sigma, entropy_k_fallback, rate_sigma_ceiling_ratio, rate_sigma_ceiling_floor,
                outlier_sigma, rate_mean_cap_ratio, rate_mean_cap_floor, cooldown_windows, cooldown_k_factor, peacetime_ewma_weight,
-               max_baseline_freeze_windows }
+               max_baseline_freeze_windows, welford_max_n, slow_welford_max_n, drift_gap_tolerance, drift_confirm_windows }
     }
 }
 
@@ -541,6 +565,16 @@ fn print_usage(bin: &str) {
     eprintln!("  --max-baseline-freeze-windows <N>  Consecutive frozen windows before current");
     eprintln!("                               traffic is accepted as the new baseline");
     eprintln!("                               [default: {}]", state::DEFAULT_MAX_BASELINE_FREEZE_WINDOWS);
+    eprintln!("  --welford-max-n <N>          Recency cap for the fast rate/entropy accumulator");
+    eprintln!("                               [default: {}]", crate::welford::MAX_N);
+    eprintln!("  --slow-welford-max-n <N>    Recency cap for the slow, always-updating rate/");
+    eprintln!("                               entropy accumulator [default: {}]", state::DEFAULT_SLOW_WELFORD_MAX_N);
+    eprintln!("  --drift-gap-tolerance <F>    Fast/slow mean agreement, as a fraction of the");
+    eprintln!("                               slow mean, to count as a drift candidate");
+    eprintln!("                               [default: {}]", state::DEFAULT_DRIFT_GAP_TOLERANCE);
+    eprintln!("  --drift-confirm-windows <N>  Consecutive drift-candidate windows before a");
+    eprintln!("                               frozen baseline is accepted as drift");
+    eprintln!("                               [default: {}]", state::DEFAULT_DRIFT_CONFIRM_WINDOWS);
     eprintln!("  --socket     <PATH>    IPC socket path       [default: /run/ddos_stage1/stage1.sock]");
     eprintln!("  --no-filter            Disable BPF filter (dev/test only)");
     eprintln!("  --log-file   <PATH>    Path to write logs to in addition to terminal");
@@ -745,6 +779,10 @@ fn main() {
         cooldown_k_factor:        args.cooldown_k_factor,
         peacetime_ewma_weight:    args.peacetime_ewma_weight,
         max_baseline_freeze_windows: args.max_baseline_freeze_windows,
+        welford_max_n:        args.welford_max_n,
+        slow_welford_max_n:   args.slow_welford_max_n,
+        drift_gap_tolerance:  args.drift_gap_tolerance,
+        drift_confirm_windows: args.drift_confirm_windows,
     };
 
     // Before the interface check, so a configuration mistake is reported even
