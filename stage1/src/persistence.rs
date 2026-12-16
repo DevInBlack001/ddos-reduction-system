@@ -53,6 +53,14 @@ pub struct PersistedBaseline {
     pub cooldown_counter: usize,
     pub peacetime_rate_ref: Option<f64>,
     pub peacetime_entropy_ref: Option<f64>,
+    /// V11: the slow, always-updating accumulator. See
+    /// `state::AnalysisConfig::slow_welford_max_n`.
+    pub slow_rate_n: u64,
+    pub slow_rate_mean: f64,
+    pub slow_rate_m2: f64,
+    pub slow_entropy_n: u64,
+    pub slow_entropy_mean: f64,
+    pub slow_entropy_m2: f64,
 }
 
 /// The full on-disk file: one timestamp for the whole snapshot (simpler and
@@ -178,6 +186,12 @@ mod tests {
             cooldown_counter: 0,
             peacetime_rate_ref: Some(840.0),
             peacetime_entropy_ref: Some(0.90),
+            slow_rate_n: 1800,
+            slow_rate_mean: 835.0,
+            slow_rate_m2: 4100.0,
+            slow_entropy_n: 1800,
+            slow_entropy_mean: 0.905,
+            slow_entropy_m2: 0.03,
         }
     }
 
