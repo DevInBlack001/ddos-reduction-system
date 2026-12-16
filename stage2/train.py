@@ -18,6 +18,7 @@ from sklearn.utils import resample
 from portable_features import (PORTABLE_COLS, add_portable_features, feature_set_from_env,
                                rate_z_floor_fraction_from_env, rate_floor_pps_from_env, required_raw_cols)
 from permutation_check import session_holdout_permutation_check
+import hyperparam_cache
 
 # n_jobs=-1 below fans RandomForestClassifier's fit/predict out to joblib
 # workers; this specific sklearn/joblib version pairing warns on every such
@@ -117,7 +118,7 @@ def confident_share(y_true, probas, classes, threshold):
     return float(np.mean((predicted == np.asarray(y_true)) & (top >= threshold)))
 
 
-def resolve_candidate_depths():
+def resolve_candidate_depths(model_out=None):
     """Candidate max_depth values for the LOSO sweep below. FLOD_MAX_DEPTHS
     overrides the full default sweep with a comma-separated list, "None"
     allowed for unlimited depth (e.g. "2,5,None"), or a single value to
@@ -125,10 +126,19 @@ def resolve_candidate_depths():
     for a routine retrain once a depth has already been chosen once
     against this dataset. Prompts on a real terminal when the env var is
     not set, so an operator running this by hand can choose a short list
-    without editing the script; an unattended run (the retrain timer, CI)
-    keeps the full default sweep since there is no terminal to prompt."""
+    without editing the script. An unattended run (the retrain timer, CI)
+    with a cached depth from a previous run against this model_out takes
+    that fast path automatically instead of resweeping every cycle; set
+    FLOD_FORCE_RESWEEP=1 to ignore the cache. Only an unattended run with
+    no cache yet keeps the full default sweep."""
     default = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, None]
     raw = os.environ.get("FLOD_MAX_DEPTHS")
+    if raw is None and not sys.stdin.isatty() and model_out:
+        cached = hyperparam_cache.read_cached(model_out, "max_depth")
+        if cached is not None:
+            print(f"[+] Reusing cached max_depth={cached} from a previous retrain "
+                  f"({hyperparam_cache.cache_path_for(model_out)}); set FLOD_FORCE_RESWEEP=1 to sweep fresh.")
+            return [cached]
     if raw is None and sys.stdin.isatty():
         shown = ",".join("None" if d is None else str(d) for d in default)
         raw = input(f"[?] Candidate max_depth values to sweep (comma-separated, "
@@ -341,7 +351,7 @@ def main():
         else:
             eligible_sessions.append(sess_id)
 
-    CANDIDATE_MAX_DEPTHS = resolve_candidate_depths()
+    CANDIDATE_MAX_DEPTHS = resolve_candidate_depths(model_out)
     # Picking the strict-highest LOSO accuracy has no penalty for complexity,
     # the same failure shape already fixed once in this project for the
     # entropy floor and again for the Isolation Forest's contamination sweep:
@@ -421,6 +431,10 @@ def main():
         best_depth, best_acc, best_share, best_fold_true, best_fold_pred, best_per_session = pick_depth(
             candidates, ACCURACY_TOLERANCE, CONFIDENT_SHARE_TOLERANCE
         )
+        # Cache the selection actually swept this run (a fast-path, single-candidate
+        # run included), not the unvalidated fallback above, so the next unattended
+        # run reuses a real result instead of a guess.
+        hyperparam_cache.write_cached(model_out, "max_depth", best_depth)
 
         print(f"\n[+] Peak LOSO accuracy {peak_acc:.3f}. Selected max_depth={best_depth} "
               f"(LOSO accuracy={best_acc:.3f}, {best_share:.1%} of held-out rows correct at "
