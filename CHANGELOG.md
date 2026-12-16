@@ -10,6 +10,12 @@ minor bump adds a feature, milestones are numbered separately from tags.
 
 ### Added
 
+- Retrain hyperparameter caching: `train.py`, `train_isolation_forest.py`,
+  and `train_second_model.py` now cache their swept max_depth/contamination/
+  max_leaf_nodes choice in `<model_path>.hyperparams.json` and reuse it on
+  later unattended runs instead of resweeping from scratch every cycle.
+  `FLOD_FORCE_RESWEEP=1` forces a fresh sweep. Closes the retrain timer's
+  unbounded cost growth as the training set grows.
 - Unprotected control run for the live benchmark: `CAPTURE_MODES="off ..."`
   stops Stage 1 and Stage 2, empties both ipsets and keeps the gateway
   forwarding, then runs the same phases, so the effect of an attack on a victim
