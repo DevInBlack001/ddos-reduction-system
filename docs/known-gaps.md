@@ -53,6 +53,10 @@ has not been done. CIC-DDoS2019 also has no Flash Crowd class, so the
 benchmark only tests Normal-vs-DDoS recall, not whether the models
 still leave a legitimate traffic surge alone on external data. See
 [benchmark-results.md](benchmark-results.md#cic-ddos2019-zero-shot-portability).
+The Mendeley Flash Crowd dataset was assessed as an alternative and
+cannot be replayed: it holds HTTP request logs with no packet level
+features. See
+[benchmark-results.md](benchmark-results.md#mendeley-flash-crowd-dataset-assessment).
 
 **The v1.3.0 live benchmark run's phase-by-phase breakdown cannot be
 reconstructed.** `benchmark_live.sh`'s own phase tracking stopped
