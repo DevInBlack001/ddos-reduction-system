@@ -347,3 +347,40 @@ benign traffic has no comparable ramp to exclude.
 
 **What this does not test.** See [known-gaps.md](known-gaps.md) for the
 Flash Crowd coverage gap this benchmark leaves open.
+
+## Mendeley Flash Crowd dataset assessment
+
+The Mendeley Data set "Data for Grouping Detection and Forecasting
+Security Controls Using Unrestricted Cooperative Bargains" (authors at the
+University of Sao Paulo, research use only) was assessed as a source of
+external Flash Crowd data. It cannot be replayed through the models. No
+model was scored against it.
+
+**Contents.** 78 samples (A001 to A078, 7z compressed CSV, 228 MB
+archive) of 500,000 rows each, from one e-commerce site. The samples
+span Nov 21 2014 (before Black Friday), Nov 28 (during) and Dec 5
+(after). Each row is one HTTP request: masked source address, method,
+URI class, status, bytes, response time, user agent, cookie, and the
+verdicts of a web application firewall and a second firewall.
+
+**Why it cannot be replayed.** The models consume packet level features:
+source port entropy, TTL variance, TCP option fingerprint diversity and
+protocol mix. The request logs carry none of them, and the traffic
+cannot be reconstructed into packets. The only label is the capture day
+and the second firewall's rule code (1,615 of the 500,000 rows in A001),
+so there is no Flash Crowd tag per row.
+
+**What carries over.** Request rate per second, source entropy and
+dominance can be computed from one second windows. Sample A001 (Nov 21,
+an ordinary day) gives:
+
+| Feature | p5 | p50 | p95 |
+|-|-|-|-|
+| Requests per second | 485 | 621 | 793 |
+| Source entropy (bits) | 4.16 | 5.08 | 5.83 |
+| Source dominance | 0.25 | 0.38 | 0.51 |
+
+The remaining samples were not profiled. A check that the Nov 28 surge
+raises rate while entropy and dominance stay in their ordinary range
+would be consistent with how the system treats a Flash Crowd, but it
+would exercise the thresholds and not the trained classifiers.
