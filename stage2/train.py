@@ -165,6 +165,7 @@ def pick_depth(candidates, accuracy_tolerance, share_tolerance):
 
 
 def main():
+    sys.stdout.reconfigure(line_buffering=True)
     print("=== DDoS Reduction Project: Stage 2 Training ===")
     print(f"[+] FLOD_FEATURE_SET={FEATURE_SET} ({len(FEATURE_COLS)} features: {', '.join(FEATURE_COLS)})")
 

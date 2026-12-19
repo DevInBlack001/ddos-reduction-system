@@ -155,6 +155,7 @@ ACCURACY_TOLERANCE = 0.005
 
 
 def main():
+    sys.stdout.reconfigure(line_buffering=True)
     print("=== FLOD System: Stage 2 Second Model Training (V8) ===")
     print(f"[+] FLOD_FEATURE_SET={FEATURE_SET} ({len(FEATURE_COLS)} features: {', '.join(FEATURE_COLS)})")
 
