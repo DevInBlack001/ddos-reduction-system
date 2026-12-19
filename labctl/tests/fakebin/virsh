@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# Fake virsh for tests. FAKE_LOG: argv log, FAKE_STATE: state file, FAKE_FAIL: fail text.
+{ printf '%s\x1f' "$@"; echo; } >> "${FAKE_LOG:-/dev/null}"
+if [ "${1:-}" = "-c" ]; then shift 2; fi
+cmd="${1:-}"; shift || true
+if [ -n "${FAKE_FAIL:-}" ]; then echo "$FAKE_FAIL" >&2; exit 1; fi
+state_file="${FAKE_STATE:-/dev/null}"
+case "$cmd" in
+  domstate) cat "$state_file" 2>/dev/null || echo "shut off" ;;
+  start) echo running > "$state_file"; echo "Domain '$1' started" ;;
+  shutdown|destroy) echo "shut off" > "$state_file"; echo "Domain '$1' is being shutdown" ;;
+  snapshot-create-as) echo "Domain snapshot $2 created" ;;
+  snapshot-revert) echo "reverted $2" ;;
+  snapshot-list) printf 'snap1\nsnap2\n\n' ;;
+  domifaddr) printf ' Name  MAC  Protocol  Address\n vnet0 52:54:00:aa:bb:cc ipv4 192.0.2.55/24\n' ;;
+  *) echo "unknown command $cmd" >&2; exit 2 ;;
+esac

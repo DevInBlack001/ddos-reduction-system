@@ -1,0 +1,24 @@
+from labctl.config import VmSpec
+from labctl.vms.base import VmResult
+
+
+class ErrorDriver:
+    """Stands in for a VM whose driver is unknown or misconfigured."""
+
+    def __init__(self, spec: VmSpec, message: str):
+        self.spec, self.message = spec, message
+
+    def capabilities(self) -> set[str]:
+        return set()
+
+    def status(self) -> VmResult:
+        return VmResult(False, "error", self.message)
+
+
+def driver_for(spec: VmSpec):
+    if spec.error:
+        return ErrorDriver(spec, spec.error)
+    if spec.driver == "libvirt":
+        from labctl.vms.libvirt import LibvirtDriver
+        return LibvirtDriver(spec)
+    return ErrorDriver(spec, f"driver '{spec.driver}' is not available")
