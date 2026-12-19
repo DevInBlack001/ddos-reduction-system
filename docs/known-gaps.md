@@ -177,6 +177,15 @@ exactly the absolute-scale separation an Isolation Forest needs, where
 a supervised model can still combine the normalized features
 nonlinearly against a label. Open.
 
+## A cached retrain still runs one full evaluation
+
+A cached hyperparameter skips the sweep, but the run still scores the cached
+value across every held out session before it fits the final model. In the
+simulated lab environment that took 59 minutes for the RandomForest on 771
+sessions, and it grows with the session count. A cap on the number of folds
+or a reuse of the cached score when the training set has barely changed would
+shorten it. Open.
+
 ## A UDP flood could not degrade even an unprotected victim fixture
 
 Resolved; see [Lessons Learned](lessons-learned.md#a-pure-flood-saturated-ingress-and-still-never-touched-the-victims-own-content).
