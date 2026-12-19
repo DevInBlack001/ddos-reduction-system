@@ -337,7 +337,9 @@ or nothing at debug level in the journal at all. `--apply` writes
 `EnvironmentFile` and expands at the end of `ExecStart`. Later flags win, so
 a calibration overrides whatever the installer chose without the script
 needing to know the interface, the targets, or the capture mode. Deleting the
-file returns those values.
+file returns those values. The file also carries a `FLOD_TUNING_TAG` line,
+`cal-` followed by a hash of the calibrated flags, which Stage 2 records in the
+training merge ledger (see [Training](training.md#the-merge-ledger-and-merge-warnings)).
 
 The script also reports when a host's traffic has outgrown its learned mean.
 `--max-baseline-freeze-windows`, below, now lets the baseline leave that
