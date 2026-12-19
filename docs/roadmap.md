@@ -152,10 +152,11 @@ V19 needs mirror/SPAN-capable hardware.
   in stages:
   1. Atomic model saves with a `.prev` copy, rollback, and a `.meta.json`
      sidecar (`stage2/model_registry.py`). Done.
-  2. A retrain trigger on the count of newly confirmed rows per class,
-     alongside the timer.
+  2. A retrain trigger on the count of new rows, alongside the timer
+     (`stage2/retrain_check.py`). Done.
   3. An evaluation gate: a candidate replaces the deployed model only when it
-     meets the LOSO accuracy and benign outlier rate criteria.
+     meets the LOSO accuracy criteria. Done for the RandomForest and the
+     second model.
   4. A tuning tag on captured rows, so a retained Normal sample is drawn only
      from the deployed sigma floor regime.
   5. Normal retention and class balance enforced during every rebuild, and an

@@ -330,8 +330,9 @@ def main():
     )
 
     print(f"\n[+] Saving trained model to: {model_out}")
-    model_registry.promote_model(clf, model_out, {
+    model_registry.promote_if_passes(clf, model_out, {
         "script": "train_second_model.py", "rows": int(len(df)),
+        "loso_acc": float(best_acc) if best_acc >= 0 else None,
         "max_leaf_nodes": None if best_max_leaf_nodes is None else int(best_max_leaf_nodes),
     })
     print("[+] Done!")

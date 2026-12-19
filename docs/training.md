@@ -755,6 +755,30 @@ together. Like the other two models, `scripts/train.sh` detects a
 production install and writes to `/var/lib/flod` with `sudo` in that
 case, the checkout otherwise, per [Training](#training) above.
 
+## Retraining and Promotion
+
+Each training script saves through `stage2/model_registry.py`. The model is
+written to a temporary file and renamed into place, the previous model is
+kept as `<model>.prev`, and `<model>.meta.json` records when it was trained,
+the row count, the chosen hyperparameter and the session held out accuracy.
+`rollback()` in that module restores the `.prev` file.
+
+The retrain timer runs `retrain_check.py` first (systemd `ExecCondition`). It
+lets the run proceed when the training CSV holds at least
+`FLOD_RETRAIN_MIN_NEW_ROWS` rows (default 500) beyond the count recorded for
+the deployed RandomForest, or when no record exists. Any error in the check
+lets the run proceed.
+
+The RandomForest and the second model are promoted only when their session
+held out accuracy is at least `FLOD_GATE_FLOOR` (default 0.90) and within
+`FLOD_GATE_TOLERANCE` (default 0.02) of the deployed model's recorded figure.
+A rejected candidate is discarded and the deployed model and its metadata stay
+as they were. `FLOD_SKIP_GATE=1` disables the gate for one run. Both defaults
+are starting points. The two accuracies come from different training sets
+whenever the set has grown, so the comparison is a coarse guard. The Isolation
+Forest is not gated on accuracy: its contamination selection already caps the
+benign outlier rate.
+
 ## Capture Under the Tuning You Deploy
 
 The classifier and the Isolation Forest are trained on feature rows, and two
