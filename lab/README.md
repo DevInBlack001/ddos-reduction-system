@@ -17,6 +17,11 @@ Every script here sources `lab.conf` (or a path you pass as the first
 argument) and nothing else, so lab.conf is the only thing that needs to
 change to point this at a different lab, VM provider, or host layout.
 
+## Dashboard
+
+`scripts/labctl.sh` starts a local web console that runs these scripts and
+drives the VMs. See [docs/labctl.md](../docs/labctl.md).
+
 ## Running a campaign
 
 ```bash
