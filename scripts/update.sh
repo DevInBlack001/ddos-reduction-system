@@ -31,6 +31,10 @@
 #   --retrain-interval <DURATION> Systemd time span between retraining runs
 #                            (default: 7d, e.g. 1d, 3d, 2w). Only takes effect
 #                            when --training-csv is given.
+#   --tuning-tag <NAME>      Label for the detection tuning in use (letters,
+#                            digits, . _ -). Recorded in the training merge
+#                            ledger. A tag written by scripts/calibrate.py
+#                            takes precedence.
 # =============================================================================
 
 set -euo pipefail
@@ -50,6 +54,7 @@ AUTO_LABEL_INTERVAL="1h"
 # right training data location varies per deployment, so the retrain timer is
 # only generated when this is explicitly given, never guessed.
 TRAINING_CSV=""
+TUNING_TAG=""
 # Systemd time span for the periodic retrain job timer. Only used when
 # TRAINING_CSV is given.
 RETRAIN_INTERVAL="7d"
@@ -75,13 +80,14 @@ while [[ $# -gt 0 ]]; do
         --no-service-restart)  RESTART_SERVICE=false; shift ;;
         --auto-label-interval) AUTO_LABEL_INTERVAL="$2"; shift 2 ;;
         --training-csv)        TRAINING_CSV="$2"; shift 2 ;;
+        --tuning-tag)          TUNING_TAG="$2"; shift 2 ;;
         --retrain-interval)    RETRAIN_INTERVAL="$2"; shift 2 ;;
         --help|-h)
             # The header comment block (through the closing ===== line) is
             # now 34 lines after --training-csv/--retrain-interval were
             # added; 30 cut off mid-description before --retrain-interval.
             # A little headroom above the exact count, not the bare minimum.
-            grep '^#' "$0" | head -36 | sed 's/^# \?//'
+            grep '^#' "$0" | head -42 | sed 's/^# \?//'
             exit 0 ;;
         *) error "Unknown argument: $1" ;;
     esac
@@ -93,6 +99,9 @@ if ! [[ "$AUTO_LABEL_INTERVAL" =~ ^[0-9]+(s|m|min|h|hr|d|w)$ ]]; then
 fi
 if ! [[ "$RETRAIN_INTERVAL" =~ ^[0-9]+(s|m|min|h|hr|d|w)$ ]]; then
     error "--retrain-interval must look like a systemd time span, e.g. 1d, 3d, 2w. Got: '$RETRAIN_INTERVAL'."
+fi
+if [[ -n "$TUNING_TAG" ]] && ! [[ "$TUNING_TAG" =~ ^[A-Za-z0-9_.-]{1,40}$ ]]; then
+    error "--tuning-tag may only contain letters, digits and _ . - (up to 40 characters). Got: '$TUNING_TAG'."
 fi
 if [[ -n "$TRAINING_CSV" ]]; then
     [[ -f "$TRAINING_CSV" ]] || error "No file at '$TRAINING_CSV' (--training-csv)."
@@ -306,6 +315,9 @@ if [[ -d "$STAGE2_DIR" ]]; then
         STAGE2_TRAINING_ENV=""
         if [[ -n "$TRAINING_CSV" ]]; then
             STAGE2_TRAINING_ENV="Environment=\"TRAINING_CSV_PATH=$TRAINING_CSV\""
+        fi
+        if [[ -n "$TUNING_TAG" ]]; then
+            STAGE2_TRAINING_ENV+="${STAGE2_TRAINING_ENV:+$'\n'}Environment=\"FLOD_TUNING_TAG=$TUNING_TAG\""
         fi
 
         cat > "$SERVICE_DIR/ddos-stage2.service" << EOF

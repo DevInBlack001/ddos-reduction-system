@@ -108,6 +108,7 @@ def merge_staged_rows():
 
     merged_count = len(staged_rows)
     warnings = [w for w in (
+        training_ledger.tag_warning(config.TRAINING_CSV_PATH),
         training_ledger.regime_warning(target_rows, staged_rows),
         training_ledger.class_share_warning(
             training_ledger.summarize_batch(target_rows + staged_rows)["label_counts"]),
