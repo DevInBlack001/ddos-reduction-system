@@ -19,6 +19,7 @@ from portable_features import (PORTABLE_COLS, add_portable_features, feature_set
                                rate_z_floor_fraction_from_env, rate_floor_pps_from_env, required_raw_cols)
 from permutation_check import session_holdout_permutation_check
 import hyperparam_cache
+import model_registry
 
 # n_jobs=-1 below fans RandomForestClassifier's fit/predict out to joblib
 # workers; this specific sklearn/joblib version pairing warns on every such
@@ -494,7 +495,9 @@ def main():
 
     # 5. Save Model
     print(f"\n[+] Saving trained model to: {model_out}")
-    joblib.dump(clf, model_out)
+    model_registry.promote_model(clf, model_out, {
+        "script": "train.py", "rows": int(len(df)), "max_depth": int(best_depth),
+    })
     print("[+] Done!")
 
 if __name__ == "__main__":

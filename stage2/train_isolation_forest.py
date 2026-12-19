@@ -29,6 +29,7 @@ from sklearn.ensemble import IsolationForest
 from portable_features import (PORTABLE_COLS, add_portable_features, feature_set_from_env,
                                rate_z_floor_fraction_from_env, rate_floor_pps_from_env, required_raw_cols)
 import hyperparam_cache
+import model_registry
 
 # See train.py's matching comment: n_jobs=-1 below triggers a cosmetic
 # sklearn/joblib warning about config propagation that doesn't apply here,
@@ -339,7 +340,10 @@ def main():
         print(f"  label {label}: {outlier_rate:.1%} of {len(lbl_df)} rows flagged as outliers")
 
     print(f"\n[+] Saving trained model to: {model_out}")
-    joblib.dump(if_clf, model_out)
+    model_registry.promote_model(if_clf, model_out, {
+        "script": "train_isolation_forest.py", "rows": int(len(df)),
+        "contamination": float(best_contamination),
+    })
     print("[+] Done!")
 
 
