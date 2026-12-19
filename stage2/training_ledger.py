@@ -8,6 +8,7 @@ floor regime than the existing set, and a class falling below a minimum share.
 """
 import json
 import os
+import re
 import statistics
 import time
 
@@ -31,6 +32,49 @@ def _env_float(name, default):
         return float(os.environ.get(name, default))
     except ValueError:
         return default
+
+
+DEFAULT_TUNING_FILE = "/etc/ddos_stage1/tuning.env"
+TUNING_FILE_MAX_BYTES = 65536
+TAG_PATTERN = re.compile(r"^[A-Za-z0-9_.-]{1,40}$")
+
+
+def current_tuning_tag():
+    """The tuning tag in force. A FLOD_TUNING_TAG line in the sensor's tuning
+    file (written by scripts/calibrate.py) wins, since it follows the sensor's
+    live tuning. Otherwise the FLOD_TUNING_TAG environment variable (set by
+    install.sh or update.sh --tuning-tag), otherwise an empty string."""
+    path = os.environ.get("FLOD_TUNING_FILE", DEFAULT_TUNING_FILE)
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+        with os.fdopen(fd, "rb") as f:
+            text = f.read(TUNING_FILE_MAX_BYTES).decode("utf-8", "replace")
+        for line in text.splitlines():
+            if line.startswith("FLOD_TUNING_TAG="):
+                tag = line.split("=", 1)[1].strip()
+                if TAG_PATTERN.match(tag):
+                    return tag
+    except OSError:
+        pass
+    tag = os.environ.get("FLOD_TUNING_TAG", "").strip()
+    return tag if TAG_PATTERN.match(tag) else ""
+
+
+def last_ledger_tag(training_csv):
+    entries = _read_json(ledger_path_for(training_csv), [])
+    if isinstance(entries, list) and entries:
+        return str(entries[-1].get("tuning_tag", ""))
+    return ""
+
+
+def tag_warning(training_csv):
+    """A message when the tuning tag now in force differs from the one on the
+    most recent merge. Silent when either side has no tag."""
+    now, before = current_tuning_tag(), last_ledger_tag(training_csv)
+    if now and before and now != before:
+        return (f"The tuning tag is {now} but the last merge was captured under "
+                f"{before}. Rows from the two tunings differ in sigma_h and sigma_r.")
+    return None
 
 
 def ledger_path_for(training_csv):
@@ -144,7 +188,7 @@ def take_operator_rows():
 def record_merge(training_csv, batch_rows, operator_rows=0):
     entry = summarize_batch(batch_rows)
     entry["merged_at"] = time.time()
-    entry["tuning_tag"] = os.environ.get("FLOD_TUNING_TAG", "")
+    entry["tuning_tag"] = current_tuning_tag()
     entry["operator_labelled_rows"] = min(int(operator_rows), len(batch_rows))
     path = ledger_path_for(training_csv)
     entries = _read_json(path, [])

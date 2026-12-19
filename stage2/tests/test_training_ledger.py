@@ -1,5 +1,6 @@
 import csv
 import json
+import os
 import unittest
 
 from fastapi import HTTPException
@@ -67,6 +68,11 @@ class MergeLedgerTests(unittest.TestCase):
         self.ddos = temp_path(".csv")
         for p in (self.staged, self.training, self.pre, self.anomalous, self.ddos):
             unlink(p)
+        prior = os.environ.get("FLOD_TUNING_FILE")
+        os.environ["FLOD_TUNING_FILE"] = "/nonexistent/tuning.env"
+        self.addCleanup(
+            lambda: os.environ.pop("FLOD_TUNING_FILE", None) if prior is None
+            else os.environ.__setitem__("FLOD_TUNING_FILE", prior))
         config.AUTO_LABELED_CSV_PATH = self.staged
         config.TRAINING_CSV_PATH = self.training
         config.PRETRAINING_CSV_PATH = self.pre
@@ -123,6 +129,83 @@ class MergeLedgerTests(unittest.TestCase):
         with self.assertRaises(HTTPException) as ctx:
             auto_label_review.stage_range({"start": 0, "end": 200, "label": "0"})
         self.assertEqual(ctx.exception.status_code, 409)
+
+
+class TuningTagTests(MergeLedgerTests):
+    def setUp(self):
+        super().setUp()
+        self.tuning = temp_path(".env")
+        unlink(self.tuning)
+        self._env = {k: os.environ.get(k) for k in ("FLOD_TUNING_FILE", "FLOD_TUNING_TAG")}
+        os.environ["FLOD_TUNING_FILE"] = self.tuning
+        os.environ.pop("FLOD_TUNING_TAG", None)
+
+    def tearDown(self):
+        for k, v in self._env.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+        unlink(self.tuning)
+        super().tearDown()
+
+    def _write_tuning(self, tag):
+        with open(self.tuning, "w") as f:
+            f.write(f"FLOD_TUNING=--rate-sigma-floor 7.1\nFLOD_TUNING_TAG={tag}\n")
+
+    def test_no_file_and_no_variable_gives_an_empty_tag(self):
+        self.assertEqual(training_ledger.current_tuning_tag(), "")
+
+    def test_the_tuning_file_tag_is_used(self):
+        self._write_tuning("cal-abc12345")
+        self.assertEqual(training_ledger.current_tuning_tag(), "cal-abc12345")
+
+    def test_the_environment_tag_is_used_when_there_is_no_file(self):
+        os.environ["FLOD_TUNING_TAG"] = "lab-default"
+        self.assertEqual(training_ledger.current_tuning_tag(), "lab-default")
+
+    def test_the_tuning_file_wins_over_the_environment(self):
+        os.environ["FLOD_TUNING_TAG"] = "lab-default"
+        self._write_tuning("cal-abc12345")
+        self.assertEqual(training_ledger.current_tuning_tag(), "cal-abc12345")
+
+    def test_a_tag_with_unsafe_characters_is_ignored(self):
+        self._write_tuning("bad tag; rm")
+        self.assertEqual(training_ledger.current_tuning_tag(), "")
+
+    def test_a_symlinked_tuning_file_is_not_followed(self):
+        real = temp_path(".env")
+        with open(real, "w") as f:
+            f.write("FLOD_TUNING_TAG=cal-linked00\n")
+        os.symlink(real, self.tuning)
+        try:
+            self.assertEqual(training_ledger.current_tuning_tag(), "")
+        finally:
+            unlink(real)
+
+    def test_merge_records_the_tag_in_the_ledger(self):
+        self._write_tuning("cal-abc12345")
+        _write(self.staged, auto_label.BASE_CSV_HEADER, [_row()])
+        auto_label_review.merge_staged_rows()
+        with open(training_ledger.ledger_path_for(self.training)) as f:
+            self.assertEqual(json.load(f)[0]["tuning_tag"], "cal-abc12345")
+
+    def test_a_changed_tag_since_the_last_merge_is_warned_about(self):
+        self._write_tuning("cal-aaaaaaaa")
+        _write(self.staged, auto_label.BASE_CSV_HEADER, [_row()])
+        auto_label_review.merge_staged_rows()
+        self._write_tuning("cal-bbbbbbbb")
+        _write(self.staged, auto_label.BASE_CSV_HEADER, [_row(ts="2000000.0")])
+        result = auto_label_review.merge_staged_rows()
+        self.assertTrue(any("cal-bbbbbbbb" in w and "cal-aaaaaaaa" in w for w in result["warnings"]))
+
+    def test_an_unchanged_tag_is_not_warned_about(self):
+        self._write_tuning("cal-aaaaaaaa")
+        _write(self.staged, auto_label.BASE_CSV_HEADER, [_row()])
+        auto_label_review.merge_staged_rows()
+        _write(self.staged, auto_label.BASE_CSV_HEADER, [_row(ts="2000000.0")])
+        result = auto_label_review.merge_staged_rows()
+        self.assertFalse(any("tuning tag" in w for w in result["warnings"]))
 
 
 if __name__ == "__main__":
