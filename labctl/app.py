@@ -7,6 +7,7 @@ from labctl.manifest import load
 from labctl.routes_jobs import add_job_routes
 from labctl.routes_results import add_results_routes
 from labctl.routes_setup import add_setup_routes
+from labctl.routes_static import add_static_routes
 from labctl.routes_vms import add_vm_routes
 
 
@@ -38,4 +39,5 @@ def create_app(token: str, repo_root: Path, runs_dir: Path) -> FastAPI:
     add_vm_routes(app)
     add_setup_routes(app)
     add_results_routes(app)
+    add_static_routes(app)
     return app

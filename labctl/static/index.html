@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Lab Control</title>
+<link rel="stylesheet" href="/static/style.css?token=__TOKEN__">
+<script src="/static/app.js?token=__TOKEN__" defer></script>
+</head>
+<body>
+<div class="shell">
+  <aside class="side">
+    <div class="brand"><span class="logo" aria-hidden="true"></span>Lab Control</div>
+    <nav aria-label="Main">
+      <a href="#/overview" data-route="overview">Overview</a>
+      <a href="#/machines" data-route="machines">Machines</a>
+      <a href="#/playbooks" data-route="playbooks">Playbooks</a>
+      <a href="#/results" data-route="results">Results</a>
+      <a href="#/settings" data-route="settings">Settings</a>
+    </nav>
+  </aside>
+  <main id="view"></main>
+</div>
+<div id="status" role="status" aria-live="polite"></div>
+<noscript><p>This page needs JavaScript.</p></noscript>
+</body>
+</html>

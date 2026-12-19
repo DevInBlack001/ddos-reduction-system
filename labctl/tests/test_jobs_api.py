@@ -87,3 +87,14 @@ def test_runs_lists_finished_runs(client):
 def test_job_routes_require_the_token(client):
     assert client.post("/api/jobs", json={"entry_id": "ok"}).status_code == 401
     assert client.get("/api/runs").status_code == 401
+
+
+def test_current_job_is_null_when_idle_and_the_running_job_otherwise(client):
+    assert client.get("/api/jobs/current", headers=H).json() == {"job": None}
+    first = client.post("/api/jobs", headers=H, json={"entry_id": "slow"}).json()
+    try:
+        assert client.get("/api/jobs/current", headers=H).json()["job"]["id"] == first["id"]
+    finally:
+        client.post(f"/api/jobs/{first['id']}/cancel", headers=H)
+        wait_done(client, first["id"])
+    assert client.get("/api/jobs/current", headers=H).json() == {"job": None}
