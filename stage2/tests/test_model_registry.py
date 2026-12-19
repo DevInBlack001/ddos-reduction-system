@@ -51,5 +51,80 @@ class ModelRegistryTests(unittest.TestCase):
         self.assertIsNone(model_registry.read_meta(self.path))
 
 
+class GateTests(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.path = os.path.join(self.dir.name, "m.joblib")
+        os.environ.pop("FLOD_SKIP_GATE", None)
+
+    def tearDown(self):
+        self.dir.cleanup()
+
+    def test_candidate_below_the_floor_is_rejected(self):
+        ok, _ = model_registry.gate_decision(self.path, 0.80)
+        self.assertFalse(ok)
+
+    def test_candidate_close_to_the_deployed_accuracy_passes(self):
+        model_registry.promote_model({"v": 1}, self.path, {"loso_acc": 0.97})
+        ok, _ = model_registry.gate_decision(self.path, 0.96)
+        self.assertTrue(ok)
+
+    def test_candidate_far_below_the_deployed_accuracy_is_rejected(self):
+        model_registry.promote_model({"v": 1}, self.path, {"loso_acc": 0.99})
+        ok, _ = model_registry.gate_decision(self.path, 0.95)
+        self.assertFalse(ok)
+
+    def test_unmeasured_candidate_passes(self):
+        self.assertTrue(model_registry.gate_decision(self.path, None)[0])
+        self.assertTrue(model_registry.gate_decision(self.path, -1.0)[0])
+
+    def test_rejected_candidate_leaves_the_deployed_model_in_place(self):
+        model_registry.promote_model({"v": 1}, self.path, {"loso_acc": 0.99})
+        saved = model_registry.promote_if_passes({"v": 2}, self.path, {"loso_acc": 0.90})
+        self.assertFalse(saved)
+        self.assertEqual(joblib.load(self.path), {"v": 1})
+        self.assertEqual(model_registry.read_meta(self.path)["loso_acc"], 0.99)
+
+    def test_skip_gate_variable_lets_a_weak_candidate_through(self):
+        os.environ["FLOD_SKIP_GATE"] = "1"
+        try:
+            self.assertTrue(model_registry.promote_if_passes({"v": 2}, self.path, {"loso_acc": 0.5}))
+        finally:
+            os.environ.pop("FLOD_SKIP_GATE", None)
+
+
+class RetrainCheckTests(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.model = os.path.join(self.dir.name, "m.joblib")
+        self.csv = os.path.join(self.dir.name, "t.csv")
+
+    def tearDown(self):
+        self.dir.cleanup()
+
+    def _write_csv(self, rows):
+        with open(self.csv, "w") as f:
+            f.write("a,label\n")
+            for _ in range(rows):
+                f.write("1,0\n")
+
+    def test_no_training_record_means_retrain(self):
+        import retrain_check
+        self._write_csv(10)
+        self.assertTrue(retrain_check.should_retrain(self.csv, self.model, 500)[0])
+
+    def test_few_new_rows_skips_the_retrain(self):
+        import retrain_check
+        model_registry.promote_model({"v": 1}, self.model, {"csv_rows": 1000})
+        self._write_csv(1100)
+        self.assertFalse(retrain_check.should_retrain(self.csv, self.model, 500)[0])
+
+    def test_enough_new_rows_triggers_the_retrain(self):
+        import retrain_check
+        model_registry.promote_model({"v": 1}, self.model, {"csv_rows": 1000})
+        self._write_csv(1600)
+        self.assertTrue(retrain_check.should_retrain(self.csv, self.model, 500)[0])
+
+
 if __name__ == "__main__":
     unittest.main()

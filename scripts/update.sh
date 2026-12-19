@@ -404,6 +404,7 @@ Environment="FLOD_STATE_DIR=$STAGE2_STATE_DIR"
 Environment="MODEL_PATH=$STAGE2_STATE_DIR/ddos_rf_model.joblib"
 Environment="IF_MODEL_PATH=$STAGE2_STATE_DIR/ddos_if_model.joblib"
 Environment="SECOND_MODEL_PATH=$STAGE2_STATE_DIR/ddos_gb_model.joblib"
+ExecCondition=/bin/bash -c 'source "$STAGE2_INSTALL_DIR/venv/bin/activate" && python3 retrain_check.py "$TRAINING_CSV" "$STAGE2_STATE_DIR/ddos_rf_model.joblib"'
 ExecStart=/bin/bash -c 'source "$STAGE2_INSTALL_DIR/venv/bin/activate" && python3 train.py "$TRAINING_CSV" && python3 train_isolation_forest.py "$TRAINING_CSV" && exec python3 train_second_model.py "$TRAINING_CSV"'
 Nice=10
 CPUWeight=20

@@ -60,3 +60,52 @@ def rollback(model_path):
         return False
     os.replace(prev, model_path)
     return True
+
+
+# Starting points, not proven values: override with the environment.
+DEFAULT_GATE_TOLERANCE = 0.02
+DEFAULT_GATE_FLOOR = 0.90
+
+
+def _env_float(name, default):
+    try:
+        return float(os.environ.get(name, default))
+    except ValueError:
+        return default
+
+
+def gate_decision(model_path, loso_acc):
+    """(passes, reason) for a candidate with the given session held out
+    accuracy. A candidate passes when it clears FLOD_GATE_FLOOR and is within
+    FLOD_GATE_TOLERANCE of the deployed model's recorded accuracy. A missing
+    figure (unmeasured candidate, or no deployed metadata) passes.
+    FLOD_SKIP_GATE=1 disables the gate."""
+    if os.environ.get("FLOD_SKIP_GATE") == "1":
+        return True, "gate skipped by FLOD_SKIP_GATE"
+    if loso_acc is None or loso_acc < 0:
+        return True, "candidate accuracy not measured"
+    floor = _env_float("FLOD_GATE_FLOOR", DEFAULT_GATE_FLOOR)
+    tolerance = _env_float("FLOD_GATE_TOLERANCE", DEFAULT_GATE_TOLERANCE)
+    if loso_acc < floor:
+        return False, f"accuracy {loso_acc:.3f} is below the floor {floor:.3f}"
+    prev = read_meta(model_path) or {}
+    prev_acc = prev.get("loso_acc")
+    if prev_acc is None:
+        return True, "no deployed accuracy on record"
+    if loso_acc < prev_acc - tolerance:
+        return False, (f"accuracy {loso_acc:.3f} is more than {tolerance:.3f} "
+                       f"below the deployed {prev_acc:.3f}")
+    return True, f"accuracy {loso_acc:.3f} against deployed {prev_acc:.3f}"
+
+
+def promote_if_passes(model, model_path, meta):
+    """Runs the gate on meta["loso_acc"], then saves. Returns True when the
+    candidate was saved. A rejected candidate leaves the deployed model and
+    its metadata unchanged."""
+    ok, reason = gate_decision(model_path, meta.get("loso_acc"))
+    if not ok:
+        print(f"[-] Candidate not promoted: {reason}. Deployed model left in place.")
+        return False
+    promote_model(model, model_path, meta)
+    print(f"[+] Candidate promoted: {reason}.")
+    return True

@@ -189,6 +189,7 @@ def main():
     print(f"[+] Loading dataset from: {csv_file}")
     df = pd.read_csv(csv_file)
     print(f"[+] Loaded {len(df)} raw rows.")
+    csv_rows = int(len(df))
 
     required = required_raw_cols(FEATURE_COLS) + [LABEL_COL, "timestamp"]
     missing_cols = [c for c in required if c not in df.columns]
@@ -495,8 +496,10 @@ def main():
 
     # 5. Save Model
     print(f"\n[+] Saving trained model to: {model_out}")
-    model_registry.promote_model(clf, model_out, {
-        "script": "train.py", "rows": int(len(df)), "max_depth": int(best_depth),
+    model_registry.promote_if_passes(clf, model_out, {
+        "script": "train.py", "rows": int(len(df)), "csv_rows": csv_rows,
+        "max_depth": int(best_depth),
+        "loso_acc": float(best_acc) if best_acc >= 0 else None,
     })
     print("[+] Done!")
 
