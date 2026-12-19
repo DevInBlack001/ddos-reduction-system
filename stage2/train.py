@@ -370,6 +370,7 @@ def main():
     CONFIDENT_SHARE_TOLERANCE = 0.02
     best_depth = 5  # undocumented-data fallback if LOSO can't run at all below
     best_acc = -1.0
+    cache_to_write = None
     best_fold_true, best_fold_pred, best_per_session = [], [], []
 
     if not eligible_sessions:
@@ -434,10 +435,10 @@ def main():
         best_depth, best_acc, best_share, best_fold_true, best_fold_pred, best_per_session = pick_depth(
             candidates, ACCURACY_TOLERANCE, CONFIDENT_SHARE_TOLERANCE
         )
-        # Cache the selection actually swept this run (a fast-path, single-candidate
-        # run included), not the unvalidated fallback above, so the next unattended
-        # run reuses a real result instead of a guess.
-        hyperparam_cache.write_cached(model_out, "max_depth", best_depth)
+        # The depth swept this run (a fast-path, single-candidate run included)
+        # is cached once the model is promoted, so a rejected candidate leaves
+        # no depth behind.
+        cache_to_write = ("max_depth", best_depth)
 
         print(f"\n[+] Peak LOSO accuracy {peak_acc:.3f}. Selected max_depth={best_depth} "
               f"(LOSO accuracy={best_acc:.3f}, {best_share:.1%} of held-out rows correct at "
@@ -497,11 +498,13 @@ def main():
 
     # 5. Save Model
     print(f"\n[+] Saving trained model to: {model_out}")
-    model_registry.promote_if_passes(clf, model_out, {
+    promoted = model_registry.promote_if_passes(clf, model_out, {
         "script": "train.py", "rows": int(len(df)), "csv_rows": csv_rows,
         "max_depth": int(best_depth),
         "loso_acc": float(best_acc) if best_acc >= 0 else None,
     })
+    if promoted and cache_to_write:
+        hyperparam_cache.write_cached(model_out, *cache_to_write)
     print("[+] Done!")
 
 if __name__ == "__main__":

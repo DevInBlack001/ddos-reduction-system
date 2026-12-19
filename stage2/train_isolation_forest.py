@@ -163,6 +163,7 @@ def main():
     print(f"[+] Loading dataset from: {csv_file}")
     df = pd.read_csv(csv_file)
     print(f"[+] Loaded {len(df)} raw rows.")
+    csv_rows = int(len(df))
 
     required = required_raw_cols(FEATURE_COLS) + [LABEL_COL, "timestamp"]
     missing_cols = [c for c in required if c not in df.columns]
@@ -253,6 +254,7 @@ def main():
     # whichever value flags DDoS rows as outliers most relative to benign
     # ones, without needing this to be a claim about held-out generalization.
     ddos_present = (df[LABEL_COL] == 2).any()
+    cache_to_write = None
     if not ddos_present:
         print("\n[-] No DDoS-labeled rows present, contamination cannot be swept. "
               f"Falling back to an UNVALIDATED default contamination={FALLBACK_CONTAMINATION}.")
@@ -309,9 +311,9 @@ def main():
                   "the production model below. This was chosen fresh from the sessions currently "
                   "in the CSV, a different or expanded capture set may select a different value, "
                   "so re-run this script (not just reuse this number) whenever sessions change.")
-        # Cache the selection actually swept this run, not the ddos_present=False
-        # fallback above, so the next unattended run reuses a real result.
-        hyperparam_cache.write_cached(model_out, "contamination", best_contamination)
+        # The contamination swept this run is cached once the model is
+        # promoted, so a rejected candidate leaves no value behind.
+        cache_to_write = ("contamination", best_contamination)
 
     if best_clf is not None:
         if_clf = best_clf
@@ -340,11 +342,20 @@ def main():
         outlier_rate = lbl_df["_if_outlier"].mean()
         print(f"  label {label}: {outlier_rate:.1%} of {len(lbl_df)} rows flagged as outliers")
 
+    benign_mask = df[LABEL_COL] != 2
+    ddos_mask = df[LABEL_COL] == 2
+    benign_rate_final = float(df.loc[benign_mask, "_if_outlier"].mean()) if benign_mask.any() else None
+    ddos_rate_final = float(df.loc[ddos_mask, "_if_outlier"].mean()) if ddos_mask.any() else None
+
     print(f"\n[+] Saving trained model to: {model_out}")
-    model_registry.promote_model(if_clf, model_out, {
-        "script": "train_isolation_forest.py", "rows": int(len(df)),
+    promoted = model_registry.promote_if_passes(if_clf, model_out, {
+        "script": "train_isolation_forest.py", "rows": int(len(df)), "csv_rows": csv_rows,
         "contamination": float(best_contamination),
+        "benign_outlier_rate": benign_rate_final,
+        "ddos_outlier_rate": ddos_rate_final,
     })
+    if promoted and cache_to_write:
+        hyperparam_cache.write_cached(model_out, *cache_to_write)
     print("[+] Done!")
 
 
