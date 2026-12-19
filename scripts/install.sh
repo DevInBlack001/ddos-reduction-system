@@ -898,6 +898,7 @@ Environment="SECOND_MODEL_PATH=$STAGE2_STATE_DIR/ddos_gb_model.joblib"
 # FLOD_FORCE_RESWEEP=1 (uncomment below, or run manually) to force a fresh
 # sweep once, e.g. after a known distribution shift in the training data.
 #Environment="FLOD_FORCE_RESWEEP=1"
+ExecCondition=/bin/bash -c 'source "$STAGE2_INSTALL_DIR/venv/bin/activate" && python3 retrain_check.py "$TRAINING_CSV" "$STAGE2_STATE_DIR/ddos_rf_model.joblib"'
 ExecStart=/bin/bash -c 'source "$STAGE2_INSTALL_DIR/venv/bin/activate" && python3 train.py "$TRAINING_CSV" && python3 train_isolation_forest.py "$TRAINING_CSV" && exec python3 train_second_model.py "$TRAINING_CSV"'
 Nice=10
 CPUWeight=20

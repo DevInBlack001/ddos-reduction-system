@@ -147,6 +147,27 @@ V19 needs mirror/SPAN-capable hardware.
   locally instead of the receiving gateway blackholing it. Needs a new
   wire protocol and a peer trust model, and needs a second gateway to
   test federation against, which does not exist yet. Not started.
+- **Model lifecycle.** No milestone number. Splits model
+  improvement from log analysis and gives retraining a controlled path. Built
+  in stages:
+  1. Atomic model saves with a `.prev` copy, rollback, and a `.meta.json`
+     sidecar (`stage2/model_registry.py`). Done.
+  2. A retrain trigger on the count of new rows, alongside the timer
+     (`stage2/retrain_check.py`). Done.
+  3. An evaluation gate: a candidate replaces the deployed model only when it
+     meets the LOSO accuracy criteria. Done for the RandomForest and the
+     second model.
+  4. A merge ledger recording the sigma floor regime of each batch, with a
+     warning when a batch differs from the existing set
+     (`stage2/training_ledger.py`). Done.
+  5. A class share warning on merge and an operator labelled marker in the
+     ledger. Done. The CSV is not rebalanced at merge, because `train.py`
+     already balances classes when it fits.
+  6. A path from log analysis into the review queue
+     (`/api/auto-label/stage-range`). Done as an API; the Auto Label page has
+     no control for it yet.
+
+  No new hardware needed, so it can be built ahead of V12.
 - **V19, out-of-band mirror-port deployment.** A second deployment mode:
   a switch mirrors traffic to FLOD, which returns a mitigation policy
   instead of enforcing locally. Blocked on mirror/SPAN-capable hardware to

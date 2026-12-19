@@ -19,6 +19,7 @@ from portable_features import (PORTABLE_COLS, add_portable_features, feature_set
                                rate_z_floor_fraction_from_env, rate_floor_pps_from_env, required_raw_cols)
 from permutation_check import session_holdout_permutation_check
 import hyperparam_cache
+import model_registry
 
 # n_jobs=-1 below fans RandomForestClassifier's fit/predict out to joblib
 # workers; this specific sklearn/joblib version pairing warns on every such
@@ -188,6 +189,7 @@ def main():
     print(f"[+] Loading dataset from: {csv_file}")
     df = pd.read_csv(csv_file)
     print(f"[+] Loaded {len(df)} raw rows.")
+    csv_rows = int(len(df))
 
     required = required_raw_cols(FEATURE_COLS) + [LABEL_COL, "timestamp"]
     missing_cols = [c for c in required if c not in df.columns]
@@ -494,7 +496,11 @@ def main():
 
     # 5. Save Model
     print(f"\n[+] Saving trained model to: {model_out}")
-    joblib.dump(clf, model_out)
+    model_registry.promote_if_passes(clf, model_out, {
+        "script": "train.py", "rows": int(len(df)), "csv_rows": csv_rows,
+        "max_depth": int(best_depth),
+        "loso_acc": float(best_acc) if best_acc >= 0 else None,
+    })
     print("[+] Done!")
 
 if __name__ == "__main__":
