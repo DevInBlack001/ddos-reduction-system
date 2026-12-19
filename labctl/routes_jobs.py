@@ -36,6 +36,11 @@ def add_job_routes(app: FastAPI) -> None:
             raise HTTPException(409, str(exc)) from exc
         return job.summary()
 
+    @app.get("/api/jobs/current", dependencies=dep)
+    def current_job() -> dict:
+        job = app.state.jobs.running()
+        return {"job": job.summary() if job else None}
+
     @app.get("/api/jobs/{job_id}", dependencies=dep)
     def get_job(job_id: str) -> dict:
         job = app.state.jobs.get(job_id)

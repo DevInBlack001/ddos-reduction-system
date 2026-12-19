@@ -115,6 +115,9 @@ class JobManager:
         threading.Thread(target=self._pump, args=(job, entry), daemon=True).start()
         return job
 
+    def running(self) -> Job | None:
+        return next((j for j in self._jobs.values() if not j.finished), None)
+
     def get(self, job_id: str) -> Job | None:
         return self._jobs.get(job_id)
 
