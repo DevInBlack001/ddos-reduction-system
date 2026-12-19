@@ -78,10 +78,13 @@ def gate_decision(model_path, loso_acc):
     """(passes, reason) for a candidate with the given session held out
     accuracy. A candidate passes when it clears FLOD_GATE_FLOOR and is within
     FLOD_GATE_TOLERANCE of the deployed model's recorded accuracy. A missing
-    figure (unmeasured candidate, or no deployed metadata) passes.
+    figure (unmeasured candidate, or no deployed metadata) passes, and so does
+    any candidate when no model is deployed yet.
     FLOD_SKIP_GATE=1 disables the gate."""
     if os.environ.get("FLOD_SKIP_GATE") == "1":
         return True, "gate skipped by FLOD_SKIP_GATE"
+    if not os.path.isfile(model_path):
+        return True, "no deployed model to protect"
     if loso_acc is None or loso_acc < 0:
         return True, "candidate accuracy not measured"
     floor = _env_float("FLOD_GATE_FLOOR", DEFAULT_GATE_FLOOR)
