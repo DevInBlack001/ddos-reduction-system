@@ -147,8 +147,9 @@ V19 needs mirror/SPAN-capable hardware.
   locally instead of the receiving gateway blackholing it. Needs a new
   wire protocol and a peer trust model, and needs a second gateway to
   test federation against, which does not exist yet. Not started.
-- **V20, model lifecycle.** Splits model improvement from log analysis and
-  gives retraining a controlled path. Built in stages:
+- **Model lifecycle, in progress.** No milestone number. Splits model
+  improvement from log analysis and gives retraining a controlled path. Built
+  in stages:
   1. Atomic model saves with a `.prev` copy, rollback, and a `.meta.json`
      sidecar (`stage2/model_registry.py`). Done.
   2. A retrain trigger on the count of newly confirmed rows per class,
