@@ -27,4 +27,7 @@ def driver_for(spec: VmSpec):
     if spec.driver == "vmware":
         from labctl.vms.vmware import VmwareDriver
         return VmwareDriver(spec)
+    if spec.driver == "qemu":
+        from labctl.vms.qemu import QemuDriver
+        return QemuDriver(spec)
     return ErrorDriver(spec, f"driver '{spec.driver}' is not available")
