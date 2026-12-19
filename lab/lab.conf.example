@@ -37,3 +37,20 @@ STAGE1_TUNING="--rate-sigma-floor 3.2 --entropy-sigma-floor 0.0769 --entropy-sig
 # Where the capture lands on the gateway, and where to copy it locally
 # once a campaign finishes.
 REMOTE_TRAIN_CSV="/root/campaign_training.csv"
+
+# Machines for the Lab Control console (scripts/labctl.sh). List the names,
+# then give each one a driver and a VM name. Drivers: libvirt, virtualbox,
+# vmware, qemu. The host and key come from <NAME>_HOST and <NAME>_KEY.
+# VMS="gateway attacker"
+# VM_gateway_DRIVER="libvirt"
+# VM_gateway_NAME="fedora"
+# VM_attacker_DRIVER="virtualbox"
+# VM_attacker_NAME="attacker"
+# VMware takes the path of the .vmx file as the name:
+# VM_crowd_DRIVER="vmware"
+# VM_crowd_NAME="/home/lab/vms/crowd/crowd.vmx"
+# Raw QEMU starts from a launch command, with a pidfile and a QMP socket:
+# VM_victim_DRIVER="qemu"
+# VM_victim_QEMU_CMD="qemu-system-x86_64 -m 2048 -drive file=/home/lab/victim.qcow2 -pidfile /tmp/victim.pid -qmp unix:/tmp/victim.qmp,server=on,wait=off -display none"
+# VM_victim_QEMU_PIDFILE="/tmp/victim.pid"
+# VM_victim_QEMU_QMP="/tmp/victim.qmp"

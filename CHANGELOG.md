@@ -6,6 +6,15 @@ Notable changes to the FLOD System, starting from this file's introduction at
 in this repository's own contribution conventions: a patch bump is a fix, a
 minor bump adds a feature, milestones are numbered separately from tags.
 
+## Unreleased
+
+### Added
+
+- Lab Control (`scripts/labctl.sh`, `labctl/`): a local web console that runs
+  every lab script, drives lab VMs on libvirt, VirtualBox, VMware and raw QEMU,
+  and reads results back with tables, charts and run comparison. Listens on
+  `127.0.0.1:8765` with a per start token. See `docs/labctl.md`.
+
 ## 1.12.0, 2026-12-19
 
 ### Added
