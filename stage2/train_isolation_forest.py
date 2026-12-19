@@ -140,6 +140,7 @@ def resolve_candidate_contaminations(model_out=None):
 
 
 def main():
+    sys.stdout.reconfigure(line_buffering=True)
     print("=== FLOD System: Stage 2 Isolation Forest Training (V7) ===")
     print(f"[+] FLOD_FEATURE_SET={FEATURE_SET} ({len(FEATURE_COLS)} features: {', '.join(FEATURE_COLS)})")
 
