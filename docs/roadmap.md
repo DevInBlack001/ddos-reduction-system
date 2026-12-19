@@ -155,18 +155,25 @@ V19 needs mirror/SPAN-capable hardware.
   2. A retrain trigger on the count of new rows, alongside the timer
      (`stage2/retrain_check.py`). Done.
   3. An evaluation gate: a candidate replaces the deployed model only when it
-     meets the LOSO accuracy criteria. Done for the RandomForest and the
-     second model.
+     passes. The RandomForest and the second model are gated on session held
+     out accuracy, the Isolation Forest on its benign and DDoS outlier rates.
+     The first model on a fresh install is always accepted. Done.
   4. A merge ledger recording the sigma floor regime of each batch, with a
      warning when a batch differs from the existing set
      (`stage2/training_ledger.py`). Done.
-  5. A class share warning on merge and an operator labelled marker in the
+  5. A tuning tag written by `scripts/calibrate.py` and settable with
+     `install.sh` and `update.sh --tuning-tag`, with a merge warning when it
+     changes. Done.
+  6. A class share warning on merge and an operator labelled marker in the
      ledger. Done. The CSV is not rebalanced at merge, because `train.py`
      already balances classes when it fits.
-  6. A path from log analysis into the review queue
-     (`/api/auto-label/stage-range`). Done as an API; the Auto Label page has
-     no control for it yet.
+  7. A path from log analysis into the review queue
+     (`/api/auto-label/stage-range`, with a panel on the Auto Label page).
+     Done.
+  8. The swept hyperparameter is cached only after a candidate is promoted.
+     Done.
 
+  Remaining: validation on the sensor VM, and the version bump and release.
   No new hardware needed, so it can be built ahead of V12.
 - **V19, out-of-band mirror-port deployment.** A second deployment mode:
   a switch mirrors traffic to FLOD, which returns a mitigation policy
