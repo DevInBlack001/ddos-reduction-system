@@ -34,6 +34,9 @@ minor bump adds a feature, milestones are numbered separately from tags.
 
 - A rejected retrain candidate no longer leaves its swept hyperparameter in
   the cache for the next run to reuse.
+- The three training scripts line-buffer their output, so per-candidate
+  sweep results show up in a redirected log as they finish. Before, a sweep
+  of several hours could show nothing past its banner.
 
 ## 1.11.0, 2026-12-16
 

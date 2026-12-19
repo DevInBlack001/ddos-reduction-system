@@ -173,7 +173,9 @@ V19 needs mirror/SPAN-capable hardware.
   8. The swept hyperparameter is cached only after a candidate is promoted.
      Done.
 
-  Remaining: validation on the sensor VM, and the version bump and release.
+  The hyperparameter cache was validated for all three scripts in the
+  simulated lab environment: a second run reused the cached value and was
+  promoted. Released as 1.12.0. Remaining: validation on the sensor VM.
   No new hardware needed, so it can be built ahead of V12.
 - **V19, out-of-band mirror-port deployment.** A second deployment mode:
   a switch mirrors traffic to FLOD, which returns a mitigation policy
