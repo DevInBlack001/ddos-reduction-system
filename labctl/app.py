@@ -3,6 +3,8 @@ from pathlib import Path
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 
+from labctl.manifest import load
+
 
 def create_app(token: str, repo_root: Path, runs_dir: Path) -> FastAPI:
     app = FastAPI(title="labctl", docs_url=None, redoc_url=None, openapi_url=None)
@@ -17,8 +19,15 @@ def create_app(token: str, repo_root: Path, runs_dir: Path) -> FastAPI:
 
     app.state.require_token = require_token
 
+    manifest_path = repo_root / "labctl" / "manifest.yaml"
+    app.state.entries = load(manifest_path) if manifest_path.is_file() else []
+
     @app.get("/api/health", dependencies=[Depends(require_token)])
     def health() -> dict:
         return {"ok": True}
+
+    @app.get("/api/scripts", dependencies=[Depends(require_token)])
+    def scripts() -> dict:
+        return {"entries": [e.public() for e in app.state.entries if not e.hidden]}
 
     return app
