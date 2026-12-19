@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+{ printf '%s\x1f' "$@"; echo; } >> "${FAKE_LOG:-/dev/null}"
+if [ -n "${FAKE_FAIL:-}" ]; then echo "$FAKE_FAIL" >&2; exit 255; fi
+exit 0
