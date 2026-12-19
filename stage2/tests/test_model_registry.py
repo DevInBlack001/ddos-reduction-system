@@ -104,6 +104,52 @@ class GateTests(unittest.TestCase):
             os.environ.pop("FLOD_SKIP_GATE", None)
 
 
+class OutlierGateTests(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.path = os.path.join(self.dir.name, "if.joblib")
+        for name in ("FLOD_SKIP_GATE", "FLOD_GATE_BENIGN_CAP", "FLOD_GATE_OUTLIER_TOLERANCE"):
+            saved = os.environ.pop(name, None)
+            if saved is not None:
+                self.addCleanup(os.environ.__setitem__, name, saved)
+
+    def tearDown(self):
+        self.dir.cleanup()
+
+    def _deploy(self, benign=0.04, ddos=0.30):
+        model_registry.promote_model(
+            {"v": 1}, self.path, {"benign_outlier_rate": benign, "ddos_outlier_rate": ddos})
+
+    def test_first_isolation_forest_is_accepted_whatever_its_rates(self):
+        self.assertTrue(model_registry.promote_if_passes(
+            {"v": 1}, self.path, {"benign_outlier_rate": 0.40, "ddos_outlier_rate": 0.5}))
+
+    def test_candidate_over_the_benign_cap_is_rejected(self):
+        self._deploy()
+        saved = model_registry.promote_if_passes(
+            {"v": 2}, self.path, {"benign_outlier_rate": 0.12, "ddos_outlier_rate": 0.4})
+        self.assertFalse(saved)
+        self.assertEqual(joblib.load(self.path), {"v": 1})
+
+    def test_candidate_whose_ddos_rate_collapses_is_rejected(self):
+        self._deploy(ddos=0.30)
+        saved = model_registry.promote_if_passes(
+            {"v": 2}, self.path, {"benign_outlier_rate": 0.04, "ddos_outlier_rate": 0.10})
+        self.assertFalse(saved)
+
+    def test_candidate_with_similar_rates_is_promoted(self):
+        self._deploy()
+        saved = model_registry.promote_if_passes(
+            {"v": 2}, self.path, {"benign_outlier_rate": 0.045, "ddos_outlier_rate": 0.27})
+        self.assertTrue(saved)
+        self.assertEqual(joblib.load(self.path), {"v": 2})
+
+    def test_unmeasured_rates_pass(self):
+        self._deploy()
+        self.assertTrue(model_registry.promote_if_passes(
+            {"v": 2}, self.path, {"benign_outlier_rate": None, "ddos_outlier_rate": None}))
+
+
 class RetrainCheckTests(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.TemporaryDirectory()

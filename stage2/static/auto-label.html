@@ -111,6 +111,32 @@
                 <button type="button" class="btn btn-ghost" id="trimBtn" onclick="trimDdos()" title="Caps the training CSV's DDoS row count at the smaller of Normal/Flash Crowd, dropping whole DDoS sessions">Trim DDoS to cap</button>
                 <span id="actionResult" style="font-size: 0.82rem;"></span>
             </div>
+            <div id="mergeWarnings" class="config-warning" style="display: none;"></div>
+
+            <div class="hud-panel">
+                <div class="hud-panel-header">
+                    <div class="hud-panel-title">Label a time range</div>
+                </div>
+                <div class="info-note">
+                    After investigating a pattern in the logs, label the captured
+                    rows from that period. They are staged here for review and
+                    merge like any other row.
+                </div>
+                <div class="review-actions">
+                    <label for="rangeStart">From</label>
+                    <input type="datetime-local" id="rangeStart" class="form-input">
+                    <label for="rangeEnd">To</label>
+                    <input type="datetime-local" id="rangeEnd" class="form-input">
+                    <label for="rangeLabel">Label</label>
+                    <select id="rangeLabel" class="form-input">
+                        <option value="0">Normal</option>
+                        <option value="1">Flash Crowd</option>
+                        <option value="2">DDoS</option>
+                    </select>
+                    <button type="button" class="btn" id="stageRangeBtn" onclick="stageRange()">Stage range</button>
+                    <span id="rangeResult" style="font-size: 0.82rem;"></span>
+                </div>
+            </div>
 
             <div class="hud-panel">
                 <div class="hud-panel-header">
@@ -214,6 +240,52 @@
             await runAction('/api/auto-label/trim-ddos', 'dropped');
         }
 
+        function showMergeWarnings(warnings) {
+            const box = document.getElementById('mergeWarnings');
+            box.textContent = '';
+            warnings.forEach(function (w) {
+                const p = document.createElement('div');
+                p.textContent = w;
+                box.appendChild(p);
+            });
+            box.style.display = warnings.length ? 'block' : 'none';
+        }
+
+        async function stageRange() {
+            const resultEl = document.getElementById('rangeResult');
+            const start = new Date(document.getElementById('rangeStart').value).getTime() / 1000;
+            const end = new Date(document.getElementById('rangeEnd').value).getTime() / 1000;
+            if (!isFinite(start) || !isFinite(end)) {
+                resultEl.textContent = 'Pick a start and an end time.';
+                resultEl.style.color = 'var(--status-danger)';
+                return;
+            }
+            const label = document.getElementById('rangeLabel').value;
+            const names = { '0': 'Normal', '1': 'Flash Crowd', '2': 'DDoS' };
+            if (!confirm('Stage the captured rows in this range as ' + names[label] + '?')) return;
+            resultEl.textContent = 'Working...';
+            try {
+                const res = await fetch('/api/auto-label/stage-range', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ start: start, end: end, label: label })
+                });
+                const data = await res.json();
+                if (!res.ok) {
+                    resultEl.textContent = data.detail || 'Failed.';
+                    resultEl.style.color = 'var(--status-danger)';
+                    return;
+                }
+                resultEl.textContent = data.staged + ' row(s) staged.';
+                resultEl.style.color = 'var(--status-success)';
+                await loadPendingRuns();
+                await loadReviewTable(0);
+            } catch (err) {
+                resultEl.textContent = 'Request failed.';
+                resultEl.style.color = 'var(--status-danger)';
+            }
+        }
+
         async function runAction(url, key) {
             const resultEl = document.getElementById('actionResult');
             resultEl.textContent = 'Working...';
@@ -227,6 +299,7 @@
                 }
                 resultEl.textContent = data[key] + ' row(s) ' + key + '.';
                 resultEl.style.color = 'var(--status-success)';
+                showMergeWarnings(data.warnings || []);
                 await loadPendingRuns();
                 await loadReviewTable(0);
             } catch (err) {
