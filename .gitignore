@@ -278,3 +278,7 @@ lab/campaign_training.csv
 !lab/extra_entropy_training.csv
 !lab/extra_legit_training.csv
 !lab/flod_lab_capture.pcap
+
+# labctl runtime data and venv
+runs/
+labctl/.venv/
