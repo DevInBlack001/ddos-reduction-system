@@ -55,7 +55,10 @@ class GateTests(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.TemporaryDirectory()
         self.path = os.path.join(self.dir.name, "m.joblib")
-        os.environ.pop("FLOD_SKIP_GATE", None)
+        for name in ("FLOD_SKIP_GATE", "FLOD_GATE_FLOOR", "FLOD_GATE_TOLERANCE"):
+            saved = os.environ.pop(name, None)
+            if saved is not None:
+                self.addCleanup(os.environ.__setitem__, name, saved)
 
     def tearDown(self):
         self.dir.cleanup()
