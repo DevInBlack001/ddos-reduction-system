@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Fake vmrun. The state file lists running .vmx paths, one per line.
+{ printf '%s\x1f' "$@"; echo; } >> "${FAKE_LOG:-/dev/null}"
+if [ "${1:-}" = "-T" ]; then shift 2; fi
+cmd="${1:-}"; shift || true
+if [ -n "${FAKE_FAIL:-}" ]; then echo "$FAKE_FAIL" >&2; exit 1; fi
+state_file="${FAKE_STATE:-/dev/null}"
+case "$cmd" in
+  list) n=$(grep -c . "$state_file" 2>/dev/null); echo "Total running VMs: ${n:-0}"; { cat "$state_file" 2>/dev/null || true; } ;;
+  start) echo "$1" >> "$state_file" ;;
+  stop) : > "$state_file" ;;
+  snapshot|revertToSnapshot) ;;
+  listSnapshots) echo "Total snapshots: 2"; echo snap1; echo "snap two" ;;
+  getGuestIPAddress) echo 192.0.2.57 ;;
+  *) echo "unknown $cmd" >&2; exit 2 ;;
+esac
