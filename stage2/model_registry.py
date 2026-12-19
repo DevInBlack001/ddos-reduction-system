@@ -101,11 +101,42 @@ def gate_decision(model_path, loso_acc):
     return True, f"accuracy {loso_acc:.3f} against deployed {prev_acc:.3f}"
 
 
+DEFAULT_GATE_BENIGN_CAP = 0.05
+DEFAULT_GATE_OUTLIER_TOLERANCE = 0.10
+
+
+def outlier_gate_decision(model_path, benign_rate, ddos_rate):
+    """(passes, reason) for an Isolation Forest candidate. Accuracy does not
+    apply to it, so the gate uses the two outlier rates measured on the
+    training set: the benign rate must not exceed FLOD_GATE_BENIGN_CAP, and the
+    DDoS rate must not fall more than FLOD_GATE_OUTLIER_TOLERANCE below the
+    deployed model's recorded figure. Passes when no model is deployed yet or
+    a rate is not measured. FLOD_SKIP_GATE=1 disables the gate."""
+    if os.environ.get("FLOD_SKIP_GATE") == "1":
+        return True, "gate skipped by FLOD_SKIP_GATE"
+    if not os.path.isfile(model_path):
+        return True, "no deployed model to protect"
+    cap = _env_float("FLOD_GATE_BENIGN_CAP", DEFAULT_GATE_BENIGN_CAP)
+    tolerance = _env_float("FLOD_GATE_OUTLIER_TOLERANCE", DEFAULT_GATE_OUTLIER_TOLERANCE)
+    if benign_rate is not None and benign_rate > cap:
+        return False, f"benign outlier rate {benign_rate:.1%} is above the cap {cap:.1%}"
+    prev_ddos = (read_meta(model_path) or {}).get("ddos_outlier_rate")
+    if ddos_rate is not None and prev_ddos is not None and ddos_rate < prev_ddos - tolerance:
+        return False, (f"DDoS outlier rate {ddos_rate:.1%} is more than {tolerance:.0%} "
+                       f"below the deployed {prev_ddos:.1%}")
+    return True, "outlier rates within the gate"
+
+
 def promote_if_passes(model, model_path, meta):
-    """Runs the gate on meta["loso_acc"], then saves. Returns True when the
-    candidate was saved. A rejected candidate leaves the deployed model and
-    its metadata unchanged."""
-    ok, reason = gate_decision(model_path, meta.get("loso_acc"))
+    """Runs the gate, then saves. A candidate carrying "benign_outlier_rate"
+    is gated on outlier rates (Isolation Forest), any other on
+    meta["loso_acc"]. Returns True when the candidate was saved. A rejected
+    candidate leaves the deployed model and its metadata unchanged."""
+    if "benign_outlier_rate" in meta:
+        ok, reason = outlier_gate_decision(
+            model_path, meta.get("benign_outlier_rate"), meta.get("ddos_outlier_rate"))
+    else:
+        ok, reason = gate_decision(model_path, meta.get("loso_acc"))
     if not ok:
         print(f"[-] Candidate not promoted: {reason}. Deployed model left in place.")
         return False

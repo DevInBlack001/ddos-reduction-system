@@ -177,6 +177,7 @@ def main():
     print(f"[+] Loading dataset from: {csv_file}")
     df = pd.read_csv(csv_file)
     print(f"[+] Loaded {len(df)} raw rows.")
+    csv_rows = int(len(df))
 
     required = required_raw_cols(FEATURE_COLS) + [LABEL_COL, "timestamp"]
     missing_cols = [c for c in required if c not in df.columns]
@@ -240,6 +241,7 @@ def main():
 
     best_max_leaf_nodes = 31  # undocumented-data fallback if LOSO can't run at all below
     best_acc = -1.0
+    cache_to_write = None
     best_fold_true, best_fold_pred = [], []
 
     if not eligible_sessions:
@@ -294,10 +296,9 @@ def main():
             within_tolerance, key=lambda c: c[0] if c[0] is not None else float("inf")
         )
 
-        # Cache the selection actually swept this run, not the LOSO-unavailable
-        # fallback elsewhere in this script, so the next unattended run reuses
-        # a real result instead of resweeping from scratch.
-        hyperparam_cache.write_cached(model_out, "max_leaf_nodes", best_max_leaf_nodes)
+        # The max_leaf_nodes swept this run is cached once the model is
+        # promoted, so a rejected candidate leaves no value behind.
+        cache_to_write = ("max_leaf_nodes", best_max_leaf_nodes)
 
         print(f"\n[+] Peak LOSO accuracy {peak_acc:.3f}. Selected max_leaf_nodes="
               f"{best_max_leaf_nodes} (LOSO accuracy={best_acc:.3f}), the simplest value "
@@ -331,11 +332,13 @@ def main():
     )
 
     print(f"\n[+] Saving trained model to: {model_out}")
-    model_registry.promote_if_passes(clf, model_out, {
-        "script": "train_second_model.py", "rows": int(len(df)),
+    promoted = model_registry.promote_if_passes(clf, model_out, {
+        "script": "train_second_model.py", "rows": int(len(df)), "csv_rows": csv_rows,
         "loso_acc": float(best_acc) if best_acc >= 0 else None,
         "max_leaf_nodes": None if best_max_leaf_nodes is None else int(best_max_leaf_nodes),
     })
+    if promoted and cache_to_write:
+        hyperparam_cache.write_cached(model_out, *cache_to_write)
     print("[+] Done!")
 
 
