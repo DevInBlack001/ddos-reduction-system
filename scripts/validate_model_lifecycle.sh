@@ -43,6 +43,10 @@ STEP="${SUBSAMPLE_STEP:-25}"
 export FLOD_FEATURE_SET="${FLOD_FEATURE_SET:-portable}"
 export FLOD_MAX_DEPTHS="${FLOD_MAX_DEPTHS:-3,5}"
 export LOKY_MAX_CPU_COUNT="${LOKY_MAX_CPU_COUNT:-2}"
+# A subsample scores lower than the full set, so the absolute floor is set to 0
+# here. The comparison against the deployed accuracy is what this script checks;
+# the floor itself is covered by the unit tests.
+export FLOD_GATE_FLOOR="${FLOD_GATE_FLOOR:-0.0}"
 unset FLOD_FORCE_RESWEEP FLOD_SKIP_GATE
 
 WORK="$(mktemp -d)"

@@ -55,14 +55,24 @@ class GateTests(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.TemporaryDirectory()
         self.path = os.path.join(self.dir.name, "m.joblib")
-        os.environ.pop("FLOD_SKIP_GATE", None)
+        for name in ("FLOD_SKIP_GATE", "FLOD_GATE_FLOOR", "FLOD_GATE_TOLERANCE"):
+            saved = os.environ.pop(name, None)
+            if saved is not None:
+                self.addCleanup(os.environ.__setitem__, name, saved)
 
     def tearDown(self):
         self.dir.cleanup()
 
     def test_candidate_below_the_floor_is_rejected(self):
+        model_registry.promote_model({"v": 1}, self.path, {})
         ok, _ = model_registry.gate_decision(self.path, 0.80)
         self.assertFalse(ok)
+
+    def test_first_model_is_accepted_whatever_its_accuracy(self):
+        ok, _ = model_registry.gate_decision(self.path, 0.50)
+        self.assertTrue(ok)
+        self.assertTrue(model_registry.promote_if_passes({"v": 1}, self.path, {"loso_acc": 0.50}))
+        self.assertEqual(joblib.load(self.path), {"v": 1})
 
     def test_candidate_close_to_the_deployed_accuracy_passes(self):
         model_registry.promote_model({"v": 1}, self.path, {"loso_acc": 0.97})
@@ -86,6 +96,7 @@ class GateTests(unittest.TestCase):
         self.assertEqual(model_registry.read_meta(self.path)["loso_acc"], 0.99)
 
     def test_skip_gate_variable_lets_a_weak_candidate_through(self):
+        model_registry.promote_model({"v": 1}, self.path, {"loso_acc": 0.99})
         os.environ["FLOD_SKIP_GATE"] = "1"
         try:
             self.assertTrue(model_registry.promote_if_passes({"v": 2}, self.path, {"loso_acc": 0.5}))
