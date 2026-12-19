@@ -760,8 +760,9 @@ case, the checkout otherwise, per [Training](#training) above.
 Each training script saves through `stage2/model_registry.py`. The model is
 written to a temporary file and renamed into place, the previous model is
 kept as `<model>.prev`, and `<model>.meta.json` records when it was trained,
-the row count, the chosen hyperparameter and the session held out accuracy.
-`rollback()` in that module restores the `.prev` file.
+the row count, the chosen hyperparameter and the figures the gate used.
+`rollback()` in that module restores the `.prev` file. This applies to all
+three models: the RandomForest, the second model and the Isolation Forest.
 
 The retrain timer runs `retrain_check.py` first (systemd `ExecCondition`). It
 lets the run proceed when the training CSV holds at least
@@ -775,20 +776,42 @@ held out accuracy is at least `FLOD_GATE_FLOOR` (default 0.90) and within
 A rejected candidate is discarded and the deployed model and its metadata stay
 as they were. `FLOD_SKIP_GATE=1` disables the gate for one run. Both defaults
 are starting points. The two accuracies come from different training sets
-whenever the set has grown, so the comparison is a coarse guard. The Isolation
-Forest is not gated on accuracy: its contamination selection already caps the
-benign outlier rate.
+whenever the set has grown, so the comparison is a coarse guard.
+
+The Isolation Forest has no accuracy, so it is gated on the two outlier rates
+measured on the training set. A candidate is rejected when its benign outlier
+rate exceeds `FLOD_GATE_BENIGN_CAP` (default 0.05, the same cap the
+contamination sweep uses), or when its DDoS outlier rate falls more than
+`FLOD_GATE_OUTLIER_TOLERANCE` (default 0.10) below the deployed model's
+recorded figure. The first check matters because the sweep falls back to the
+least noisy candidate when none stays under the cap, and that candidate would
+otherwise replace a better deployed model.
+
+When no model is deployed yet, every candidate is accepted, so a fresh install
+always gets its first model. The swept hyperparameter (depth, leaf count or
+contamination) is cached only after the candidate is promoted, so a rejected
+candidate leaves nothing behind for the next run to reuse.
 
 ### The merge ledger and merge warnings
 
 Every merge from the Auto Label page appends an entry to
 `<training csv>.ledger.json`: the time, row count per label, the first and last
-row timestamp, the `sigma_h` and `sigma_r` medians, `FLOD_TUNING_TAG` (an
-optional label you set for the sigma floor regime in use), and how many rows
-an operator labelled by hand. The CSV keeps its 13 column format.
+row timestamp, the `sigma_h` and `sigma_r` medians, the tuning tag, and how
+many rows an operator labelled by hand. The CSV keeps its 13 column format.
 
-The merge response and the log carry two warnings:
+The tuning tag labels the sigma floor regime the rows were captured under.
+`scripts/calibrate.py` writes `FLOD_TUNING_TAG=cal-<hash>` into
+`/etc/ddos_stage1/tuning.env`, where the hash changes whenever the calibrated
+flags change. `install.sh` and `update.sh` accept `--tuning-tag <NAME>` (letters,
+digits, `.`, `_` and `-`, up to 40 characters) for a regime set by hand; it is
+written into the Stage 2 unit as `FLOD_TUNING_TAG`. A tag in the tuning file
+takes precedence over the unit's, because the file follows the sensor's live
+tuning. With neither, the tag is empty.
 
+The merge response and the log carry three warnings:
+
+- **Tuning tag:** the tag now in force differs from the one on the previous
+  merge. Silent when either side has no tag.
 - **Regime:** the batch's `sigma_h` or `sigma_r` median differs from the
   existing set's by more than `FLOD_REGIME_TOLERANCE` (default 0.5, relative).
   Skipped while the set holds fewer than 100 rows. This is the check for the
@@ -796,13 +819,16 @@ The merge response and the log carry two warnings:
 - **Class share:** a class would fall under `FLOD_MIN_CLASS_SHARE` (default
   0.15) of the set.
 
-Both are warnings and the merge still happens. Both defaults are starting
-points.
+All three are warnings and the merge still happens. The two numeric defaults
+are starting points. The Auto Label page shows the warnings under the merge
+buttons.
 
 ### Labelling a time range from log analysis
 
+The Auto Label page has a "Label a time range" panel for this: pick a start
+time, an end time and a label, then stage the range. It calls
 `POST /api/auto-label/stage-range` with `{"start", "end", "label"}` (Unix
-timestamps, label 0, 1 or 2) copies the captured rows in that range from the
+timestamps, label 0, 1 or 2), which copies the captured rows in that range from the
 pretraining, anomalous and DDoS capture files into the staged file under the
 label you give. Use it after investigating a pattern in the logs. The rows
 then follow the usual review and merge, and the ledger counts them as

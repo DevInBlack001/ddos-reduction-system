@@ -6,6 +6,35 @@ Notable changes to the FLOD System, starting from this file's introduction at
 in this repository's own contribution conventions: a patch bump is a fix, a
 minor bump adds a feature, milestones are numbered separately from tags.
 
+## Unreleased
+
+### Added
+
+- Model lifecycle for all three models (`stage2/model_registry.py`): saves are
+  atomic, the previous model is kept as `<model>.prev`, a `.meta.json` records
+  how each model was trained, and `rollback()` restores the previous one.
+- Promotion gate. The RandomForest and the second model are promoted only when
+  their session held out accuracy clears `FLOD_GATE_FLOOR` (0.90) and stays
+  within `FLOD_GATE_TOLERANCE` (0.02) of the deployed model. The Isolation
+  Forest is gated on `FLOD_GATE_BENIGN_CAP` (0.05) and
+  `FLOD_GATE_OUTLIER_TOLERANCE` (0.10). A fresh install always accepts its
+  first model. `FLOD_SKIP_GATE=1` bypasses the gate.
+- Retrain trigger: the retrain service runs `stage2/retrain_check.py` first and
+  skips unless the training CSV holds `FLOD_RETRAIN_MIN_NEW_ROWS` (500) new
+  rows.
+- Training merge ledger (`<training csv>.ledger.json`) with merge warnings for
+  a changed tuning tag, a sigma floor regime shift and a class under
+  `FLOD_MIN_CLASS_SHARE` (0.15).
+- Tuning tag: `scripts/calibrate.py` writes `FLOD_TUNING_TAG` into
+  `tuning.env`, and `install.sh` and `update.sh` accept `--tuning-tag`.
+- Auto Label page: a "Label a time range" panel
+  (`POST /api/auto-label/stage-range`) and merge warnings under the buttons.
+
+### Fixed
+
+- A rejected retrain candidate no longer leaves its swept hyperparameter in
+  the cache for the next run to reuse.
+
 ## 1.11.0, 2026-12-16
 
 ### Added
