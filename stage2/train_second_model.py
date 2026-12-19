@@ -32,6 +32,7 @@ from permutation_check import session_holdout_permutation_check
 from portable_features import (PORTABLE_COLS, add_portable_features, feature_set_from_env,
                                rate_z_floor_fraction_from_env, rate_floor_pps_from_env, required_raw_cols)
 import hyperparam_cache
+import model_registry
 
 # See train.py's matching comment: cosmetic sklearn/joblib warning about
 # config propagation that does not apply here.
@@ -329,7 +330,10 @@ def main():
     )
 
     print(f"\n[+] Saving trained model to: {model_out}")
-    joblib.dump(clf, model_out)
+    model_registry.promote_model(clf, model_out, {
+        "script": "train_second_model.py", "rows": int(len(df)),
+        "max_leaf_nodes": None if best_max_leaf_nodes is None else int(best_max_leaf_nodes),
+    })
     print("[+] Done!")
 
 
