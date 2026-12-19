@@ -4,6 +4,7 @@ from pathlib import Path
 from fastapi import Depends, FastAPI, HTTPException, Request
 
 from labctl.manifest import load
+from labctl.routes_jobs import add_job_routes
 
 
 def create_app(token: str, repo_root: Path, runs_dir: Path) -> FastAPI:
@@ -30,4 +31,5 @@ def create_app(token: str, repo_root: Path, runs_dir: Path) -> FastAPI:
     def scripts() -> dict:
         return {"entries": [e.public() for e in app.state.entries if not e.hidden]}
 
+    add_job_routes(app)
     return app
