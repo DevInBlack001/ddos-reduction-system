@@ -11,7 +11,7 @@ STATES = (
 ALL_ACTIONS = {"start", "stop", "force_stop", "snapshot", "restore", "list_snapshots", "ip"}
 _SNAPSHOT = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
 _BLOCKED = re.compile(r"authentication failed|permission denied|access denied|polkit|failed to connect socket", re.I)
-_MISSING = re.compile(r"failed to get domain|domain not found|could not find|is not registered|cannot find", re.I)
+_MISSING = re.compile(r"failed to get domain|domain not found|could not find|is not registered|cannot find|cannot be found|cannot open vm", re.I)
 OUTPUT_CAP = 65536
 
 

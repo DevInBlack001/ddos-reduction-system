@@ -21,4 +21,10 @@ def driver_for(spec: VmSpec):
     if spec.driver == "libvirt":
         from labctl.vms.libvirt import LibvirtDriver
         return LibvirtDriver(spec)
+    if spec.driver == "virtualbox":
+        from labctl.vms.virtualbox import VirtualBoxDriver
+        return VirtualBoxDriver(spec)
+    if spec.driver == "vmware":
+        from labctl.vms.vmware import VmwareDriver
+        return VmwareDriver(spec)
     return ErrorDriver(spec, f"driver '{spec.driver}' is not available")
