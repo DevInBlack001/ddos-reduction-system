@@ -18,6 +18,7 @@ from fastapi import APIRouter, HTTPException
 
 import config
 import db
+import training_ledger
 from auto_label import BASE_CSV_HEADER, _read_rows, _read_training_csv, _rewrite_csv
 from storage import _atomic_write
 from training_balance import trim_ddos_sessions
@@ -106,18 +107,30 @@ def merge_staged_rows():
         target_rows = []
 
     merged_count = len(staged_rows)
+    warnings = [w for w in (
+        training_ledger.regime_warning(target_rows, staged_rows),
+        training_ledger.class_share_warning(
+            training_ledger.summarize_batch(target_rows + staged_rows)["label_counts"]),
+    ) if w]
     _atomic_write(
         config.TRAINING_CSV_PATH,
         lambda f: _write_csv(f, target_header, target_rows + staged_rows),
     )
     _rewrite_csv(config.AUTO_LABELED_CSV_PATH, BASE_CSV_HEADER, [])
     _resolve_all_runs()
+    try:
+        training_ledger.record_merge(
+            config.TRAINING_CSV_PATH, staged_rows, training_ledger.take_operator_rows())
+    except OSError as e:
+        logging.error(f"[-] Could not write the merge ledger: {e}")
+    for w in warnings:
+        logging.warning(f"[!] Merge: {w}")
 
     logging.warning(
         f"[+] Dashboard merge: {merged_count} row(s) appended into "
         f"{config.TRAINING_CSV_PATH} from {config.AUTO_LABELED_CSV_PATH}."
     )
-    return {"merged": merged_count}
+    return {"merged": merged_count, "warnings": warnings}
 
 
 @router.post("/api/auto-label/discard")
@@ -131,6 +144,7 @@ def discard_staged_rows():
 
     discarded_count = len(staged_rows)
     _rewrite_csv(config.AUTO_LABELED_CSV_PATH, BASE_CSV_HEADER, [])
+    training_ledger.take_operator_rows()
     _resolve_all_runs()
 
     logging.warning(
@@ -171,6 +185,70 @@ def trim_ddos_class():
         f"{config.TRAINING_CSV_PATH}, capped at {cap} (the smaller of Normal/Flash Crowd)."
     )
     return {"dropped": dropped, "cap": cap, "remaining_rows": len(trimmed)}
+
+
+STAGE_RANGE_ROW_LIMIT = 5000
+VALID_LABELS = ("0", "1", "2")
+
+
+def collect_range_rows(paths, start, end, limit=STAGE_RANGE_ROW_LIMIT):
+    """Rows from the capture files whose timestamp lies in [start, end],
+    cut to the 13 base columns. Rows are returned oldest first, at most
+    limit of them, without repeats."""
+    found = {}
+    for path in paths:
+        header, rows, _ = _read_rows(path)
+        if header is None:
+            continue
+        for row in rows:
+            try:
+                ts = float(row[11])
+            except (IndexError, ValueError):
+                continue
+            if start <= ts <= end:
+                base = row[:len(BASE_CSV_HEADER)]
+                if len(base) == len(BASE_CSV_HEADER):
+                    found.setdefault((base[11], base[0], base[1]), base)
+    ordered = sorted(found.values(), key=lambda r: float(r[11]))
+    return ordered[:limit]
+
+
+@router.post("/api/auto-label/stage-range")
+def stage_range(body: dict):
+    """Stages captured rows from a time range under an operator supplied
+    label, for review and merge like any other staged row. This is the path
+    from log analysis into training: an operator finds a pattern in the logs,
+    decides what it was, and submits the range with that label."""
+    try:
+        start = float(body.get("start"))
+        end = float(body.get("end"))
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=400, detail="start and end must be Unix timestamps.")
+    label = str(body.get("label", ""))
+    if label not in VALID_LABELS:
+        raise HTTPException(status_code=400, detail="label must be 0, 1 or 2.")
+    if end < start:
+        raise HTTPException(status_code=400, detail="end is before start.")
+
+    rows = collect_range_rows(
+        [config.PRETRAINING_CSV_PATH, config.ANOMALOUS_CSV_PATH, config.DDOS_CAPTURE_CSV_PATH],
+        start, end,
+    )
+    if not rows:
+        raise HTTPException(status_code=404, detail="No captured rows in that range.")
+    labelled = [r[:-1] + [label] for r in rows]
+
+    header, staged_rows, _ = _read_rows(config.AUTO_LABELED_CSV_PATH)
+    existing = {(r[11], r[0], r[1]) for r in staged_rows if len(r) > 11}
+    new_rows = [r for r in labelled if (r[11], r[0], r[1]) not in existing]
+    if not new_rows:
+        raise HTTPException(status_code=409, detail="Those rows are already staged.")
+    _rewrite_csv(config.AUTO_LABELED_CSV_PATH, BASE_CSV_HEADER, staged_rows + new_rows)
+    training_ledger.note_operator_rows(len(new_rows))
+    logging.warning(
+        f"[+] Staged {len(new_rows)} operator labelled row(s) (label {label}) "
+        f"from {start} to {end}.")
+    return {"staged": len(new_rows)}
 
 
 def _write_csv(f, header, rows):
