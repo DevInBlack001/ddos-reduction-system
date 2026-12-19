@@ -1,6 +1,7 @@
 # .gitignore
 
 docs/specs/2026-09-25-second-lab-multi-interface-handoff.md
+docs/session-report-*.md
 # Rust / Cargo (Stage 1)
 stage1/src/testing_results.txt
 attachments/*
