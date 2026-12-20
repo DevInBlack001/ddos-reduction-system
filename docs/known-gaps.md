@@ -220,3 +220,11 @@ out. Open.
 ## A UDP flood could not degrade even an unprotected victim fixture
 
 Resolved; see [Lessons Learned](lessons-learned.md#a-pure-flood-saturated-ingress-and-still-never-touched-the-victims-own-content).
+
+## Flash Crowd traffic with per-source TTL diversity is called an attack
+
+In the 20 Dec 2026 follow-up runs, the `normal_flashcrowd` phase with the `ttl`
+Flash Crowd variant and `baseline_ttl` Normal traffic produced 308 and 352 DDoS
+verdicts on the retrained and the earlier models, against 2 to 19 for the `hot`
+variant in the other run. Both model sets call this traffic an attack, so the
+retrain did not cause it. The cause is not established. Open.

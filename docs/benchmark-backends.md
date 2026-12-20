@@ -342,6 +342,41 @@ benchmark for recency purposes even when it tests a narrower question than
 an older session did; a run that returns real figures is read for whatever
 it shows, not skipped because its own write-up was scoped elsewhere.
 
+### 20 Dec 2026, follow-up: two runs on each model set
+
+The 20 Dec session showed no blocks in the multi port flood after the retrain.
+To test whether the retrained models cause that, the kernel backend ran twice
+on each model set with the multi port flood as the only attack variant and the
+same calibration, traffic and timing: the retrained models (session
+`session_20261220T152021Z`) and the gateway's earlier 15 Dec models, swapped in
+from their `.prev` files (session `session_20261220T165517Z`). Both sessions
+ended with exit 0 and a clean rollback. DDoS verdicts / blocks per phase:
+
+| Phase | Retrained, run 1 | Retrained, run 2 | Earlier, run 1 | Earlier, run 2 |
+|-|-|-|-|-|
+| `attacker` | 44 / 385 | 17 / 36 | 50 / 371 | 38 / 350 |
+| `attacker_mp_flood` | 55 / 0 | 59 / 13 | 22 / 0 | 75 / 0 |
+| `normal_attacker_mp_flood` | 0 / 0 | 0 / 182 | 0 / 1 | 0 / 0 |
+| `normal_flashcrowd` | 19 / 0 | 308 / 2 | 2 / 0 | 352 / 0 |
+
+Two readings follow from these runs.
+
+The missing blocks do not come from the retrained models. Blocking varies
+between identical runs: the retrained models blocked 13 and 182 times in run 2
+after blocking nothing in run 1, and the earlier models blocked almost nothing
+in the multi port flood phases, as the retrained models did in their first run.
+Both model sets blocked heavily in the first attack phase (`attacker`) of a
+run. Block counts in a single run are not a measure of a model set in this lab
+setup.
+
+The `normal_flashcrowd` phase of the second run gave hundreds of DDoS verdicts
+on both model sets (308 and 352), against 2 to 19 in the first run. The second
+run's phase uses the Flash Crowd variant with per-source TTL diversity (`ttl`)
+and Normal traffic with TTL diversity (`baseline_ttl`), the first run's uses the
+`hot` variant. Both model sets call that traffic an attack, so this is a false
+positive that the retrain did not introduce. The cause is not yet established
+(see [Known Gaps](known-gaps.md)).
+
 ### 20 Dec 2026: release 1.13.0 with retrained models
 
 Session `session_20261220T104036Z`, kernel then libpcap backend, one run
@@ -390,8 +425,8 @@ Blocks changed in one place. In `attacker_mp_flood` the earlier models led to
 `normal_attacker_mp_flood`). The retrained models produced no blocks in either
 phase on either backend, only rate limits (279 and 315 on the kernel run, 315
 and 315 on the libpcap run). The SYN flood phases still blocked (263 kernel,
-275 pcap in `attacker_syn_flood`). Why the multi port flood is now rate
-limited and no longer blocked has not been investigated.
+275 pcap in `attacker_syn_flood`). The follow-up section above checked this and
+found that the retrained models do not explain it.
 
 Stage 1 used less CPU under the kernel backend again: `normal` 0.2% against
 1.2%, `all_three` 2.4% against 14.8%, `attacker_syn_flood` 40.2% against 45.5%
