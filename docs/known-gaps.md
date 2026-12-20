@@ -177,14 +177,22 @@ exactly the absolute-scale separation an Isolation Forest needs, where
 a supervised model can still combine the normalized features
 nonlinearly against a label. Open.
 
-## A cached retrain still runs one full evaluation
+## A cached retrain scores a sample of the held out sessions
 
-A cached hyperparameter skips the sweep, but the run still scores the cached
-value across every held out session before it fits the final model. In the
-simulated lab environment that took 59 minutes for the RandomForest on 771
-sessions, and it grows with the session count. A cap on the number of folds
-or a reuse of the cached score when the training set has barely changed would
-shorten it. Open.
+A cached hyperparameter skips the sweep, and the run then scores the cached
+value on at most `FLOD_LOSO_MAX_FOLDS` held out sessions (default 100, a
+starting point, 0 scores all) before it fits the final model. The sample is
+proportional to each label's sessions and spread across capture time, so
+the same sessions give the same sample. Before the cap, scoring all 771
+sessions took 59 minutes for the RandomForest in the simulated lab
+environment; the same run with the cap took 6 minutes 37 seconds in total.
+The sampled accuracy was 0.937 against 0.916 for the full evaluation, a gap
+as large as the gate's own tolerance (0.02). The promotion gate compares this
+sampled accuracy with the deployed model's recorded accuracy, which came from
+a full or a sampled run, so a candidate can pass or fail on sampling noise.
+Raising `FLOD_LOSO_MAX_FOLDS` narrows the gap, and a run with
+`FLOD_FORCE_RESWEEP=1` scores every session. Open: scoring the same sampled
+sessions for the deployed model, so the gate compares like with like.
 
 ## Two benchmark report figures need a different reading
 

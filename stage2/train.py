@@ -408,10 +408,22 @@ def main():
             acc = (y_fold_pred == y_fold_test.values).mean()
             return sess_id, label, len(test_df), acc, y_fold_test.values, y_fold_pred, fold_proba, fold_clf.classes_
 
+        # A single candidate means no sweep is running (a cached or fixed
+        # depth), so its score only feeds the promotion gate. That score
+        # uses a sample of the held out sessions, capped by
+        # FLOD_LOSO_MAX_FOLDS, so the run does not grow with the session count.
+        scored_sessions = eligible_sessions
+        if len(CANDIDATE_MAX_DEPTHS) == 1:
+            labels = {s: int(df.loc[df["session_id"] == s, LABEL_COL].iloc[0]) for s in eligible_sessions}
+            scored_sessions = hyperparam_cache.sample_folds(labels, hyperparam_cache.resolve_max_folds())
+            if len(scored_sessions) < len(eligible_sessions):
+                print(f"[+] Scoring {len(scored_sessions)} of {len(eligible_sessions)} held out "
+                      "sessions (FLOD_LOSO_MAX_FOLDS=0 scores all).")
+
         candidates = []  # (depth, overall_acc, confident_share, fold_true, fold_pred, per_session)
         for depth in CANDIDATE_MAX_DEPTHS:
             fold_results = joblib.Parallel(n_jobs=FOLD_WORKERS)(
-                joblib.delayed(_fit_one_fold)(sess_id, depth) for sess_id in eligible_sessions
+                joblib.delayed(_fit_one_fold)(sess_id, depth) for sess_id in scored_sessions
             )
 
             fold_true, fold_pred, per_session, fold_probas = [], [], [], []
