@@ -792,6 +792,14 @@ always gets its first model. The swept hyperparameter (depth, leaf count or
 contamination) is cached only after the candidate is promoted, so a rejected
 candidate leaves nothing behind for the next run to reuse.
 
+A cached value skips the sweep. The run still scores that one value with the
+session held out evaluation before it fits the final model, so its time is
+that of a single sweep candidate. In the simulated lab environment, on 771
+sessions, a RandomForest retrain took 6h26m for the full 11 depth sweep and
+59 minutes with the cached depth of 10. The second model took 4h30m for its
+sweep and 13 minutes with a cached leaf count of 7. The Isolation Forest
+sweep took seconds both ways.
+
 ### The merge ledger and merge warnings
 
 Every merge from the Auto Label page appends an entry to
