@@ -115,9 +115,8 @@ open dependency is blocked until that dependency's row is done.
 | D | Dataset merge and retrain | Merge the campaign data, retrain all three models, rerun LOSO | Core | Easy | C |
 | F | Second lab baseline at a different traffic scale | A second, independent baseline draw for generalization | Stretch | Easy | D |
 
-A, B, C, D, E, and G are done. F is open. F needs the lab VMs, which
-this session's network cannot reach; it stays open for that reason, not
-for lack of a plan.
+A, B, C, D, E, and G are done. F is skipped: it needs a second lab at a
+different traffic scale, there is none, and it was only a stretch stage.
 
 ## Planned
 
