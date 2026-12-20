@@ -110,8 +110,11 @@ them.
 Packet captures from one live benchmark session (`scripts/benchmark_live.sh`)
 on the simulated lab network, split into one gzip file per traffic phase so
 each traffic class can be used on its own. The session ran the kernel backend
-and then the libpcap backend, each through the same phases, in `kernel/` and
-`pcap/`. File names are `<phase number>_<phase>.pcap.gz`:
+and then the libpcap backend, each through the same phases. The files total
+1.4 GB, and eight exceed GitHub's file size limit, so they are attached to the
+GitHub release `lab-datasets-20261219` and not stored in the repository. Each
+release asset is named `<backend>_<phase number>_<phase>.pcap.gz`, with the
+backend `kernel` or `pcap`. The phase part is:
 
 - one class alone: `normal`, `flash_crowd`, `attacker`
 - two classes together: `normal_flashcrowd`, `normal_attacker`,
@@ -127,8 +130,11 @@ the sensor's XDP program drops blocked sources before the capture point, so
 the attack files in `kernel/` hold fewer packets than the same phases in
 `pcap/`. Each backend's files cover the same generators and phase lengths.
 
-`pcaps/benchmark_20261219/SHA256SUMS` lists a checksum for every file. To cut
-a new capture the same way, run:
+`lab/pcaps/benchmark_20261219/SHA256SUMS` lists a checksum for every file,
+using `kernel/` and `pcap/` folder paths. The release carries its own
+`SHA256SUMS` for the flat asset names, which `sha256sum -c` checks after
+downloading everything into one folder. To cut a new capture the same way,
+run:
 
 ```bash
 python3 scripts/split_benchmark_pcap.py capture.pcap outdir \
