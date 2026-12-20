@@ -80,3 +80,12 @@ def test_snapshot_action_passes_the_snapshot_name(tmp_path, monkeypatch):
 def test_vm_routes_require_the_token(tmp_path, monkeypatch):
     c = make(tmp_path, CONF, monkeypatch)
     assert c.get("/api/vms").status_code == 401
+
+
+def test_vms_are_discovered_from_libvirt_when_the_config_lists_none(tmp_path, monkeypatch):
+    (tmp_path / "state").write_text("running\n")
+    c = make(tmp_path, 'GW_HOST="root@192.0.2.1"\n', monkeypatch)
+    body = c.get("/api/vms", headers=H).json()
+    names = [v["name"] for v in body["vms"]]
+    assert names == ["fedora", "attacker"]
+    assert all(v["driver"] == "libvirt" and v["state"] == "running" for v in body["vms"])

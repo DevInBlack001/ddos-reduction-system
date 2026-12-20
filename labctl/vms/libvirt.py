@@ -123,3 +123,16 @@ class LibvirtDriver:
             return classify_failure(run)
         m = _IPV4.search(run.out)
         return VmResult(True, "unknown", "", m.group(1) if m else None)
+
+
+def discover(skip_prefixes: tuple[str, ...] = ("flare",)) -> list[str]:
+    """Names of the libvirt domains on this host, for a lab.conf without VMS."""
+    info = find_tool("virsh", "LABCTL_VIRSH", ["/usr/bin/virsh", "/usr/local/bin/virsh"])
+    if info.state != "found":
+        return []
+    uri = os.environ.get("LABCTL_LIBVIRT_URI", "qemu:///system")
+    run = run_tool([info.path, "-c", uri, "list", "--all", "--name"])
+    if run.rc != 0:
+        return []
+    names = [n.strip() for n in run.out.splitlines() if n.strip()]
+    return [n for n in names if valid_vm_name(n) and not n.startswith(skip_prefixes)]

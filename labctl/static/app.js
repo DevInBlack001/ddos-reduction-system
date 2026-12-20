@@ -296,7 +296,7 @@ const GROUPS = [
   ["benchmark", "Benchmark"],
   ["validate", "Validate"],
   ["train", "Train"],
-  ["install", "Install"],
+  ["install", "Setup"],
 ];
 
 function paramField(p) {
@@ -364,26 +364,54 @@ function openRunDialog(entry) {
   dlg.showModal();
 }
 
-function playbookCard(entry) {
-  const text = entry.description && entry.description.length <= 110 ? entry.description : "";
+function playbookCard(entry, last) {
   return h(
     "div",
-    { class: "card" },
+    { class: "card g-" + entry.group },
     h("div", { class: "title" }, entry.title),
-    text ? h("div", { class: "muted small" }, text) : null,
+    entry.description ? h("div", { class: "muted small" }, entry.description) : null,
     entry.needs.length ? h("div", { class: "chips" }, entry.needs.map((n) => h("span", { class: "chip" }, n))) : null,
-    h("div", { class: "foot" }, entry.dangerous ? h("span", { class: "pill warn" }, "Changes lab") : h("span", {}), h("button", { type: "button", class: "primary small", onclick: () => openRunDialog(entry) }, "Run"))
+    h(
+      "div",
+      { class: "foot" },
+      last ? h("a", { class: "small", href: "#/run/" + encodeURIComponent(last.id) }, pill(last.status)) : h("span", { class: "muted small" }, "Never run"),
+      h("div", { class: "actions" }, entry.dangerous ? h("span", { class: "chip warn", title: "Changes the lab" }, "Changes lab") : null, h("button", { type: "button", class: "primary small", onclick: () => openRunDialog(entry) }, "Run"))
+    )
   );
 }
 
 async function viewPlaybooks(root) {
   root.append(h("h1", {}, "Playbooks"));
   const all = await entries();
-  for (const [group, title] of GROUPS) {
-    const items = all.filter((e) => e.group === group);
-    if (!items.length) continue;
-    root.append(h("h2", {}, title), h("div", { class: "grid" }, items.map(playbookCard)));
+  const runs = await api("/api/runs").then((r) => r.runs, () => []);
+  const lastBy = {};
+  for (const r of runs) if (!lastBy[r.entry_id]) lastBy[r.entry_id] = r;
+
+  let group = "all";
+  let query = "";
+  const list = h("div", {});
+  const chips = h("div", { class: "filters" });
+  const search = h("input", { type: "text", placeholder: "Search playbooks", "aria-label": "Search playbooks", oninput: (e) => { query = e.target.value.trim().toLowerCase(); draw(); } });
+
+  function draw() {
+    put(
+      chips,
+      [["all", "All"], ...GROUPS].map(([key, label]) => {
+        const n = key === "all" ? all.length : all.filter((e) => e.group === key).length;
+        return h("button", { type: "button", class: "filter" + (group === key ? " on" : ""), onclick: () => { group = key; draw(); } }, label + " ", h("span", { class: "count" }, n));
+      })
+    );
+    const match = (e) => (group === "all" || e.group === group) && (!query || (e.title + " " + (e.description || "")).toLowerCase().includes(query));
+    const blocks = [];
+    for (const [key, label] of GROUPS) {
+      const items = all.filter((e) => e.group === key && match(e));
+      if (items.length) blocks.push(h("h2", {}, label), h("div", { class: "grid" }, items.map((e) => playbookCard(e, lastBy[e.id]))));
+    }
+    put(list, blocks.length ? blocks : h("div", { class: "panel" }, h("p", { class: "muted" }, "Nothing matches.")));
   }
+
+  root.append(h("div", { class: "toolbar" }, h("div", { class: "grow" }, search), chips), list);
+  draw();
 }
 
 // Run
