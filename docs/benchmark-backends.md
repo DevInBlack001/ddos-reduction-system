@@ -342,7 +342,70 @@ benchmark for recency purposes even when it tests a narrower question than
 an older session did; a run that returns real figures is read for whatever
 it shows, not skipped because its own write-up was scoped elsewhere.
 
+### 20 Dec 2026: release 1.13.0 with retrained models
+
+Session `session_20261220T104036Z`, kernel then libpcap backend, one run
+each, with the same phases, generators and calibration as the 19 Dec session.
+The difference is the models: the gateway's three models were retrained on the
+lab training set (120,975 rows, 771 sessions) before this run, using the 1.13.0
+capped evaluation at depth 10, 7 leaf nodes and contamination 0.1. The 19 Dec
+session ran the gateway's earlier models, dated 15 Dec. Both runs finished
+cleanly and the rollback restored `tuning.env` unchanged. There was no pcap
+recording this time.
+
+The retrain scored the RandomForest at 0.888 and the second model at 0.886 on
+a 100 session sample. The RandomForest figure is under the 0.90 gate floor and
+passed only through the sample margin added in 1.13.0.
+
+Calibration:
+
+| | kernel | pcap |
+|-|-|-|
+| Rate floor (pps) | 5.4 | 5.9 |
+| Entropy floor | 0.0613 | 0.1157 |
+| Mean rate per target (pps) | 23.9 | 28.3 |
+| Calibration time (s) | 1,237 | 965 |
+
+DDoS verdicts per phase, 19 Dec (earlier models) against 20 Dec (retrained),
+kernel / pcap:
+
+| Phase | 19 Dec | 20 Dec |
+|-|-|-|
+| `normal` | 0 / 0 | 0 / 0 |
+| `flash_crowd` | 0 / 2 | 2 / 2 |
+| `attacker` | 34 / 34 | 23 / 27 |
+| `all_three` | 36 / 92 | 26 / 43 |
+| `attacker_syn_flood` | 40 / 45 | 61 / 65 |
+| `attacker_mp_flood` | 55 / 45 | 60 / 69 |
+| `attacker_single_mp` | 120 / 472 | 631 / 593 |
+| `attacker_overlap` | 139 / 352 | 234 / 225 |
+
+Normal traffic still produced no DDoS verdicts on either backend. The
+`flash_crowd` phase produced 2 verdicts on both backends, and
+`normal_flashcrowd` produced 2 (kernel) and 1 (pcap). Those are false
+positives in a clean phase.
+
+Blocks changed in one place. In `attacker_mp_flood` the earlier models led to
+223 blocks on the kernel run and 56 on the libpcap run (251 and 63 in
+`normal_attacker_mp_flood`). The retrained models produced no blocks in either
+phase on either backend, only rate limits (279 and 315 on the kernel run, 315
+and 315 on the libpcap run). The SYN flood phases still blocked (263 kernel,
+275 pcap in `attacker_syn_flood`). Why the multi port flood is now rate
+limited and no longer blocked has not been investigated.
+
+Stage 1 used less CPU under the kernel backend again: `normal` 0.2% against
+1.2%, `all_three` 2.4% against 14.8%, `attacker_syn_flood` 40.2% against 45.5%
+and `attacker_mp_flood` 27.9% against 51.2%. Time to first block in
+`attacker_syn_flood` was 8.2 s on the kernel run and 10.3 s on the libpcap run.
+Each backend has one run, so the differences between the sessions and between
+the backends are not established beyond this lab setup, and flood rates differ
+between runs because the generator does not repeat exactly.
+
 ### 19 Dec 2026: release 1.12.0 on the gateway, with pcap recording
+
+This session ran the 1.12.0 code with the gateway's earlier models (dated 15
+Dec, before the model registry existed), so it is not a post-retrain run. The
+20 Dec session above is.
 
 Session `session_20261219T210704Z`, kernel then libpcap backend, one run
 each, on 1.12.0 freshly deployed to the gateway VM. Every phase ran for both
