@@ -74,3 +74,73 @@ data this project trains on without first standing up a lab of their own.
   256-byte snaplen, the same truncation Stage 1 itself uses, so payloads
   past the header are not present; this is a header-level capture, not a
   full-packet one.
+
+### `vm_datasets/`
+
+Datasets collected on the gateway VM in the simulated lab environment, copied
+here so the data behind the deployed models is available too. Each file has
+a checksum in `vm_datasets/SHA256SUMS`. Files with 13 columns use the same
+layout as `training_data_merged_v6_20261211.csv`, ending in `timestamp` and
+`label` (0 Normal, 1 Flash Crowd, 2 DDoS). A blank label means the row has
+not been reviewed.
+
+| File | Rows | Labels |
+|-|-|-|
+| `training_data_merged_with_autolabel_20260929.csv` | 67,488 | 20,791 / 25,906 / 20,791 |
+| `training_data_v2.csv` | 60,891 | 20,079 / 22,721 / 18,091 |
+| `training_data_v3_candidate.csv` | 7,985 | 1,330 / 5,355 / 1,300 |
+| `multiclass_overlap_capture.csv` | 13,502 | 3,108 / 4,899 / 5,495 |
+| `overlap_capture.csv` | 2,694 | all DDoS |
+| `staged_filtered_20260920.csv` | 5,080 | 77 / 1 / 5,002 |
+| `auto_labeled_capture_backup_20260920.csv` | 35,965 | 109 / 9,480 / 26,376 |
+| `backups_20261215_auto_labeled_capture.csv` | 48,253 | 4,421 / 5,260 / 38,572 |
+| `ddos_capture.csv` | 24,586 | unlabeled |
+| `backups_20261215_ddos_capture.csv` | 13,584 | unlabeled |
+| `backups_20261215_1126_ddos_capture.csv` | 13,739 | unlabeled |
+| `anomalous_capture.csv` | 43,837 | unlabeled, 16 columns |
+
+`anomalous_capture.csv` has three extra columns after `label`: `victim_ip`,
+`if_score` and `rf_verdict`, for reviewing what the Isolation Forest flagged.
+The auto-labeled files were labeled by the confidence-gated job described in
+`docs/training.md`, so their labels are model-assigned until a person reviews
+them.
+
+### `pcaps/benchmark_20261219/`
+
+Packet captures from one live benchmark session (`scripts/benchmark_live.sh`)
+on the simulated lab network, split into one gzip file per traffic phase so
+each traffic class can be used on its own. The session ran the kernel backend
+and then the libpcap backend, each through the same phases. The files total
+1.4 GB, and eight exceed GitHub's file size limit, so they are attached to the
+GitHub release `lab-datasets-20261219` and not stored in the repository. Each
+release asset is named `<backend>_<phase number>_<phase>.pcap.gz`, with the
+backend `kernel` or `pcap`. The phase part is:
+
+- one class alone: `normal`, `flash_crowd`, `attacker`
+- two classes together: `normal_flashcrowd`, `normal_attacker`,
+  `flashcrowd_attacker`
+- all three: `all_three`
+- the attacker sweep: `attacker_<variant>` and `normal_attacker_<variant>` for
+  `mixed`, `shapeb`, `syn_flood`, `mp_flood`, `single_mp` and `overlap`
+- `warmup`: Normal traffic while the sensor learned its baseline
+
+The capture was taken at the gateway's ingress interface with a 96 byte
+snaplen, so headers are present and payloads are not. Under the kernel backend
+the sensor's XDP program drops blocked sources before the capture point, so
+the attack files in `kernel/` hold fewer packets than the same phases in
+`pcap/`. Each backend's files cover the same generators and phase lengths.
+
+`lab/pcaps/benchmark_20261219/SHA256SUMS` lists a checksum for every file,
+using `kernel/` and `pcap/` folder paths. The release carries its own
+`SHA256SUMS` for the flat asset names, which `sha256sum -c` checks after
+downloading everything into one folder. To cut a new capture the same way,
+run:
+
+```bash
+python3 scripts/split_benchmark_pcap.py capture.pcap outdir \
+    kernel=<session>/kernel_run1/phase_boundaries.tsv \
+    pcap=<session>/pcap_run1/phase_boundaries.tsv
+```
+
+The phase times come from `phase_boundaries.tsv`, which the benchmark writes
+for each backend run.

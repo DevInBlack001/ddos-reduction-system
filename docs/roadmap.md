@@ -178,7 +178,8 @@ V19 needs mirror/SPAN-capable hardware.
 
   The hyperparameter cache was validated for all three scripts in the
   simulated lab environment: a second run reused the cached value and was
-  promoted. Released as 1.12.0. Remaining: validation on the sensor VM.
+  promoted. Released as 1.12.0 and deployed to the sensor VM, where
+  `scripts/validate_model_lifecycle.sh` passed 16 of 16 checks.
   No new hardware needed, so it can be built ahead of V12.
 - **V19, out-of-band mirror-port deployment.** A second deployment mode:
   a switch mirrors traffic to FLOD, which returns a mitigation policy
