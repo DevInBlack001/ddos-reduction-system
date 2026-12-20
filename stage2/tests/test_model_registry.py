@@ -110,6 +110,23 @@ class GateTests(unittest.TestCase):
         model_registry.promote_model({"v": 1}, self.path, {})
         self.assertFalse(model_registry.gate_decision(self.path, 0.888)[0])
 
+    def test_a_promoted_model_records_its_feature_set(self):
+        os.environ["FLOD_FEATURE_SET"] = "portable"
+        self.addCleanup(os.environ.pop, "FLOD_FEATURE_SET", None)
+        model_registry.promote_model({"v": 1}, self.path, {})
+        self.assertEqual(model_registry.read_meta(self.path)["feature_set"], "portable")
+
+    def test_a_model_trained_with_another_feature_set_is_flagged(self):
+        model_registry.promote_model({"v": 1}, self.path, {"feature_set": "local"})
+        self.assertIn("local", model_registry.feature_set_mismatch(self.path, "portable"))
+
+    def test_a_matching_or_unrecorded_feature_set_is_not_flagged(self):
+        model_registry.promote_model({"v": 1}, self.path, {"feature_set": "portable"})
+        self.assertIsNone(model_registry.feature_set_mismatch(self.path, "portable"))
+        with open(model_registry.meta_path_for(self.path), "w") as f:
+            f.write("{}")
+        self.assertIsNone(model_registry.feature_set_mismatch(self.path, "portable"))
+
     def test_unmeasured_candidate_passes(self):
         self.assertTrue(model_registry.gate_decision(self.path, None)[0])
         self.assertTrue(model_registry.gate_decision(self.path, -1.0)[0])

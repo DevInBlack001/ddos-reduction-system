@@ -12,6 +12,8 @@ import time
 
 import joblib
 
+import portable_features
+
 
 def prev_path_for(model_path):
     return f"{model_path}.prev"
@@ -34,7 +36,7 @@ def promote_model(model, model_path, meta=None):
         if os.path.exists(tmp):
             os.remove(tmp)
 
-    record = {"trained_at": time.time()}
+    record = {"trained_at": time.time(), "feature_set": portable_features.feature_set_from_env()}
     record.update(meta or {})
     meta_tmp = f"{meta_path_for(model_path)}.tmp"
     with open(meta_tmp, "w") as f:
@@ -50,6 +52,17 @@ def read_meta(model_path):
             return json.load(f)
     except (OSError, ValueError):
         return None
+
+
+def feature_set_mismatch(model_path, expected):
+    """A message when the model's recorded feature set differs from expected,
+    otherwise None. A model with no recorded feature set (trained before the
+    field existed) is not refused."""
+    recorded = (read_meta(model_path) or {}).get("feature_set")
+    if recorded is None or recorded == expected:
+        return None
+    return (f"'{model_path}' was trained with the '{recorded}' feature set but "
+            f"FLOD_FEATURE_SET is '{expected}'")
 
 
 def rollback(model_path):

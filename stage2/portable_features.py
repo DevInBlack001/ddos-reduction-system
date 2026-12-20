@@ -34,11 +34,15 @@ DEFAULT_RATE_Z_FLOOR_FRACTION = 0.05
 # of genuine DDoS rows, which is why its held-out recall under the portable
 # feature set was lower than under the local one (see docs/known-gaps.md).
 DEFAULT_RATE_FLOOR_PPS = 1.0
+# Portable models are the starting point on any network and the set every
+# retrain uses. FLOD_FEATURE_SET=local selects the raw rate and entropy set.
+DEFAULT_FEATURE_SET = "portable"
 
 
 def feature_set_from_env():
-    """The FLOD_FEATURE_SET value, or raises ValueError if it is not recognised."""
-    value = os.environ.get("FLOD_FEATURE_SET", "local").lower()
+    """The FLOD_FEATURE_SET value (portable when unset), or raises ValueError
+    if it is not recognised."""
+    value = os.environ.get("FLOD_FEATURE_SET", DEFAULT_FEATURE_SET).lower()
     if value not in FEATURE_SETS:
         raise ValueError(f"FLOD_FEATURE_SET must be 'local' or 'portable', got '{value}'")
     return value
