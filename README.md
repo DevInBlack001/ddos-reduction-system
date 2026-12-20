@@ -107,6 +107,12 @@ in `/var/lib/flod`. The checkout itself is only ever a source from here
 on; re-running `scripts/install.sh` or `scripts/update.sh` refreshes the
 installed copy from it. See [Security](docs/security.md) for why.
 
+The installer also downloads the published portable starting models from the
+latest `models-*` release into `/var/lib/flod` (checksummed, and only when none
+exist). They were trained in the simulated lab environment, so they are a
+starting point: the retrain timer replaces them with models trained on your own
+traffic. `scripts/fetch_models.sh` runs the download on its own.
+
 The dashboard is on port 8000, over HTTPS once the installer's self signed
 certificate is in place. Full instructions, including the network layout
 this depends on, are in the [wiki](https://github.com/DevInBlack001/ddos-reduction-system/wiki).

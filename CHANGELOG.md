@@ -8,7 +8,23 @@ minor bump adds a feature, milestones are numbered separately from tags.
 
 ## Unreleased
 
+### Added
+
+- Published portable starting models. `scripts/publish_models.sh` attaches the
+  three models, their metadata and a `SHA256SUMS` file to a GitHub release
+  tagged `models-<version>`, and `scripts/fetch_models.sh` (run by
+  `install.sh`) downloads the newest one, verifies it and installs it into
+  `/var/lib/flod` when no models exist. Lab Control has Fetch and Publish
+  playbooks for both.
+- Each model's `.meta.json` records its `feature_set`, and Stage 2 refuses to
+  load a model whose recorded set differs from `FLOD_FEATURE_SET`.
+
 ### Changed
+
+- The portable feature set is the default (`FLOD_FEATURE_SET=local` selects the
+  raw set), and `install.sh` and `update.sh` set `FLOD_FEATURE_SET=portable` on
+  the Stage 2, auto label and retrain units, so a retrain keeps the feature set
+  of the starting models.
 
 - The promotion gate no longer applies a margin to a sampled score. A sampled
   accuracy within `FLOD_GATE_SAMPLE_MARGIN` (default 0.04) of the floor or of

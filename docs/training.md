@@ -971,10 +971,12 @@ unset path, and it also happens by accident after a plain `update.sh`.
 
 ## Portable features
 
-Experimental. By default the models train on raw rate and entropy values, so they
-learn the scale of the network they were captured on. Set `FLOD_FEATURE_SET=portable`
-before `train.py`, `train_isolation_forest.py` and `train_second_model.py` to train
-on baseline-relative features instead:
+The portable set is the default since 1.14.0, and every model is trained on it.
+Raw rate and entropy values make a model learn the scale of the network it was
+captured on, so `train.py`, `train_isolation_forest.py` and `train_second_model.py`
+train on baseline-relative features. `FLOD_FEATURE_SET=local` selects the raw set
+again. Each model's `.meta.json` records its `feature_set`, and Stage 2 refuses to load
+a model whose recorded set differs from `FLOD_FEATURE_SET`. The portable features are:
 
 | Feature | Definition |
 |-|-|
@@ -991,11 +993,29 @@ figure, so the relative floor keeps the feature comparable across sites. Rows wi
 non-positive `mean_r`, `sigma_r` or `sigma_h` are dropped and counted, since the
 features divide by them.
 
-Portable models are saved under their own names (`ddos_rf_model_portable.joblib`,
-`ddos_if_model_portable.joblib`, `ddos_gb_model_portable.joblib`), so they never
-overwrite the default ones. Train all three on the same feature set, because the
-automatic labeling agreement check compares two models and needs both on the same
-representation. Stage 2 loads only the default model files today.
+A checkout run saves the portable models as `ddos_rf_model_portable.joblib`,
+`ddos_if_model_portable.joblib` and `ddos_gb_model_portable.joblib` unless
+`MODEL_PATH`, `IF_MODEL_PATH` and `SECOND_MODEL_PATH` say otherwise; an install
+sets them to the plain names in `/var/lib/flod`, which Stage 2 loads. Train all
+three on the same feature set, because the automatic labeling agreement check
+compares two models and needs both on the same representation.
+
+### Starting models for a fresh install
+
+A new install has no baseline of its own, so it starts from the published portable
+models. `scripts/publish_models.sh <dir> <models-tag>` attaches the three models, their
+metadata and a `SHA256SUMS` file to a GitHub release tagged `models-<version>`, and
+refuses a model that was not trained with the portable set. `install.sh` runs
+`scripts/fetch_models.sh`, which downloads the newest `models-*` release, checks every
+file against `SHA256SUMS`, checks the recorded feature set, and installs the files into
+`/var/lib/flod` as root. It never replaces models that already exist unless `--force` is
+given, and a failed download only prints a warning (`FLOD_SKIP_MODEL_DOWNLOAD=1` skips
+it). The retrain timer then retrains on the installed training set with the same
+portable set, so the starting models are replaced by ones trained on the operator's
+own traffic. The published models were trained in the simulated lab environment, so
+they are a starting point, and the checksums protect against a corrupt download but
+not against a compromised release: a model file is a pickle, and loading one runs
+code, so publish only models you trained and checked yourself.
 
 `scripts/loso_scaled_validation.py` checks portability: leave one session out, with
 scaling applied only to the held-out session. In the simulated lab environment the
@@ -1004,4 +1024,4 @@ portable set from 0.95 to 0.87. Removing `dominant_ip_ratio` cost nothing on the
 data but dropped accuracy to 0.52 under a synthetic shift in network layout, so all
 five scale-free columns stay in the set. The Isolation Forest has no evaluation
 against labels yet, and no second network or public dataset has been tested, so the
-set is not recommended for deployment.
+accuracy outside the simulated lab is not established.
