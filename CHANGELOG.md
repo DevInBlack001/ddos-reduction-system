@@ -13,7 +13,8 @@ minor bump adds a feature, milestones are numbered separately from tags.
 - Lab Control (`scripts/labctl.sh`, `labctl/`): a local web console that runs
   every lab script, drives lab VMs on libvirt, VirtualBox, VMware and raw QEMU,
   and reads results back with tables, charts and run comparison. Listens on
-  `127.0.0.1:8765` with a per start token. See `docs/labctl.md`.
+  `127.0.0.1:8765` with a per start token. With no `VMS=` in `lab/lab.conf` it
+  lists the host's libvirt VMs. See `docs/labctl.md`.
 
 ## 1.12.0, 2026-12-19
 
