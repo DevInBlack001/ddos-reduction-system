@@ -92,6 +92,9 @@ works, and the tag follows the merge.
   does not establish. Full numbers in
   [benchmark-results.md](benchmark-results.md#isolation-forest-portable-feature-set-leave-one-session-out).
 
+- **Lab Control.** A local web console (`labctl/`) that orchestrates the lab
+  scripts and VMs. See [labctl.md](labctl.md).
+
 ## In progress
 
 Everything currently open, laid out as numbered stages: priority,

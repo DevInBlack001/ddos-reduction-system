@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Fake VBoxManage. Prints the kernel-module warning on stdout like the real tool.
+{ printf '%s\x1f' "$@"; echo; } >> "${FAKE_LOG:-/dev/null}"
+echo "WARNING: The vboxdrv kernel module is not loaded."
+if [ -n "${FAKE_FAIL:-}" ]; then echo "$FAKE_FAIL" >&2; exit 1; fi
+state_file="${FAKE_STATE:-/dev/null}"
+cmd="${1:-}"; shift || true
+case "$cmd" in
+  showvminfo) st=$(cat "$state_file" 2>/dev/null || echo poweroff); echo "name=\"$1\""; echo "VMState=\"$st\"" ;;
+  startvm) echo running > "$state_file"; echo "VM \"$1\" has been successfully started." ;;
+  controlvm) echo poweroff > "$state_file" ;;
+  snapshot)
+    case "$2" in
+      take) echo "Snapshot taken" ;;
+      restore) echo "Restoring snapshot" ;;
+      list) echo 'SnapshotName="snap1"'; echo 'SnapshotUUID="u1"'; echo 'SnapshotName-1="snap two"'; echo 'CurrentSnapshotName="snap two"' ;;
+    esac ;;
+  guestproperty) echo "Value: 192.0.2.56" ;;
+  *) echo "unknown $cmd" >&2; exit 2 ;;
+esac

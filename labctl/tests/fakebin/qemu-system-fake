@@ -1,0 +1,57 @@
+#!/usr/bin/env python3
+"""Fake QEMU for tests. Usage: qemu-system-fake PIDFILE SOCKET LOGFILE [ignore]"""
+import json
+import os
+import socket
+import sys
+
+pidfile, sock_path, logfile = sys.argv[1:4]
+ignore = "ignore" in sys.argv[4:]
+slow_socket = "slowsock" in sys.argv[4:]
+with open(pidfile, "w") as fh:
+    fh.write(str(os.getpid()))
+if slow_socket:
+    import time
+    time.sleep(0.7)
+if os.path.exists(sock_path):
+    os.unlink(sock_path)
+srv = socket.socket(socket.AF_UNIX)
+srv.bind(sock_path)
+srv.listen(4)
+
+
+def log(line):
+    with open(logfile, "a") as fh:
+        fh.write(line + "\n")
+
+
+while True:
+    conn, _ = srv.accept()
+    f = conn.makefile("rw")
+    f.write(json.dumps({"QMP": {"version": {}, "capabilities": []}}) + "\n")
+    f.flush()
+    for line in f:
+        msg = json.loads(line)
+        cmd = msg["execute"]
+        args = msg.get("arguments", {})
+        if cmd == "qmp_capabilities":
+            f.write(json.dumps({"return": {}}) + "\n")
+            f.flush()
+            continue
+        log(cmd + " " + json.dumps(args))
+        out = {}
+        if cmd == "human-monitor-command":
+            text = args["command-line"]
+            out = ""
+            if text == "info snapshots":
+                out = ("List of snapshots present on all disks:\r\n"
+                       "ID        TAG               VM SIZE                DATE     VM CLOCK     ICOUNT\r\n"
+                       "--        snap1                 0 B 2026-12-19 10:00:00 00:00:01.000          0\r\n"
+                       "--        clean-2               0 B 2026-12-19 11:00:00 00:00:02.000          0\r\n")
+        f.write(json.dumps({"event": "SHUTDOWN"}) + "\n")
+        f.write(json.dumps({"return": out}) + "\n")
+        f.flush()
+        if cmd in ("system_powerdown", "quit") and not ignore:
+            os.unlink(sock_path)
+            sys.exit(0)
+    conn.close()
