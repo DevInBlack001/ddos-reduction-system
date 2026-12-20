@@ -1,0 +1,401 @@
+# Every runnable entry. kind "script" launches the file in `command`.
+# A param has a `flag` (name value) or a `position` (positional order).
+# Scripts that need root only work when labctl itself is started as root.
+entries:
+  # ---- capture (lab/) ----
+  - id: run-campaign
+    title: Run the full capture campaign
+    group: capture
+    kind: script
+    command: lab/run_campaign.sh
+    description: Captures Normal, Flash Crowd and DDoS sessions across the lab VMs (about two hours).
+    needs: [gateway, attacker, crowd, victim]
+    dangerous: true
+    params:
+      - {name: conf, type: path, position: 1, default: lab/lab.conf, help: Lab configuration file}
+      - {name: csv_out, type: path, position: 2, default: lab/campaign_training.csv, help: Where the capture CSV is written}
+  - id: rerun-ddos-only
+    title: Rerun the DDoS block only
+    description: Capture the DDoS traffic again.
+    group: capture
+    kind: script
+    command: lab/rerun_ddos_only.sh
+    needs: [gateway, attacker, victim]
+    dangerous: true
+    params:
+      - {name: conf, type: path, position: 1, default: lab/lab.conf}
+  - id: rerun-fc-session12
+    title: Rerun Flash Crowd session 12
+    description: Capture the Flash Crowd session again.
+    group: capture
+    kind: script
+    command: lab/rerun_fc_session12.sh
+    needs: [gateway, crowd, victim]
+    dangerous: true
+    params:
+      - {name: conf, type: path, position: 1, default: lab/lab.conf}
+  - id: rerun-slowloris-only
+    title: Rerun the slowloris session only
+    description: Capture the slow attack session again.
+    group: capture
+    kind: script
+    command: lab/rerun_slowloris_only.sh
+    needs: [gateway, attacker, victim]
+    dangerous: true
+    params:
+      - {name: conf, type: path, position: 1, default: lab/lab.conf}
+  - id: resume-campaign-run2
+    title: Resume campaign run 2
+    description: Continue an interrupted campaign.
+    group: capture
+    kind: script
+    command: lab/resume_campaign_run2.sh
+    needs: [gateway, attacker, crowd, victim]
+    dangerous: true
+    params:
+      - {name: conf, type: path, position: 1, default: lab/lab.conf}
+      - {name: csv_out, type: path, position: 2, default: lab/campaign_training_run2.csv}
+  - id: resume-campaign-run2b
+    title: Resume campaign run 2 (part b)
+    description: Continue an interrupted campaign, part b.
+    group: capture
+    kind: script
+    command: lab/resume_campaign_run2b.sh
+    needs: [gateway, attacker, crowd, victim]
+    dangerous: true
+    params:
+      - {name: conf, type: path, position: 1, default: lab/lab.conf}
+      - {name: csv_out, type: path, position: 2, default: lab/campaign_training_run2.csv}
+  - id: resume-campaign-run2c
+    title: Resume campaign run 2 (part c)
+    description: Continue an interrupted campaign, part c.
+    group: capture
+    kind: script
+    command: lab/resume_campaign_run2c.sh
+    needs: [gateway, attacker, crowd, victim]
+    dangerous: true
+    params:
+      - {name: conf, type: path, position: 1, default: lab/lab.conf}
+      - {name: csv_out, type: path, position: 2, default: lab/campaign_training_run2.csv}
+  - id: cic-run-replay
+    title: Replay CIC traffic at the gateway
+    description: Send recorded CIC traffic through the gateway.
+    group: capture
+    kind: script
+    command: lab/cic_replay/run_replay.sh
+    params:
+      - {name: out_dir, type: path, position: 1, required: true, help: Output directory}
+      - {name: pps, type: int, position: 2, default: "2000", help: Packets per second}
+  - id: cic-slice-chunks
+    title: Slice CIC pcaps into replay chunks
+    description: Cut CIC captures into replay pieces.
+    group: capture
+    kind: script
+    command: lab/cic_replay/slice_chunks.sh
+    params:
+      - {name: cic_dir, type: path, position: 1, required: true, help: Extracted CIC pcap directory}
+      - {name: out_dir, type: path, position: 2, required: true, help: Output directory}
+  - {id: campaign-ddos, title: Campaign DDoS phase, group: capture, kind: script, command: lab/campaign/ddos.sh, hidden: true}
+  - {id: campaign-flash-crowd, title: Campaign Flash Crowd phase, group: capture, kind: script, command: lab/campaign/flash_crowd.sh, hidden: true}
+  - {id: campaign-http-response, title: Campaign HTTP response probe, group: capture, kind: script, command: lab/campaign/http_response.sh, hidden: true}
+  - {id: campaign-normal, title: Campaign Normal phase, group: capture, kind: script, command: lab/campaign/normal.sh, hidden: true}
+
+  # ---- benchmark ----
+  - id: benchmark-live
+    title: Live benchmark (kernel and libpcap backends)
+    group: benchmark
+    kind: script
+    command: scripts/benchmark_live.sh
+    description: Drives the seven phase set against each capture backend and collects the session.
+    needs: [gateway, attacker, crowd, victim]
+    dangerous: true
+    params:
+      - {name: config, type: path, position: 1, required: true, default: scripts/benchmark_live.env, help: Benchmark config file}
+  - id: benchmark-fixed-threshold
+    title: Offline benchmark against a fixed threshold
+    description: Compare FLOD with a fixed threshold on saved data.
+    group: benchmark
+    kind: script
+    command: scripts/benchmark_fixed_threshold.py
+    params:
+      - {name: csv_path, type: path, position: 1, help: Training CSV (script default when empty)}
+      - {name: fixed_multiplier, type: float, flag: --fixed-multiplier, default: "3.0"}
+  - id: analyze-live-benchmark
+    title: Analyze a live benchmark session
+    description: Summarise a finished live benchmark.
+    group: benchmark
+    kind: script
+    command: scripts/analyze_live_benchmark.py
+    params:
+      - {name: directory, type: path, position: 1, required: true, help: Session or run directory}
+      - {name: zero_loss_capture_pct, type: float, flag: --zero-loss-capture-pct}
+      - {name: zero_loss_probe_pct, type: float, flag: --zero-loss-probe-pct}
+  - id: analyze-victim-metrics
+    title: Victim, client and host metrics
+    description: Summarise load on the victim and clients.
+    group: benchmark
+    kind: script
+    command: scripts/analyze_victim_metrics.py
+    params:
+      - {name: directory, type: path, position: 1, required: true, help: Session directory}
+      - {name: availability_drop, type: float, flag: --availability-drop}
+      - {name: latency_factor, type: float, flag: --latency-factor}
+      - {name: cpu_busy, type: float, flag: --cpu-busy}
+  - {id: bench-client-probe, title: Client probe, group: benchmark, kind: script, command: scripts/benchmark_client_probe.sh, hidden: true}
+  - {id: bench-host-sampler, title: Host sampler, group: benchmark, kind: script, command: scripts/benchmark_host_sampler.sh, hidden: true}
+  - {id: bench-latency-probe, title: Latency probe, group: benchmark, kind: script, command: scripts/benchmark_latency_probe.sh, hidden: true}
+  - {id: bench-limit-flood, title: Limit flood, group: benchmark, kind: script, command: scripts/benchmark_limit_flood.sh, hidden: true}
+  - {id: bench-mode-switch, title: Mode switch, group: benchmark, kind: script, command: scripts/benchmark_mode_switch.sh, hidden: true}
+  - {id: bench-system-sampler, title: System sampler, group: benchmark, kind: script, command: scripts/benchmark_system_sampler.sh, hidden: true}
+
+  # ---- validate ----
+  - id: validate-model-lifecycle
+    title: Validate the model lifecycle
+    description: Check model saving, gating and rollback.
+    group: validate
+    kind: script
+    command: scripts/validate_model_lifecycle.sh
+    params:
+      - {name: training_csv, type: path, position: 1, required: true}
+  - id: validate-rate-mean-cap
+    title: Validate the rate mean cap
+    description: Check the rate baseline cap.
+    group: validate
+    kind: script
+    command: scripts/validate_rate_mean_cap.sh
+    needs: [gateway, attacker, victim]
+    dangerous: true
+    params:
+      - {name: config, type: path, position: 1, required: true, default: scripts/validate_rate_mean_cap.env}
+  - id: validate-v11-drift
+    title: Validate baseline drift handling
+    description: Check that the baseline follows traffic changes.
+    group: validate
+    kind: script
+    command: scripts/validate_v11_drift.sh
+    needs: [gateway, attacker, victim]
+    dangerous: true
+    params:
+      - {name: config, type: path, position: 1, required: true, default: scripts/validate_v11_drift.env}
+
+  # ---- train and analyze ----
+  - id: train
+    title: Train models
+    description: Train the detection models from a training set.
+    group: train
+    kind: script
+    command: scripts/train.sh
+    params:
+      - {name: csv, type: path, flag: --csv, help: Training CSV}
+      - {name: which, type: choice, choices: [rf, if, sm, both, all], flag: --which, default: both}
+      - {name: defaults, type: bool, flag: --defaults, default: "true", help: Accept every default and ask nothing}
+  - id: calibrate
+    title: Calibrate sigma floors from the sensor journal
+    description: Measure sensor thresholds from live traffic.
+    group: train
+    kind: script
+    command: scripts/calibrate.py
+    dangerous: true
+    params:
+      - {name: windows, type: int, flag: --windows, default: "1000"}
+      - {name: since, type: str, flag: --since, default: now}
+      - {name: timeout, type: int, flag: --timeout, default: "60"}
+      - {name: poll, type: int, flag: --poll, default: "15"}
+      - {name: partial, type: bool, flag: --partial}
+      - {name: k, type: float, flag: --k}
+      - {name: margin, type: float, flag: --margin, default: "0.1"}
+      - {name: apply, type: bool, flag: --apply}
+      - {name: clear_baseline, type: bool, flag: --clear-baseline}
+      - {name: auto_debug, type: bool, flag: --auto-debug}
+      - {name: no_restart, type: bool, flag: --no-restart}
+      - {name: reset, type: bool, flag: --reset}
+  - id: label-from-benchmark
+    title: Label captures from a benchmark session
+    description: Turn benchmark captures into labelled rows.
+    group: train
+    kind: script
+    command: scripts/label_from_benchmark.py
+    params:
+      - {name: run, type: path, flag: --run, multiple: true, required: true}
+      - {name: capture, type: path, flag: --capture, multiple: true, required: true}
+      - {name: out, type: path, flag: --out, required: true}
+      - {name: labels, type: str, flag: --labels, default: "0,1"}
+      - {name: margin, type: float, flag: --margin}
+  - id: loso-scaled-validation
+    title: Leave-one-session-out validation (scaled)
+    description: Test the model on sessions it has not seen.
+    group: train
+    kind: script
+    command: scripts/loso_scaled_validation.py
+    params:
+      - {name: full_csv, type: path, position: 1, required: true}
+      - {name: generator_csv, type: path, position: 2, required: true}
+      - {name: exclude_autolabel_from_training, type: bool, flag: --exclude-autolabel-from-training}
+      - {name: feature_sets, type: str, flag: --feature-sets, default: "local,portable"}
+      - {name: sigma_exponents, type: str, flag: --sigma-exponents, default: "0.5"}
+      - {name: rate_z_floor_fraction, type: float, flag: --rate-z-floor-fraction}
+      - {name: models, type: str, flag: --models, default: "rf,if"}
+  - id: loso-isolation-forest-portable
+    title: Portable Isolation Forest validation
+    description: Test the portable outlier model the same way.
+    group: train
+    kind: script
+    command: scripts/loso_isolation_forest_portable.py
+    params:
+      - {name: csv_path, type: path, position: 1}
+  - id: scale-training-data
+    title: Scale a training CSV
+    description: Rescale a training set.
+    group: train
+    kind: script
+    command: scripts/scale_training_data.py
+    params:
+      - {name: input_csv, type: path, position: 1, required: true}
+      - {name: output_csv, type: path, position: 2, required: true}
+      - {name: rate_factor, type: float, flag: --rate-factor, default: "50.0"}
+      - {name: entropy_shift, type: float, flag: --entropy-shift, default: "0.3"}
+      - {name: noise_std, type: float, flag: --noise-std, default: "0.03"}
+      - {name: seed, type: int, flag: --seed, default: "42"}
+  - id: trim-ddos-class
+    title: Trim the DDoS class in a CSV
+    description: Cut the DDoS rows down to a set size.
+    group: train
+    kind: script
+    command: scripts/trim_ddos_class.py
+    dangerous: true
+    params:
+      - {name: csv_path, type: path, position: 1, required: true, help: Edited in place}
+      - {name: seed, type: int, flag: --seed, default: "42"}
+      - {name: dry_run, type: bool, flag: --dry-run, default: "true"}
+  - id: evaluate-against-scaled
+    title: Score a model against a held-out CSV
+    description: Score a model on a held-out set.
+    group: train
+    kind: script
+    command: scripts/evaluate_against_scaled.py
+    params:
+      - {name: model_path, type: path, position: 1, required: true}
+      - {name: eval_csv, type: path, position: 2, required: true}
+      - {name: feature_set, type: choice, choices: [local, portable], flag: --feature-set, default: local}
+  - id: generate-synthetic-data
+    title: Generate independent synthetic data
+    description: Create practice data.
+    group: train
+    kind: script
+    command: scripts/generate_independent_synthetic_data.py
+    params:
+      - {name: output_csv, type: path, position: 1, required: true}
+      - {name: total_rows, type: int, flag: --total-rows, default: "500000"}
+      - {name: seed, type: int, flag: --seed, default: "42"}
+
+  # ---- install and development ----
+  - id: install
+    title: Install FLOD as a service
+    group: install
+    kind: script
+    command: scripts/install.sh
+    description: Needs root. Start labctl with sudo to run this.
+    dangerous: true
+    params:
+      - {name: interface, type: str, flag: --interface}
+      - {name: egress_interface, type: str, flag: --egress-interface}
+      - {name: victim_ips, type: str, flag: --victim-ips}
+      - {name: victim_subnet, type: str, flag: --victim-subnet}
+      - {name: exclude_ips, type: str, flag: --exclude-ips}
+      - {name: capture_mode, type: choice, choices: [pcap, kernel], flag: --capture-mode, default: pcap}
+      - {name: auto_label_interval, type: str, flag: --auto-label-interval}
+      - {name: training_csv, type: path, flag: --training-csv}
+      - {name: retrain_interval, type: str, flag: --retrain-interval}
+      - {name: tuning_tag, type: str, flag: --tuning-tag}
+  - id: update
+    title: Update an installed FLOD
+    group: install
+    kind: script
+    command: scripts/update.sh
+    description: Needs root. Start labctl with sudo to run this.
+    dangerous: true
+    params:
+      - {name: no_toolchain_update, type: bool, flag: --no-toolchain-update}
+      - {name: no_service_restart, type: bool, flag: --no-service-restart}
+      - {name: auto_label_interval, type: str, flag: --auto-label-interval}
+      - {name: training_csv, type: path, flag: --training-csv}
+      - {name: tuning_tag, type: str, flag: --tuning-tag}
+      - {name: retrain_interval, type: str, flag: --retrain-interval}
+  - id: uninstall
+    title: Uninstall FLOD
+    group: install
+    kind: script
+    command: scripts/uninstall.sh
+    description: Needs root. Start labctl with sudo to run this.
+    dangerous: true
+    params:
+      - {name: remove_build, type: bool, flag: --remove-build}
+      - {name: remove_rust, type: bool, flag: --remove-rust}
+      - {name: assume_yes, type: bool, flag: --yes, default: "true", help: Skip the confirmation prompt}
+  - id: build-stage1
+    title: Build the sensor
+    description: Compile the sensor.
+    group: install
+    kind: script
+    command: scripts/build-stage1.sh
+    params:
+      - {name: with_ebpf, type: bool, flag: --with-ebpf}
+      - {name: no_ebpf, type: bool, flag: --no-ebpf}
+      - {name: update_toolchain, type: bool, flag: --update-toolchain}
+  - id: build-ebpf
+    title: Build the eBPF object
+    description: Compile the kernel program.
+    group: install
+    kind: script
+    command: scripts/build-ebpf.sh
+    params:
+      - {name: profile, type: choice, choices: [release, debug], position: 1, default: release}
+  - id: test-all
+    title: Run the project test suites
+    description: Run every test suite.
+    group: install
+    kind: script
+    command: scripts/test.sh
+    params:
+      - {name: which, type: choice, choices: [all, stage1, stage2, ebpf], position: 1, default: all}
+  - id: run-dev
+    title: Run Stage 1 and Stage 2 from the working copy
+    group: install
+    kind: script
+    command: scripts/run.sh
+    description: Needs root. Start labctl with sudo to run this.
+    dangerous: true
+    params:
+      - {name: interface, type: str, flag: --interface}
+      - {name: egress_interface, type: str, flag: --egress-interface}
+      - {name: targets, type: str, flag: --targets}
+      - {name: exclude_ips, type: str, flag: --exclude-ips}
+      - {name: capture_mode, type: choice, choices: [pcap, kernel], flag: --capture-mode, default: pcap}
+      - {name: multiplier, type: float, flag: --multiplier}
+      - {name: log_level, type: str, flag: --log-level}
+      - {name: max_sources, type: int, flag: --max-sources}
+      - {name: max_flows, type: int, flag: --max-flows}
+      - {name: max_protected_hosts, type: int, flag: --max-protected-hosts}
+      - {name: stage2, type: choice, choices: ["yes", "no"], flag: --stage2, default: "yes"}
+      - {name: defaults, type: bool, flag: --defaults, default: "true"}
+  - id: split-benchmark-pcap
+    title: Split a benchmark capture by phase
+    group: benchmark
+    kind: script
+    command: scripts/split_benchmark_pcap.py
+    description: Writes one file per traffic phase from a session capture.
+    params:
+      - {name: pcap, type: path, position: 1, required: true, help: Session capture file}
+      - {name: outdir, type: path, position: 2, required: true, help: Folder for the phase files}
+      - {name: boundaries, type: str, position: 3, required: true, multiple: true, help: "One per line, backend=path to phase_boundaries.tsv"}
+  - id: present
+    title: Walk through the FLOD pipeline
+    description: A guided tour of how detection works.
+    group: install
+    kind: script
+    command: scripts/present.py
+    params:
+      - {name: list, type: bool, flag: --list, default: "true"}
+      - {name: check, type: bool, flag: --check}
+      - {name: stage, type: str, flag: --stage}
+      - {name: no_color, type: bool, flag: --no-color, default: "true"}

@@ -141,6 +141,12 @@ scripts/test.sh
 ```
 
 
+## Lab Control
+
+`scripts/labctl.sh` starts a local web console on `127.0.0.1:8765` that runs the lab
+scripts, drives the lab VMs (libvirt, VirtualBox, VMware, QEMU) and shows the
+results. See [docs/labctl.md](docs/labctl.md).
+
 ## Documentation
 
 **[Wiki](https://github.com/DevInBlack001/ddos-reduction-system/wiki)**, for running the system:
@@ -170,6 +176,7 @@ scripts/test.sh
 | [Benchmark Results](docs/benchmark-results.md) | FLOD vs. a fixed threshold: hardware, methodology, full output |
 | [Live Benchmark](docs/benchmark-live-v1.3.0.md) | The seven phase traffic campaign against the deployed gateway |
 | [Backend Benchmark](docs/benchmark-backends.md) | Kernel and libpcap compared on throughput, bandwidth, packet latency, CPU, switching, and the gateway's limits |
+| [Lab Control](docs/labctl.md) | The local web console that runs the lab scripts and drives the lab VMs |
 | [Presentation](docs/presentation.md) | A terminal walkthrough of the pipeline, stage by stage |
 | [Lessons Learned](docs/lessons-learned.md) | Real bugs found during development, kept for what they generalize to |
 

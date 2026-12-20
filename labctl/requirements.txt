@@ -1,0 +1,7 @@
+# Pinned to exact versions, matching stage2/requirements.txt where shared.
+fastapi==0.141.1
+uvicorn==0.52.4
+PyYAML==6.0.3
+# Test only
+pytest==9.1.1
+httpx2==2.18.1
