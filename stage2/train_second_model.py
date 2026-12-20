@@ -311,6 +311,23 @@ def main():
         # promoted, so a rejected candidate leaves no value behind.
         cache_to_write = ("max_leaf_nodes", best_max_leaf_nodes)
 
+        # A sampled score near a gate threshold cannot decide the gate, so
+        # the remaining held out sessions are scored too.
+        if sampled_folds and model_registry.needs_full_evaluation(model_out, best_acc):
+            scored = set(scored_sessions)
+            remaining = [s for s in eligible_sessions if s not in scored]
+            print(f"[+] Sampled accuracy {best_acc:.3f} is near a gate threshold: "
+                  f"scoring the other {len(remaining)} held out sessions too.")
+            extra = joblib.Parallel(n_jobs=FOLD_WORKERS)(
+                joblib.delayed(_fit_one_fold)(sess_id, best_max_leaf_nodes) for sess_id in remaining
+            )
+            for y_true, y_pred in extra:
+                best_fold_true.extend(y_true)
+                best_fold_pred.extend(y_pred)
+            best_acc = float(np.mean(np.array(best_fold_true) == np.array(best_fold_pred)))
+            sampled_folds = None
+            print(f"[+] Full LOSO accuracy={best_acc:.3f} over {len(eligible_sessions)} sessions.")
+
         print(f"\n[+] Peak LOSO accuracy {peak_acc:.3f}. Selected max_leaf_nodes="
               f"{best_max_leaf_nodes} (LOSO accuracy={best_acc:.3f}), the simplest value "
               f"within {ACCURACY_TOLERANCE:.1%} of the peak, for the production model below.")

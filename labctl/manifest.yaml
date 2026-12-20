@@ -190,6 +190,24 @@ entries:
       - {name: which, type: choice, choices: [rf, if, sm, both, all], flag: --which, default: both}
       - {name: defaults, type: bool, flag: --defaults, default: "true", help: Accept every default and ask nothing}
       - {name: max_folds, type: int, flag: --max-folds, help: "Held out sessions a cached retrain scores (100 when empty, 0 for all)"}
+  - id: fetch-models
+    title: Fetch the portable starting models
+    description: Downloads the latest published portable models, checks their checksums and installs them when none exist.
+    group: train
+    kind: script
+    command: scripts/fetch_models.sh
+    params:
+      - {name: state_dir, type: path, flag: --state-dir, help: Model folder (/var/lib/flod when empty)}
+      - {name: force, type: bool, flag: --force, help: Replace models that already exist}
+  - id: publish-models
+    title: Publish the models as release assets
+    description: Attaches the three portable models and their checksums to a GitHub release for fresh installs.
+    group: train
+    kind: script
+    command: scripts/publish_models.sh
+    params:
+      - {name: model_dir, type: path, position: 1, required: true, help: Folder with the three models and their metadata}
+      - {name: tag, type: str, position: 2, required: true, help: "Release tag, for example models-1.14.0"}
   - id: calibrate
     title: Calibrate sigma floors from the sensor journal
     description: Measure sensor thresholds from live traffic.

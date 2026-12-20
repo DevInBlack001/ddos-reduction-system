@@ -341,6 +341,7 @@ Restart=on-failure
 RestartSec=5s
 Environment="PYTHONUNBUFFERED=1"
 Environment="FLOD_STATE_DIR=$STAGE2_STATE_DIR"
+Environment="FLOD_FEATURE_SET=portable"
 Environment="DB_PATH=$STAGE2_STATE_DIR/stage2.db"
 $STAGE2_TRAINING_ENV
 
@@ -365,6 +366,7 @@ Group=root
 WorkingDirectory=$STAGE2_INSTALL_DIR
 ExecStart=/bin/bash -c 'source "$STAGE2_INSTALL_DIR/venv/bin/activate" && exec python3 auto_label.py'
 Environment="FLOD_STATE_DIR=$STAGE2_STATE_DIR"
+Environment="FLOD_FEATURE_SET=portable"
 Nice=10
 CPUWeight=20
 IOSchedulingClass=idle
@@ -413,6 +415,7 @@ User=root
 Group=root
 WorkingDirectory=$STAGE2_INSTALL_DIR
 Environment="FLOD_STATE_DIR=$STAGE2_STATE_DIR"
+Environment="FLOD_FEATURE_SET=portable"
 Environment="MODEL_PATH=$STAGE2_STATE_DIR/ddos_rf_model.joblib"
 Environment="IF_MODEL_PATH=$STAGE2_STATE_DIR/ddos_if_model.joblib"
 Environment="SECOND_MODEL_PATH=$STAGE2_STATE_DIR/ddos_gb_model.joblib"

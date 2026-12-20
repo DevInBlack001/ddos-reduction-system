@@ -44,9 +44,13 @@ class AddPortableFeaturesTests(unittest.TestCase):
 
 
 class EnvironmentTests(unittest.TestCase):
-    def test_the_default_feature_set_is_local(self):
+    def test_the_default_feature_set_is_portable(self):
         with mock.patch.dict(os.environ, {}, clear=False):
             os.environ.pop("FLOD_FEATURE_SET", None)
+            self.assertEqual(pf.feature_set_from_env(), "portable")
+
+    def test_the_local_feature_set_can_still_be_selected(self):
+        with mock.patch.dict(os.environ, {"FLOD_FEATURE_SET": "local"}):
             self.assertEqual(pf.feature_set_from_env(), "local")
 
     def test_the_feature_set_is_case_insensitive(self):

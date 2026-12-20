@@ -12,6 +12,8 @@ import time
 
 import joblib
 
+import portable_features
+
 
 def prev_path_for(model_path):
     return f"{model_path}.prev"
@@ -34,7 +36,7 @@ def promote_model(model, model_path, meta=None):
         if os.path.exists(tmp):
             os.remove(tmp)
 
-    record = {"trained_at": time.time()}
+    record = {"trained_at": time.time(), "feature_set": portable_features.feature_set_from_env()}
     record.update(meta or {})
     meta_tmp = f"{meta_path_for(model_path)}.tmp"
     with open(meta_tmp, "w") as f:
@@ -50,6 +52,17 @@ def read_meta(model_path):
             return json.load(f)
     except (OSError, ValueError):
         return None
+
+
+def feature_set_mismatch(model_path, expected):
+    """A message when the model's recorded feature set differs from expected,
+    otherwise None. A model with no recorded feature set (trained before the
+    field existed) is not refused."""
+    recorded = (read_meta(model_path) or {}).get("feature_set")
+    if recorded is None or recorded == expected:
+        return None
+    return (f"'{model_path}' was trained with the '{recorded}' feature set but "
+            f"FLOD_FEATURE_SET is '{expected}'")
 
 
 def rollback(model_path):
@@ -77,25 +90,46 @@ def _env_float(name, default):
 DEFAULT_GATE_SAMPLE_MARGIN = 0.04
 
 
-def gate_decision(model_path, loso_acc, sampled=False):
+def needs_full_evaluation(model_path, loso_acc):
+    """True when an accuracy scored on a sample of the held out sessions lies
+    within FLOD_GATE_SAMPLE_MARGIN of a gate threshold (the floor, or the
+    deployed accuracy less the tolerance). A sample varies by a few points
+    between draws (about 3 on the lab set), so a figure that close cannot
+    decide the gate and the caller scores every session instead. A deployed
+    accuracy that was itself sampled widens the band by the same margin. A
+    figure clear of both thresholds is decisive and needs no rescoring."""
+    if os.environ.get("FLOD_SKIP_GATE") == "1" or not os.path.isfile(model_path):
+        return False
+    if loso_acc is None or loso_acc < 0:
+        return False
+    margin = _env_float("FLOD_GATE_SAMPLE_MARGIN", DEFAULT_GATE_SAMPLE_MARGIN)
+    floor = _env_float("FLOD_GATE_FLOOR", DEFAULT_GATE_FLOOR)
+    if abs(loso_acc - floor) < margin:
+        return True
+    prev = read_meta(model_path) or {}
+    prev_acc = prev.get("loso_acc")
+    if prev_acc is None:
+        return False
+    limit = prev_acc - _env_float("FLOD_GATE_TOLERANCE", DEFAULT_GATE_TOLERANCE)
+    band = margin * (2 if prev.get("sampled_folds") else 1)
+    return abs(loso_acc - limit) < band
+
+
+def gate_decision(model_path, loso_acc):
     """(passes, reason) for a candidate with the given session held out
     accuracy. A candidate passes when it clears FLOD_GATE_FLOOR and is within
     FLOD_GATE_TOLERANCE of the deployed model's recorded accuracy. A missing
     figure (unmeasured candidate, or no deployed metadata) passes, and so does
-    any candidate when no model is deployed yet. An accuracy scored on a
-    sample of the held out sessions varies by a few points between samples
-    (about 3 on the lab set), so both thresholds widen by
-    FLOD_GATE_SAMPLE_MARGIN when sampled is true.
-    FLOD_SKIP_GATE=1 disables the gate."""
+    any candidate when no model is deployed yet. FLOD_SKIP_GATE=1 disables the
+    gate."""
     if os.environ.get("FLOD_SKIP_GATE") == "1":
         return True, "gate skipped by FLOD_SKIP_GATE"
     if not os.path.isfile(model_path):
         return True, "no deployed model to protect"
     if loso_acc is None or loso_acc < 0:
         return True, "candidate accuracy not measured"
-    margin = _env_float("FLOD_GATE_SAMPLE_MARGIN", DEFAULT_GATE_SAMPLE_MARGIN) if sampled else 0.0
-    floor = _env_float("FLOD_GATE_FLOOR", DEFAULT_GATE_FLOOR) - margin
-    tolerance = _env_float("FLOD_GATE_TOLERANCE", DEFAULT_GATE_TOLERANCE) + margin
+    floor = _env_float("FLOD_GATE_FLOOR", DEFAULT_GATE_FLOOR)
+    tolerance = _env_float("FLOD_GATE_TOLERANCE", DEFAULT_GATE_TOLERANCE)
     if loso_acc < floor:
         return False, f"accuracy {loso_acc:.3f} is below the floor {floor:.3f}"
     prev = read_meta(model_path) or {}
@@ -143,8 +177,7 @@ def promote_if_passes(model, model_path, meta):
         ok, reason = outlier_gate_decision(
             model_path, meta.get("benign_outlier_rate"), meta.get("ddos_outlier_rate"))
     else:
-        ok, reason = gate_decision(model_path, meta.get("loso_acc"),
-                                   sampled=bool(meta.get("sampled_folds")))
+        ok, reason = gate_decision(model_path, meta.get("loso_acc"))
     if not ok:
         print(f"[-] Candidate not promoted: {reason}. Deployed model left in place.")
         return False

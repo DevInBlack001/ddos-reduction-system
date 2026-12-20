@@ -19,6 +19,7 @@ import time
 import fcntl
 
 import config
+import model_registry
 import storage
 import state
 import db
@@ -346,6 +347,9 @@ def run_ipc_receiver():
         clf = None
     else:
         try:
+            mismatch = model_registry.feature_set_mismatch(config.MODEL_PATH, config.FEATURE_SET)
+            if mismatch:
+                raise ValueError(mismatch)
             clf = storage.load_trusted_model(config.MODEL_PATH)
             # n_jobs=-1 from training is pickled into the model, but
             # inference here predicts one row at a time; parallelizing a
@@ -369,6 +373,9 @@ def run_ipc_receiver():
         if_clf = None
     else:
         try:
+            mismatch = model_registry.feature_set_mismatch(config.IF_MODEL_PATH, config.FEATURE_SET)
+            if mismatch:
+                raise ValueError(mismatch)
             if_clf = storage.load_trusted_model(config.IF_MODEL_PATH)
             if_clf.n_jobs = 1
             logging.info("[+] Isolation Forest loaded successfully.")
