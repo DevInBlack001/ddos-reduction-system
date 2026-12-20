@@ -15,6 +15,22 @@ minor bump adds a feature, milestones are numbered separately from tags.
   and reads results back with tables, charts and run comparison. Listens on
   `127.0.0.1:8765` with a per start token. With no `VMS=` in `lab/lab.conf` it
   lists the host's libvirt VMs. See `docs/labctl.md`.
+- Published lab data: 12 more datasets from the gateway VM under
+  `lab/vm_datasets/`, and a per-phase packet capture of the 19 Dec 2026 live
+  benchmark (both backends, 40 files) as assets of the GitHub release
+  `lab-datasets-20261219`. `scripts/split_benchmark_pcap.py` cuts a session
+  capture into per-phase files.
+
+### Changed
+
+- `.gitignore` tracks every CSV and pcap under `lab/`. `lab/raw/` and
+  `lab/lab.conf` stay ignored.
+
+### Fixed
+
+- The victim's HTTP fixture responder (`lab/campaign/http_response.sh`) now
+  reads the request before answering, so closing the connection no longer
+  resets it and truncates the response.
 
 ## 1.12.0, 2026-12-19
 

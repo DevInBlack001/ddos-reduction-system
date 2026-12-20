@@ -342,6 +342,82 @@ benchmark for recency purposes even when it tests a narrower question than
 an older session did; a run that returns real figures is read for whatever
 it shows, not skipped because its own write-up was scoped elsewhere.
 
+### 19 Dec 2026: release 1.12.0 on the gateway, with pcap recording
+
+Session `session_20261219T210704Z`, kernel then libpcap backend, one run
+each, on 1.12.0 freshly deployed to the gateway VM. Every phase ran for both
+backends: the seven base phases, then the six attack variants (`mixed`,
+`shapeb`, `syn_flood`, `mp_flood`, `single_mp`, `overlap`) each alone and
+with Normal traffic added. Both runs finished without error and the
+rollback restored the original configuration (`tuning.env` identical, both
+services active, XDP attached, both ipsets present).
+
+The gateway's ingress traffic was recorded for the whole session, 62.7
+million packets with a 96 byte snaplen, and is published as per-phase files
+(see `lab/README.md`).
+
+Calibration under each run's Normal traffic recommended the same rate floor
+and slightly different entropy floors:
+
+| | kernel | pcap |
+|-|-|-|
+| Rate floor (pps) | 5.5 | 5.5 |
+| Entropy floor | 0.0837 | 0.1169 |
+| Mean rate per target (pps) | 24.0 | 28.5 |
+| Calibration time (s) | 1,816 | 844 |
+| Restart to apply floors (s) | 6.3 | 5.2 |
+
+Clean traffic stayed quiet. In the Normal phase neither backend produced a
+DDoS verdict or an enforcement action. In the Flash Crowd phase the kernel
+run produced none, and the libpcap run produced 2 verdicts and 40 rate
+limits, the designed precaution on a concentrated crowd.
+
+The backends saw the same traffic. Interface throughput differed by less
+than 1% in nine of the 19 phases. The five phases beyond 6% are Flash Crowd
+and the `syn_flood` and `mp_flood` variants, where the generator itself does
+not repeat exactly: `syn_flood` read 60,427 pps on the kernel run and 67,080
+on the libpcap run, and `mp_flood` 71,633 and 58,439.
+
+Stage 1 used less CPU under the kernel backend in each of these phases:
+
+| Phase | kernel | pcap |
+|-|-|-|
+| `normal` | 0.2% | 1.2% |
+| `all_three` | 2.6% | 14.8% |
+| `attacker_syn_flood` | 31.2% | 41.2% |
+| `attacker_mp_flood` | 27.2% | 44.2% |
+
+Detection and enforcement in the attack phases (DDoS verdicts, then blocks
+and rate limits):
+
+| Phase | kernel | pcap |
+|-|-|-|
+| `attacker` | 34 verdicts, 75 blocks, 652 limits | 34 verdicts, 78 blocks, 599 limits |
+| `all_three` | 36 verdicts, 168 blocks, 659 limits | 92 verdicts, 173 blocks, 985 limits |
+| `attacker_syn_flood` | 40 verdicts, 278 blocks, 37 limits | 45 verdicts, 312 blocks, 3 limits |
+| `attacker_mp_flood` | 55 verdicts, 223 blocks, 57 limits | 45 verdicts, 56 blocks, 262 limits |
+| `attacker_overlap` | 139 verdicts, 0 blocks, 126 limits | 352 verdicts, 0 blocks, 296 limits |
+
+The `overlap` variant, whose sources mimic Normal traffic, was handled by
+rate limits and never by blocks on either backend. Attack phases after the
+first inherit blocks from earlier ones, since a block lasts an hour, so the
+`normal_attacker_syn_flood` and `normal_attacker_mp_flood` phases show no new
+verdicts.
+
+Time to first block was under two seconds on both backends in four of the
+attack phases that reported one. Three differ between the backends and are
+one run each, so they are not a measured difference: `attacker_syn_flood`
+(16.0 s kernel, 4.9 s libpcap), `attacker_mp_flood` (7.0 s and 10.8 s) and
+`attacker_single_mp` (0.4 s and 30.4 s). The detection consistency
+percentage reads low in the flood phases and the DDoS verdict share exceeds
+100% in the `overlap` phases; see [Known Gaps](known-gaps.md).
+
+Three problems with the lab itself cost two aborted starts before this run:
+the victim's listeners and the generators' source aliases were gone after the
+lab VMs had been shut off, the victim's HTTP responder reset connections
+because it never read the request (fixed in `lab/campaign/http_response.sh`),
+and an interrupted run left samplers running on the gateway.
+
 ### 15 Dec 2026: does the gateway matter, and detection agreement
 
 Session `session_20261215T182327Z`, three backends (`off`, kernel, pcap)
