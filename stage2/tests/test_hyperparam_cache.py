@@ -54,5 +54,59 @@ class HyperparamCacheTests(unittest.TestCase):
             self.assertEqual(json.load(f), {"max_depth": 5})
 
 
+class SampleFoldsTests(unittest.TestCase):
+    def labels(self, n0, n1, n2):
+        out, sid = {}, 0
+        for label, n in ((0, n0), (1, n1), (2, n2)):
+            for _ in range(n):
+                out[sid] = label
+                sid += 1
+        return out
+
+    def test_fewer_sessions_than_the_cap_are_all_kept(self):
+        labels = self.labels(5, 5, 5)
+        self.assertEqual(hyperparam_cache.sample_folds(labels, 100), sorted(labels))
+
+    def test_zero_cap_keeps_every_session(self):
+        labels = self.labels(50, 50, 50)
+        self.assertEqual(hyperparam_cache.sample_folds(labels, 0), sorted(labels))
+
+    def test_a_capped_sample_stays_near_the_cap(self):
+        picked = hyperparam_cache.sample_folds(self.labels(300, 300, 171), 100)
+        self.assertLessEqual(len(picked), 103)
+        self.assertGreaterEqual(len(picked), 97)
+
+    def test_each_label_keeps_its_share_and_at_least_one_fold(self):
+        labels = self.labels(2, 700, 69)
+        picked = hyperparam_cache.sample_folds(labels, 50)
+        counts = {l: sum(1 for s in picked if labels[s] == l) for l in (0, 1, 2)}
+        self.assertGreaterEqual(counts[0], 1)
+        self.assertGreater(counts[1], counts[2])
+
+    def test_the_sample_is_spread_across_a_labels_sessions(self):
+        labels = self.labels(0, 0, 100)
+        picked = hyperparam_cache.sample_folds(labels, 10)
+        self.assertLess(min(picked), 10)
+        self.assertGreater(max(picked), 89)
+
+    def test_the_same_sessions_give_the_same_sample(self):
+        labels = self.labels(40, 80, 40)
+        self.assertEqual(hyperparam_cache.sample_folds(labels, 30),
+                         hyperparam_cache.sample_folds(dict(labels), 30))
+
+    def test_the_cap_comes_from_the_environment_with_a_default(self):
+        old = os.environ.pop("FLOD_LOSO_MAX_FOLDS", None)
+        try:
+            self.assertEqual(hyperparam_cache.resolve_max_folds(), hyperparam_cache.DEFAULT_MAX_FOLDS)
+            os.environ["FLOD_LOSO_MAX_FOLDS"] = "40"
+            self.assertEqual(hyperparam_cache.resolve_max_folds(), 40)
+            os.environ["FLOD_LOSO_MAX_FOLDS"] = "junk"
+            self.assertEqual(hyperparam_cache.resolve_max_folds(), hyperparam_cache.DEFAULT_MAX_FOLDS)
+        finally:
+            os.environ.pop("FLOD_LOSO_MAX_FOLDS", None)
+            if old is not None:
+                os.environ["FLOD_LOSO_MAX_FOLDS"] = old
+
+
 if __name__ == "__main__":
     unittest.main()

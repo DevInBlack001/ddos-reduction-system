@@ -36,6 +36,43 @@ def read_cached(model_path, key):
     return data.get(key)
 
 
+DEFAULT_MAX_FOLDS = 100
+
+
+def resolve_max_folds():
+    """Most held out sessions a reuse run scores. FLOD_LOSO_MAX_FOLDS
+    overrides the default (100, a starting point, not a proven value); 0 or a
+    negative value scores every session."""
+    raw = os.environ.get("FLOD_LOSO_MAX_FOLDS")
+    if raw is None:
+        return DEFAULT_MAX_FOLDS
+    try:
+        return int(raw)
+    except ValueError:
+        return DEFAULT_MAX_FOLDS
+
+
+def sample_folds(session_labels, max_folds):
+    """Pick at most max_folds sessions to hold out, in proportion to each
+    label's share and spread evenly across that label's sessions in id order
+    (ids follow capture time). Every label keeps at least one fold. The pick
+    is deterministic, so two runs on the same sessions score the same folds.
+    session_labels maps session id to label; returns the chosen ids sorted."""
+    ids = sorted(session_labels)
+    if max_folds <= 0 or len(ids) <= max_folds:
+        return ids
+    by_label = {}
+    for sid in ids:
+        by_label.setdefault(session_labels[sid], []).append(sid)
+    chosen = []
+    for sessions in by_label.values():
+        want = max(1, round(max_folds * len(sessions) / len(ids)))
+        want = min(want, len(sessions))
+        step = len(sessions) / want
+        chosen.extend(sessions[int(i * step + step / 2)] for i in range(want))
+    return sorted(chosen)
+
+
 def write_cached(model_path, key, value):
     path = cache_path_for(model_path)
     data = {}

@@ -23,6 +23,9 @@ minor bump adds a feature, milestones are numbered separately from tags.
 
 ### Changed
 
+- A retrain that reuses a cached hyperparameter scores at most
+  `FLOD_LOSO_MAX_FOLDS` held out sessions (default 100, 0 for all) instead of
+  every session, in `train.py` and `train_second_model.py`.
 - `.gitignore` tracks every CSV and pcap under `lab/`. `lab/raw/` and
   `lab/lab.conf` stay ignored.
 
