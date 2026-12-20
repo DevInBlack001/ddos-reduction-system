@@ -642,6 +642,14 @@ if [[ -d "$STAGE2_DIR" ]]; then
     DB_PATH="$STAGE2_STATE_DIR/stage2.db" \
         "$STAGE2_INSTALL_DIR/venv/bin/python" "$STAGE2_INSTALL_DIR/setup_admin.py"
 
+    # Portable starting models from the latest models-* release, only when
+    # none are installed yet. A failed download is not fatal: Stage 2 runs in
+    # passive mode until a model is trained or fetched.
+    if [[ "${FLOD_SKIP_MODEL_DOWNLOAD:-0}" != "1" ]]; then
+        "$SCRIPT_DIR/fetch_models.sh" --state-dir "$STAGE2_STATE_DIR" ||
+            warn "Could not fetch the portable models. Train them with scripts/train.sh or run scripts/fetch_models.sh later."
+    fi
+
     success "Stage 2 installed: code and venv in $STAGE2_INSTALL_DIR, state in $STAGE2_STATE_DIR."
 else
     warn "Stage 2 directory not found at $STAGE2_DIR. Skipping."
@@ -828,6 +836,7 @@ Environment="PYTHONUNBUFFERED=1"
 # config.py's FLOD_STATE_DIR comment. DB_PATH is set explicitly alongside
 # it because setup_admin.py and config.py resolve it independently.
 Environment="FLOD_STATE_DIR=$STAGE2_STATE_DIR"
+Environment="FLOD_FEATURE_SET=portable"
 Environment="DB_PATH=$STAGE2_STATE_DIR/stage2.db"
 $STAGE2_TRAINING_ENV
 
@@ -853,6 +862,7 @@ Group=root
 WorkingDirectory=$STAGE2_INSTALL_DIR
 ExecStart=/bin/bash -c 'source "$STAGE2_INSTALL_DIR/venv/bin/activate" && exec python3 auto_label.py'
 Environment="FLOD_STATE_DIR=$STAGE2_STATE_DIR"
+Environment="FLOD_FEATURE_SET=portable"
 Nice=10
 CPUWeight=20
 IOSchedulingClass=idle
@@ -900,6 +910,7 @@ User=root
 Group=root
 WorkingDirectory=$STAGE2_INSTALL_DIR
 Environment="FLOD_STATE_DIR=$STAGE2_STATE_DIR"
+Environment="FLOD_FEATURE_SET=portable"
 Environment="MODEL_PATH=$STAGE2_STATE_DIR/ddos_rf_model.joblib"
 Environment="IF_MODEL_PATH=$STAGE2_STATE_DIR/ddos_if_model.joblib"
 Environment="SECOND_MODEL_PATH=$STAGE2_STATE_DIR/ddos_gb_model.joblib"
