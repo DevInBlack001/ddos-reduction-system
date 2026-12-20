@@ -84,21 +84,31 @@ class GateTests(unittest.TestCase):
         ok, _ = model_registry.gate_decision(self.path, 0.95)
         self.assertFalse(ok)
 
-    def test_a_sampled_candidate_gets_the_margin_on_the_tolerance(self):
-        model_registry.promote_model({"v": 1}, self.path, {"loso_acc": 0.95})
-        self.assertFalse(model_registry.gate_decision(self.path, 0.91)[0])
-        self.assertTrue(model_registry.gate_decision(self.path, 0.91, sampled=True)[0])
-
-    def test_a_sampled_candidate_gets_the_margin_on_the_floor(self):
+    def test_a_sampled_score_near_the_floor_needs_a_full_evaluation(self):
         model_registry.promote_model({"v": 1}, self.path, {})
-        self.assertFalse(model_registry.gate_decision(self.path, 0.88)[0])
-        self.assertTrue(model_registry.gate_decision(self.path, 0.88, sampled=True)[0])
+        self.assertTrue(model_registry.needs_full_evaluation(self.path, 0.888))
+        self.assertTrue(model_registry.needs_full_evaluation(self.path, 0.93))
 
-    def test_sampled_folds_in_the_metadata_turn_the_margin_on(self):
-        model_registry.promote_model({"v": 1}, self.path, {"loso_acc": 0.95})
-        saved = model_registry.promote_if_passes(
-            {"v": 2}, self.path, {"loso_acc": 0.91, "sampled_folds": 100})
-        self.assertTrue(saved)
+    def test_a_sampled_score_clear_of_the_floor_is_decisive(self):
+        model_registry.promote_model({"v": 1}, self.path, {})
+        self.assertFalse(model_registry.needs_full_evaluation(self.path, 0.97))
+        self.assertFalse(model_registry.needs_full_evaluation(self.path, 0.80))
+
+    def test_a_sampled_score_near_the_deployed_limit_needs_a_full_evaluation(self):
+        model_registry.promote_model({"v": 1}, self.path, {"loso_acc": 0.99})
+        self.assertTrue(model_registry.needs_full_evaluation(self.path, 0.95))
+        self.assertFalse(model_registry.needs_full_evaluation(self.path, 0.85))
+
+    def test_a_sampled_deployed_accuracy_widens_the_band(self):
+        model_registry.promote_model({"v": 1}, self.path, {"loso_acc": 0.99, "sampled_folds": 100})
+        self.assertTrue(model_registry.needs_full_evaluation(self.path, 0.915))
+
+    def test_nothing_deployed_needs_no_full_evaluation(self):
+        self.assertFalse(model_registry.needs_full_evaluation(self.path, 0.90))
+
+    def test_the_gate_applies_no_margin_to_a_borderline_score(self):
+        model_registry.promote_model({"v": 1}, self.path, {})
+        self.assertFalse(model_registry.gate_decision(self.path, 0.888)[0])
 
     def test_unmeasured_candidate_passes(self):
         self.assertTrue(model_registry.gate_decision(self.path, None)[0])

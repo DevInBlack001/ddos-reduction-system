@@ -804,9 +804,14 @@ Since 1.13.0 that scoring uses at most `FLOD_LOSO_MAX_FOLDS` held out
 sessions (default 100, 0 for all, or `scripts/train.sh --max-folds`), which
 brought the RandomForest run to 6 minutes 30 seconds on the same 771
 sessions. The sample is proportional per label and stable as captures are
-added. Its accuracy differs from the full evaluation by a few points, so the
-gate widens its floor and tolerance by `FLOD_GATE_SAMPLE_MARGIN` (default
-0.04) for a sampled candidate. See [Known Gaps](known-gaps.md).
+added. Its accuracy differs from the full evaluation by a few points (on the
+lab set one sample gave 0.937 and another 0.888 against 0.916 for all 771
+sessions), so the gate does not decide on a sampled figure that lies within
+`FLOD_GATE_SAMPLE_MARGIN` (default 0.04, a starting point) of the floor or of
+the deployed accuracy less the tolerance. In that case the run scores the
+remaining held out sessions as well and gates on the full figure, which costs
+the full evaluation time only when the sample is borderline. A figure clear of
+both thresholds decides on the sample. The gate itself applies no margin.
 
 ### The merge ledger and merge warnings
 

@@ -6,6 +6,17 @@ Notable changes to the FLOD System, starting from this file's introduction at
 in this repository's own contribution conventions: a patch bump is a fix, a
 minor bump adds a feature, milestones are numbered separately from tags.
 
+## Unreleased
+
+### Changed
+
+- The promotion gate no longer applies a margin to a sampled score. A sampled
+  accuracy within `FLOD_GATE_SAMPLE_MARGIN` (default 0.04) of the floor or of
+  the deployed accuracy less the tolerance now triggers a full evaluation of
+  the remaining held out sessions in `train.py` and `train_second_model.py`,
+  and the gate decides on the full figure. This closes the known gap from
+  1.13.0 and replaces its looser gate.
+
 ## 1.13.0, 2026-12-20
 
 ### Added
