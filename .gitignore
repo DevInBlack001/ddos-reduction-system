@@ -70,6 +70,10 @@ training_data/
 *.parquet
 *.pcap
 *.pcapng
+# The lab datasets are published so others can reproduce the results.
+!lab/**/*.csv
+!lab/**/*.pcap
+!lab/**/*.pcapng
 conf_mat.md
 # Runtime / IPC artefacts
 
@@ -260,24 +264,9 @@ scripts/*.env
 # Thesis synopsis drafts
 /synopsis/
 lab/lab.conf
+# Unsplit captures stay local; the per-phase files under lab/pcaps/ are published.
+lab/raw/
 lab/campaign_training.csv
-
-# Published lab artifacts: a real campaign capture and the canonical merged
-# training set, kept so others can validate against the same data this
-# project trains on, despite the blanket *.csv/*.pcap ignores above.
-!lab/training_data_merged_v6_20261211.csv
-!lab/campaign_training_run1.csv
-!lab/campaign_training_run1_clean.csv
-!lab/campaign_training_run2.csv
-!lab/campaign_training_run3.csv
-!lab/campaign_training_clean_normal_fc.csv
-!lab/campaign_training_ddos_rerun.csv
-!lab/campaign_training_fc12_rerun.csv
-!lab/campaign_training_slowloris_rerun.csv
-!lab/extra_ddos_training.csv
-!lab/extra_entropy_training.csv
-!lab/extra_legit_training.csv
-!lab/flod_lab_capture.pcap
 
 # labctl runtime data and venv
 runs/
