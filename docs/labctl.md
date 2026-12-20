@@ -30,7 +30,7 @@ from the address bar after loading. Restart the script to get a new link.
 |-|-|
 | Overview | Machines online, tools ready, what is running now, the last run |
 | Machines | Start, stop, snapshot, restore and force stop each VM |
-| Playbooks | Every lab script as a card. Run opens a short form |
+| Playbooks | Every lab script as a card, with search and group filters, a short description and the last run status. Run opens a short form |
 | Results | Past runs, their tables and charts, and a comparison of two runs |
 | Settings | Tool check, connection test per machine, edit `lab.conf` |
 
@@ -40,8 +40,11 @@ stopped. Each run is kept under `runs/<time>-<id>/` with `log.txt`,
 
 ## Machines and backends
 
-Machines are defined in `lab/lab.conf`. When it lists none (no `VMS=` line), labctl
-lists the libvirt VMs on this host, skipping names that start with `flare`. See `lab/lab.conf.example` for one block
+Machines are defined in `lab/lab.conf`. With no `VMS=` line, labctl lists the
+libvirt VMs on this host, skipping names that start with `flare`. Detection
+covers libvirt only. VirtualBox, VMware and QEMU machines must be listed in
+`VMS=`, and once `VMS=` is set only those machines show, with no libvirt
+detection. See `lab/lab.conf.example` for one block
 per backend.
 
 | Driver | Tool | Notes |
