@@ -11,6 +11,7 @@ every cycle made retrain wall time grow without bound; this cache makes
 every cycle after the first a single fit at the already-chosen value
 instead, unless FLOD_FORCE_RESWEEP=1 asks for a fresh sweep.
 """
+import hashlib
 import json
 import os
 
@@ -54,23 +55,36 @@ def resolve_max_folds():
 
 def sample_folds(session_labels, max_folds):
     """Pick at most max_folds sessions to hold out, in proportion to each
-    label's share and spread evenly across that label's sessions in id order
-    (ids follow capture time). Every label keeps at least one fold. The pick
-    is deterministic, so two runs on the same sessions score the same folds.
-    session_labels maps session id to label; returns the chosen ids sorted."""
-    ids = sorted(session_labels)
-    if max_folds <= 0 or len(ids) <= max_folds:
-        return ids
+    label's share. Every label keeps at least one fold. Within a label the
+    sessions with the lowest hash of their key are taken, so a session
+    chosen once stays chosen as more sessions arrive, and a candidate and the
+    model it replaces are mostly scored on the same sessions. Use a key that
+    does not change when sessions are added, such as the session's start time.
+    session_labels maps key to label; returns the chosen keys sorted."""
+    keys = sorted(session_labels)
+    if max_folds <= 0 or len(keys) <= max_folds:
+        return keys
     by_label = {}
-    for sid in ids:
-        by_label.setdefault(session_labels[sid], []).append(sid)
+    for key in keys:
+        by_label.setdefault(session_labels[key], []).append(key)
     chosen = []
-    for sessions in by_label.values():
-        want = max(1, round(max_folds * len(sessions) / len(ids)))
-        want = min(want, len(sessions))
-        step = len(sessions) / want
-        chosen.extend(sessions[int(i * step + step / 2)] for i in range(want))
+    for members in by_label.values():
+        want = max(1, round(max_folds * len(members) / len(keys)))
+        ranked = sorted(members, key=lambda k: hashlib.sha256(repr(k).encode()).hexdigest())
+        chosen.extend(ranked[:want])
     return sorted(chosen)
+
+
+def sample_sessions(df, eligible_sessions, label_col):
+    """sample_folds over a training frame: sessions are keyed by their start
+    time, which stays the same when later captures renumber the session ids.
+    Returns the chosen session ids."""
+    start = df.groupby("session_id")["timestamp"].min()
+    label = df.groupby("session_id")[label_col].first()
+    by_start = {float(start[s]): s for s in eligible_sessions}
+    labels = {float(start[s]): int(label[s]) for s in eligible_sessions}
+    chosen = sample_folds(labels, resolve_max_folds())
+    return sorted(by_start[k] for k in chosen)
 
 
 def write_cached(model_path, key, value):

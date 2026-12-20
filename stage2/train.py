@@ -371,6 +371,7 @@ def main():
     best_depth = 5  # undocumented-data fallback if LOSO can't run at all below
     best_acc = -1.0
     cache_to_write = None
+    sampled_folds = None
     best_fold_true, best_fold_pred, best_per_session = [], [], []
 
     if not eligible_sessions:
@@ -414,9 +415,9 @@ def main():
         # FLOD_LOSO_MAX_FOLDS, so the run does not grow with the session count.
         scored_sessions = eligible_sessions
         if len(CANDIDATE_MAX_DEPTHS) == 1:
-            labels = {s: int(df.loc[df["session_id"] == s, LABEL_COL].iloc[0]) for s in eligible_sessions}
-            scored_sessions = hyperparam_cache.sample_folds(labels, hyperparam_cache.resolve_max_folds())
+            scored_sessions = hyperparam_cache.sample_sessions(df, eligible_sessions, LABEL_COL)
             if len(scored_sessions) < len(eligible_sessions):
+                sampled_folds = len(scored_sessions)
                 print(f"[+] Scoring {len(scored_sessions)} of {len(eligible_sessions)} held out "
                       "sessions (FLOD_LOSO_MAX_FOLDS=0 scores all).")
 
@@ -514,6 +515,7 @@ def main():
         "script": "train.py", "rows": int(len(df)), "csv_rows": csv_rows,
         "max_depth": int(best_depth),
         "loso_acc": float(best_acc) if best_acc >= 0 else None,
+        "sampled_folds": sampled_folds,
     })
     if promoted and cache_to_write:
         hyperparam_cache.write_cached(model_out, *cache_to_write)

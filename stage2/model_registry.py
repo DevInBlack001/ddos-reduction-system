@@ -74,12 +74,18 @@ def _env_float(name, default):
         return default
 
 
-def gate_decision(model_path, loso_acc):
+DEFAULT_GATE_SAMPLE_MARGIN = 0.04
+
+
+def gate_decision(model_path, loso_acc, sampled=False):
     """(passes, reason) for a candidate with the given session held out
     accuracy. A candidate passes when it clears FLOD_GATE_FLOOR and is within
     FLOD_GATE_TOLERANCE of the deployed model's recorded accuracy. A missing
     figure (unmeasured candidate, or no deployed metadata) passes, and so does
-    any candidate when no model is deployed yet.
+    any candidate when no model is deployed yet. An accuracy scored on a
+    sample of the held out sessions varies by a few points between samples
+    (about 3 on the lab set), so both thresholds widen by
+    FLOD_GATE_SAMPLE_MARGIN when sampled is true.
     FLOD_SKIP_GATE=1 disables the gate."""
     if os.environ.get("FLOD_SKIP_GATE") == "1":
         return True, "gate skipped by FLOD_SKIP_GATE"
@@ -87,8 +93,9 @@ def gate_decision(model_path, loso_acc):
         return True, "no deployed model to protect"
     if loso_acc is None or loso_acc < 0:
         return True, "candidate accuracy not measured"
-    floor = _env_float("FLOD_GATE_FLOOR", DEFAULT_GATE_FLOOR)
-    tolerance = _env_float("FLOD_GATE_TOLERANCE", DEFAULT_GATE_TOLERANCE)
+    margin = _env_float("FLOD_GATE_SAMPLE_MARGIN", DEFAULT_GATE_SAMPLE_MARGIN) if sampled else 0.0
+    floor = _env_float("FLOD_GATE_FLOOR", DEFAULT_GATE_FLOOR) - margin
+    tolerance = _env_float("FLOD_GATE_TOLERANCE", DEFAULT_GATE_TOLERANCE) + margin
     if loso_acc < floor:
         return False, f"accuracy {loso_acc:.3f} is below the floor {floor:.3f}"
     prev = read_meta(model_path) or {}
@@ -136,7 +143,8 @@ def promote_if_passes(model, model_path, meta):
         ok, reason = outlier_gate_decision(
             model_path, meta.get("benign_outlier_rate"), meta.get("ddos_outlier_rate"))
     else:
-        ok, reason = gate_decision(model_path, meta.get("loso_acc"))
+        ok, reason = gate_decision(model_path, meta.get("loso_acc"),
+                                   sampled=bool(meta.get("sampled_folds")))
     if not ok:
         print(f"[-] Candidate not promoted: {reason}. Deployed model left in place.")
         return False

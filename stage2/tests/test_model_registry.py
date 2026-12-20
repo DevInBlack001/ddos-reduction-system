@@ -84,6 +84,22 @@ class GateTests(unittest.TestCase):
         ok, _ = model_registry.gate_decision(self.path, 0.95)
         self.assertFalse(ok)
 
+    def test_a_sampled_candidate_gets_the_margin_on_the_tolerance(self):
+        model_registry.promote_model({"v": 1}, self.path, {"loso_acc": 0.95})
+        self.assertFalse(model_registry.gate_decision(self.path, 0.91)[0])
+        self.assertTrue(model_registry.gate_decision(self.path, 0.91, sampled=True)[0])
+
+    def test_a_sampled_candidate_gets_the_margin_on_the_floor(self):
+        model_registry.promote_model({"v": 1}, self.path, {})
+        self.assertFalse(model_registry.gate_decision(self.path, 0.88)[0])
+        self.assertTrue(model_registry.gate_decision(self.path, 0.88, sampled=True)[0])
+
+    def test_sampled_folds_in_the_metadata_turn_the_margin_on(self):
+        model_registry.promote_model({"v": 1}, self.path, {"loso_acc": 0.95})
+        saved = model_registry.promote_if_passes(
+            {"v": 2}, self.path, {"loso_acc": 0.91, "sampled_folds": 100})
+        self.assertTrue(saved)
+
     def test_unmeasured_candidate_passes(self):
         self.assertTrue(model_registry.gate_decision(self.path, None)[0])
         self.assertTrue(model_registry.gate_decision(self.path, -1.0)[0])
