@@ -189,6 +189,7 @@ entries:
       - {name: csv, type: path, flag: --csv, help: Training CSV}
       - {name: which, type: choice, choices: [rf, if, sm, both, all], flag: --which, default: both}
       - {name: defaults, type: bool, flag: --defaults, default: "true", help: Accept every default and ask nothing}
+      - {name: max_folds, type: int, flag: --max-folds, help: "Held out sessions a cached retrain scores (100 when empty, 0 for all)"}
   - id: calibrate
     title: Calibrate sigma floors from the sensor journal
     description: Measure sensor thresholds from live traffic.

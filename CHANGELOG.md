@@ -6,7 +6,7 @@ Notable changes to the FLOD System, starting from this file's introduction at
 in this repository's own contribution conventions: a patch bump is a fix, a
 minor bump adds a feature, milestones are numbered separately from tags.
 
-## Unreleased
+## 1.13.0, 2026-12-20
 
 ### Added
 
@@ -25,7 +25,13 @@ minor bump adds a feature, milestones are numbered separately from tags.
 
 - A retrain that reuses a cached hyperparameter scores at most
   `FLOD_LOSO_MAX_FOLDS` held out sessions (default 100, 0 for all) instead of
-  every session, in `train.py` and `train_second_model.py`.
+  every session, in `train.py` and `train_second_model.py`. The sample is
+  proportional per label and chosen by a hash of each session's start time, so
+  it stays stable as captures are added. `scripts/train.sh --max-folds` and a
+  field on the Train playbook set it.
+- The promotion gate widens its floor and tolerance by
+  `FLOD_GATE_SAMPLE_MARGIN` (default 0.04) for a candidate scored on a
+  sample, and the model metadata records `sampled_folds`.
 - `.gitignore` tracks every CSV and pcap under `lab/`. `lab/raw/` and
   `lab/lab.conf` stay ignored.
 

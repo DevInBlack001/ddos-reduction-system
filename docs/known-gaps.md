@@ -182,17 +182,22 @@ nonlinearly against a label. Open.
 A cached hyperparameter skips the sweep, and the run then scores the cached
 value on at most `FLOD_LOSO_MAX_FOLDS` held out sessions (default 100, a
 starting point, 0 scores all) before it fits the final model. The sample is
-proportional to each label's sessions and spread across capture time, so
-the same sessions give the same sample. Before the cap, scoring all 771
-sessions took 59 minutes for the RandomForest in the simulated lab
-environment; the same run with the cap took 6 minutes 37 seconds in total.
-The sampled accuracy was 0.937 against 0.916 for the full evaluation, a gap
-as large as the gate's own tolerance (0.02). The promotion gate compares this
-sampled accuracy with the deployed model's recorded accuracy, which came from
-a full or a sampled run, so a candidate can pass or fail on sampling noise.
-Raising `FLOD_LOSO_MAX_FOLDS` narrows the gap, and a run with
-`FLOD_FORCE_RESWEEP=1` scores every session. Open: scoring the same sampled
-sessions for the deployed model, so the gate compares like with like.
+proportional to each label's sessions, and a session is chosen by a hash of
+its start time, so a chosen session stays chosen as captures are added.
+Before the cap, scoring all 771 sessions took 59 minutes for the
+RandomForest in the simulated lab environment; with the cap the whole run
+took 6 minutes 30 seconds.
+
+A sample scores differently from the full evaluation. On the lab set the full
+evaluation gave 0.916, one 100 session sample gave 0.937 and another gave
+0.888, so a sample moves about 3 points either way, more than the gate's
+tolerance (0.02). A sampled candidate is therefore gated with both the
+floor and the tolerance widened by `FLOD_GATE_SAMPLE_MARGIN` (default 0.04, a
+starting point), and the model's metadata records `sampled_folds`. The margin
+makes the gate looser for these runs, so a weak candidate can pass on a lucky
+sample. Raising `FLOD_LOSO_MAX_FOLDS` narrows the noise, and a run with
+`FLOD_FORCE_RESWEEP=1` scores every session. Open: the deployed model's
+accuracy on the same sample, so the gate needs no margin.
 
 ## Two benchmark report figures need a different reading
 

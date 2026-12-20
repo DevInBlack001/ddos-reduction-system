@@ -83,11 +83,13 @@ class SampleFoldsTests(unittest.TestCase):
         self.assertGreaterEqual(counts[0], 1)
         self.assertGreater(counts[1], counts[2])
 
-    def test_the_sample_is_spread_across_a_labels_sessions(self):
-        labels = self.labels(0, 0, 100)
-        picked = hyperparam_cache.sample_folds(labels, 10)
-        self.assertLess(min(picked), 10)
-        self.assertGreater(max(picked), 89)
+    def test_a_chosen_session_stays_chosen_when_more_sessions_arrive(self):
+        labels = {float(i): i % 3 for i in range(600)}
+        before = set(hyperparam_cache.sample_folds(labels, 60))
+        grown = dict(labels)
+        grown.update({float(i): i % 3 for i in range(600, 660)})
+        after = set(hyperparam_cache.sample_folds(grown, 60))
+        self.assertGreaterEqual(len(before & after), 50)
 
     def test_the_same_sessions_give_the_same_sample(self):
         labels = self.labels(40, 80, 40)
