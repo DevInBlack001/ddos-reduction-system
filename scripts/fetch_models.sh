@@ -53,7 +53,7 @@ for tool in curl python3 sha256sum; do
 done
 
 if [[ -z "$TAG" ]]; then
-    TAG="$(curl -fsSL --max-time 30 "https://api.github.com/repos/$REPO/releases?per_page=50" |
+    TAG="$(curl -fsSL --retry 3 --retry-all-errors --max-time 60 "https://api.github.com/repos/$REPO/releases?per_page=50" |
         python3 -I -c '
 import json, re, sys
 for r in json.load(sys.stdin):
@@ -72,7 +72,7 @@ WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 BASE="https://github.com/$REPO/releases/download/$TAG"
 for f in SHA256SUMS "${MODELS[@]}" $(printf '%s.meta.json ' "${MODELS[@]}"); do
-    curl -fsSL --max-time 300 -o "$WORK/$f" "$BASE/$f" || { echo "[-] Could not download $f." >&2; exit 1; }
+    curl -fsSL --retry 3 --retry-all-errors --max-time 300 -o "$WORK/$f" "$BASE/$f" || { echo "[-] Could not download $f." >&2; exit 1; }
 done
 
 (cd "$WORK" && sha256sum --check --quiet SHA256SUMS) || { echo "[-] Checksum mismatch, nothing installed." >&2; exit 1; }
