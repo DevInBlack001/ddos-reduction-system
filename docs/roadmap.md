@@ -5,6 +5,12 @@ V1 through V5 shipped as 0.1 through 0.5, with patches up to 0.5.5 closing the
 0.x line. V6 ships as 1.0.0, because it changes the architecture rather than
 adding to it.
 
+A fix is a patch bump and a feature is a minor bump. The major version moves
+to 2.0.0 at the first change an operator must act on to upgrade: the IPC wire
+format, the model or feature set contract, configuration or command line
+flags, or the database schema. The likely first candidates are V13 and V14.
+The wiki is reworked for 2.x when that happens.
+
 Each milestone is developed on its own branch and merged into master once it
 works, and the tag follows the merge.
 
