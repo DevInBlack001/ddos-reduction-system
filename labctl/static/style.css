@@ -179,3 +179,18 @@ details > summary { cursor: pointer; color: #93a1b4; }
   nav a[aria-current] { border-bottom-color: #3d8bfd; }
   main { padding: 16px 16px 90px; }
 }
+
+.toolbar { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 4px; }
+.toolbar .grow { flex: 1; min-width: 220px; max-width: 360px; }
+.filters { display: flex; gap: 6px; flex-wrap: wrap; }
+button.filter { border-radius: 999px; padding: 4px 12px; background: transparent; color: #93a1b4; }
+button.filter.on { background: #15202e; color: #ffffff; border-color: #3d8bfd; }
+.count { color: #6f7f93; font-size: 12px; margin-left: 2px; }
+.card { border-top: 3px solid #2a3647; }
+.card.g-capture { border-top-color: #3d8bfd; }
+.card.g-benchmark { border-top-color: #a371f7; }
+.card.g-validate { border-top-color: #2fbf71; }
+.card.g-train { border-top-color: #e6a23c; }
+.card.g-install { border-top-color: #6f7f93; }
+.chip.warn { background: #2a2112; color: #efb04f; }
+.card .foot a { text-decoration: none; }

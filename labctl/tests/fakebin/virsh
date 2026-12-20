@@ -6,6 +6,7 @@ cmd="${1:-}"; shift || true
 if [ -n "${FAKE_FAIL:-}" ]; then echo "$FAKE_FAIL" >&2; exit 1; fi
 state_file="${FAKE_STATE:-/dev/null}"
 case "$cmd" in
+  list) printf 'fedora\nattacker\n\nflare-win10\n\n' ;;
   domstate) cat "$state_file" 2>/dev/null || echo "shut off" ;;
   start) echo running > "$state_file"; echo "Domain '$1' started" ;;
   shutdown|destroy) echo "shut off" > "$state_file"; echo "Domain '$1' is being shutdown" ;;

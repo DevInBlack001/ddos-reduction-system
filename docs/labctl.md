@@ -40,7 +40,8 @@ stopped. Each run is kept under `runs/<time>-<id>/` with `log.txt`,
 
 ## Machines and backends
 
-Machines are defined in `lab/lab.conf`. See `lab/lab.conf.example` for one block
+Machines are defined in `lab/lab.conf`. When it lists none (no `VMS=` line), labctl
+lists the libvirt VMs on this host, skipping names that start with `flare`. See `lab/lab.conf.example` for one block
 per backend.
 
 | Driver | Tool | Notes |
