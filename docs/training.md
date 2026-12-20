@@ -800,6 +800,14 @@ sessions, a RandomForest retrain took 6h26m for the full 11 depth sweep and
 sweep and 13 minutes with a cached leaf count of 7. The Isolation Forest
 sweep took seconds both ways.
 
+Since 1.13.0 that scoring uses at most `FLOD_LOSO_MAX_FOLDS` held out
+sessions (default 100, 0 for all, or `scripts/train.sh --max-folds`), which
+brought the RandomForest run to 6 minutes 30 seconds on the same 771
+sessions. The sample is proportional per label and stable as captures are
+added. Its accuracy differs from the full evaluation by a few points, so the
+gate widens its floor and tolerance by `FLOD_GATE_SAMPLE_MARGIN` (default
+0.04) for a sampled candidate. See [Known Gaps](known-gaps.md).
+
 ### The merge ledger and merge warnings
 
 Every merge from the Auto Label page appends an entry to
