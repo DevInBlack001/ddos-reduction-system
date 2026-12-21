@@ -108,10 +108,18 @@ on; re-running `scripts/install.sh` or `scripts/update.sh` refreshes the
 installed copy from it. See [Security](docs/security.md) for why.
 
 The installer also downloads the published portable starting models from the
-latest `models-*` release into `/var/lib/flod` (checksummed, and only when none
-exist). They were trained in the simulated lab environment, so they are a
-starting point: the retrain timer replaces them with models trained on your own
-traffic. `scripts/fetch_models.sh` runs the download on its own.
+latest [`models-*` release](https://github.com/DevInBlack001/ddos-reduction-system/releases/tag/models-1.14.0)
+into `/var/lib/flod` (signed and checksummed, and only when none exist). They
+were trained in the simulated lab environment, so they are a starting point: the
+retrain timer replaces them with models trained on your own traffic.
+`scripts/fetch_models.sh` runs the download on its own.
+
+The data they were trained on is published too. The training set is
+[`lab/training_data_merged_v6_20261211.csv`](lab/training_data_merged_v6_20261211.csv)
+in this repository, and the other lab datasets and packet captures are in the
+[`lab-datasets-20261219` release](https://github.com/DevInBlack001/ddos-reduction-system/releases/tag/lab-datasets-20261219).
+Both releases link to each other, and [Training](docs/training.md) describes the
+columns and labels.
 
 The dashboard is on port 8000, over HTTPS once the installer's self signed
 certificate is in place. Full instructions, including the network layout

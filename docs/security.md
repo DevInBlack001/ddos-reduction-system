@@ -60,6 +60,17 @@ Upgrading a pre-existing install with real models on disk needs `sudo
 scripts/train.sh` to retrain them directly into `/var/lib/flod`, or a
 manual, verified copy as root.
 
+The published starting models are signed. `fetch_models.sh` installs a release
+only when its `SHA256SUMS` carries a valid ed25519 signature from the key pinned
+in `scripts/models_allowed_signers`, checked with `ssh-keygen -Y verify`, and
+every file matches a checksum in that list. Replacing release assets on GitHub
+does not produce a valid signature, so it cannot get a model onto a host. The
+private signing key must stay off the gateways and off GitHub.
+`FLOD_ALLOW_UNSIGNED_MODELS=1` overrides the check and leaves only the
+checksums, which catch a corrupt download and nothing else. Models trained on the
+host itself are not signed: they are written by a root process into a root
+owned directory, which the ownership checks on load already cover.
+
 ## Transport and Authentication
 
 The console serves over HTTPS when a certificate is present, and the installer

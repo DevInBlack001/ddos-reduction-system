@@ -13,10 +13,17 @@
 #   --tag <TAG>         A specific models-* release (default: the newest)
 #   --force             Replace models that already exist
 #
+# The release's SHA256SUMS must carry a signature (SHA256SUMS.sig) made with
+# the project key listed in scripts/models_allowed_signers, checked by
+# verify_models.sh. FLOD_ALLOW_UNSIGNED_MODELS=1 installs an unsigned release
+# after a warning.
+#
 # Exit status: 0 installed or already present, 1 nothing installed.
 
 set -euo pipefail
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ALLOWED_SIGNERS="$SCRIPT_DIR/models_allowed_signers"
 STATE_DIR="${FLOD_STATE_DIR:-/var/lib/flod}"
 REPO="DevInBlack001/ddos-reduction-system"
 TAG=""
@@ -29,7 +36,7 @@ while [[ $# -gt 0 ]]; do
         --repo)      REPO="$2"; shift 2 ;;
         --tag)       TAG="$2"; shift 2 ;;
         --force)     FORCE=1; shift ;;
-        -h|--help)   sed -n '2,17p' "$0"; exit 0 ;;
+        -h|--help)   sed -n '2,22p' "$0"; exit 0 ;;
         *) echo "Unknown option: $1" >&2; exit 1 ;;
     esac
 done
@@ -71,6 +78,10 @@ echo "[+] Fetching the portable models from release $TAG of $REPO."
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 BASE="https://github.com/$REPO/releases/download/$TAG"
+SIGNED=1
+if ! curl -fsSL --proto '=https' --retry 3 --retry-all-errors --max-time 60 -o "$WORK/SHA256SUMS.sig" "$BASE/SHA256SUMS.sig"; then
+    rm -f "$WORK/SHA256SUMS.sig"; SIGNED=0
+fi
 for f in SHA256SUMS "${MODELS[@]}" $(printf '%s.meta.json ' "${MODELS[@]}"); do
     curl -fsSL --proto '=https' --retry 3 --retry-all-errors --max-time 300 -o "$WORK/$f" "$BASE/$f" || { echo "[-] Could not download $f." >&2; exit 1; }
 done
@@ -79,7 +90,15 @@ for f in "${MODELS[@]}" $(printf '%s.meta.json ' "${MODELS[@]}"); do
     grep -qE "^[0-9a-f]{64}  $f\$" "$WORK/SHA256SUMS" ||
         { echo "[-] $f is not listed in SHA256SUMS, nothing installed." >&2; exit 1; }
 done
-(cd "$WORK" && sha256sum --check --quiet SHA256SUMS) || { echo "[-] Checksum mismatch, nothing installed." >&2; exit 1; }
+if [[ $SIGNED -eq 1 ]] && bash "$SCRIPT_DIR/verify_models.sh" "$WORK" "$ALLOWED_SIGNERS"; then
+    :
+elif [[ "${FLOD_ALLOW_UNSIGNED_MODELS:-0}" == "1" ]]; then
+    echo "[!] The release is not verified against the project signing key. Continuing because FLOD_ALLOW_UNSIGNED_MODELS=1; the checksums only catch a corrupt download." >&2
+    (cd "$WORK" && sha256sum --check --quiet SHA256SUMS) || { echo "[-] Checksum mismatch, nothing installed." >&2; exit 1; }
+else
+    echo "[-] The release is not signed by the project key, nothing installed. Set FLOD_ALLOW_UNSIGNED_MODELS=1 to install it anyway." >&2
+    exit 1
+fi
 
 for m in "${MODELS[@]}"; do
     python3 -I -c '
