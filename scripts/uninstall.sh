@@ -163,9 +163,19 @@ info "Cleaning up Netfilter rules and ipset list..."
 if command -v iptables &>/dev/null; then
     iptables -D INPUT -m set --match-set ddos_blocklist src -j DROP 2>/dev/null || true
     iptables -D FORWARD -m set --match-set ddos_blocklist src -j DROP 2>/dev/null || true
+    # The rate limit rules carry an operator configurable packets per second
+    # value, so they are found by listing the chains rather than rebuilt.
+    for chain in INPUT FORWARD; do
+        while read -ra rule; do
+            [[ "${rule[0]:-}" == "-A" ]] || continue
+            rule[0]="-D"
+            iptables "${rule[@]}" 2>/dev/null || true
+        done < <(iptables -S "$chain" 2>/dev/null | grep -F -- "--match-set ddos_ratelimit")
+    done
 fi
 if command -v ipset &>/dev/null; then
     ipset destroy ddos_blocklist 2>/dev/null || true
+    ipset destroy ddos_ratelimit 2>/dev/null || true
 fi
 success "Firewall rules and ipsets cleaned."
 

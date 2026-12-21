@@ -6,6 +6,24 @@ Notable changes to the FLOD System, starting from this file's introduction at
 in this repository's own contribution conventions: a patch bump is a fix, a
 minor bump adds a feature, milestones are numbered separately from tags.
 
+## 1.14.1, 2026-12-21
+
+First set of fixes from the 1.14.0 security review.
+
+### Fixed
+
+- The installed Stage 1 binary no longer carries file capabilities. The service
+  unit grants them to the service account, and a binary any local user could run
+  with `CAP_BPF` could load a program of their own. `install.sh` and `update.sh`
+  remove capabilities left by earlier releases.
+- `fetch_models.sh` refuses a release whose `SHA256SUMS` does not list every
+  model and metadata file, and downloads over HTTPS only.
+- `publish_models.sh` no longer marks a models release as the latest release.
+- SMTP alerts verify the server certificate when upgrading with STARTTLS.
+- `uninstall.sh` removes the `ddos_ratelimit` rules and set, which it left behind.
+- The retrain log's summary line reports the full evaluation figure as the peak
+  after a borderline sample is rescored.
+
 ## 1.14.0, 2026-12-20
 
 ### Added

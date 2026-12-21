@@ -6,6 +6,7 @@ happened.
 """
 
 import queue
+import ssl
 import unittest
 from unittest import mock
 
@@ -146,6 +147,28 @@ class SendTelegramAlertTests(unittest.TestCase):
             ok, err = alerts.send_telegram_alert("hello")
         self.assertFalse(ok)
         self.assertNotIn("123:ABC", err)
+
+
+class SendEmailAlertTests(unittest.TestCase):
+    def setUp(self):
+        self._real_get_config = alerts.config.get_alerts_config
+
+    def tearDown(self):
+        alerts.config.get_alerts_config = self._real_get_config
+
+    def test_starttls_uses_a_context_that_verifies_the_server_certificate(self):
+        alerts.config.get_alerts_config = lambda: {
+            "email_enabled": True, "smtp_username": "ops@example.org",
+            "smtp_app_password": "pw", "email_recipients": ["noc@example.org"],
+            "smtp_host": "mail.example.org", "smtp_port": 587,
+        }
+        with mock.patch("alerts.smtplib.SMTP") as smtp:
+            server = smtp.return_value.__enter__.return_value
+            ok, err = alerts.send_email_alert("subject", "body")
+        self.assertTrue(ok, err)
+        context = server.starttls.call_args.kwargs["context"]
+        self.assertEqual(context.verify_mode, ssl.CERT_REQUIRED)
+        self.assertTrue(context.check_hostname)
 
 
 class SendWebhookAlertTests(unittest.TestCase):

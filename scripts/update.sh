@@ -497,15 +497,12 @@ fi
 # Reapply CAP_NET_RAW capability
 # =============================================================================
 if command -v setcap &>/dev/null; then
-    # The setcap capability is stored in the inode extended attributes.
-    # Replacing the binary clears them, we must reapply after every update.
-    # The kernel backend also needs to load programs and attach them. The
-    # systemd unit grants these ambiently; setcap covers running by hand.
-    setcap cap_net_raw,cap_bpf,cap_net_admin,cap_perfmon+ep "$INSTALL_DIR/$BINARY_NAME" 2>/dev/null \
-        || setcap cap_net_raw+ep "$INSTALL_DIR/$BINARY_NAME"
-    success "Capabilities reapplied."
-else
-    warn "setcap not found. Run the binary as root."
+    # The binary carries no file capabilities: the systemd unit grants them to
+    # the service account at exec time, and a binary any local user can run
+    # with CAP_BPF could load a program of their own. Any capability left by
+    # an earlier release is removed.
+    setcap -r "$INSTALL_DIR/$BINARY_NAME" 2>/dev/null || true
+    success "File capabilities cleared, the service unit grants them."
 fi
 
 # =============================================================================

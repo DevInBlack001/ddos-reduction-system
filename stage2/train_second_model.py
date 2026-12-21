@@ -325,6 +325,7 @@ def main():
                 best_fold_true.extend(y_true)
                 best_fold_pred.extend(y_pred)
             best_acc = float(np.mean(np.array(best_fold_true) == np.array(best_fold_pred)))
+            peak_acc = best_acc  # a single candidate, so the full figure is also its peak
             sampled_folds = None
             print(f"[+] Full LOSO accuracy={best_acc:.3f} over {len(eligible_sessions)} sessions.")
 

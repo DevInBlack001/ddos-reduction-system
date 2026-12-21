@@ -228,8 +228,9 @@ got. Generic mode is correct but costs more per packet, so a measurement taken
 in it is not a measurement of the driver path.
 
 Loading and attaching need `CAP_BPF` and `CAP_NET_ADMIN`, which the service
-unit grants. Running the binary by hand needs root or the same capabilities via
-`setcap`.
+unit grants. The installed binary carries no file capabilities (since 1.14.1,
+because a binary any local user can run with `CAP_BPF` could load a program of
+their own), so running it by hand needs `sudo`.
 
 Neither the programs nor the qdisc go away when the process exits.
 `scripts/uninstall.sh` detaches both.
