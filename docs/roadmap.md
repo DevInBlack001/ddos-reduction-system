@@ -126,6 +126,36 @@ last, not because they are the hardest, but because neither has a path to
 validate against yet: V18 needs a second gateway to test federation with,
 V19 needs mirror/SPAN-capable hardware.
 
+Four security milestones come first, in this order, ahead of V12 except where
+noted. They separate three properties that are easy to run together: data
+integrity (can someone modify the datasets without detection), model integrity
+(can a compromised model reach enforcement), and datapath integrity (can
+someone manipulate, bypass or disrupt the XDP enforcement). A checksum covers
+only the first, and a poisoned dataset still has a valid checksum when the
+poisoning happens before the hash. Each milestone adds its own
+`scripts/validate_*.sh` adversarial experiment with a measurable outcome.
+
+- **Training data trust.** A provenance record for every dataset (session,
+  sensor version, label source, reviewer, checksum), the raw captures kept
+  unchanged, and trusted, candidate and rejected tiers so an automatically
+  labelled sample never becomes trusted because two models agree. Then
+  statistical screens for poisoning: distribution drift, label consistency,
+  class balance and unusual concentrations of near identical samples.
+  Builds on the merge ledger and the staged capture files. Not started.
+- **Model integrity.** A signed manifest for published and deployed models,
+  verified at load, and research into a serialization that cannot execute code
+  on load (the models are joblib files today). Builds on the `models-*` release
+  assets and the promotion gate. Not started.
+- **Parser hardening.** Safe handling of IPv4 fragments, IPv6 extension
+  headers and unsupported packets in both capture backends, with malformed
+  header tests. Touches the same capture code as V13 and V16. Not started.
+- **Datapath integrity.** Access control on the BPF maps and pinned objects,
+  restrictions on who can load or attach programs, validation of user space
+  updates to enforcement maps, and logging of every enforcement change. Placed
+  just before V14, because V14's XDP block path makes that map enforcement
+  critical, and V17 raises the stakes again. Starts with checking how Stage 1
+  pins its maps today. Not started.
+
 - **V12, loss-aware rate and entropy correction.** Measures receive-path
   packet loss (free from libpcap's `pcap_stats()`, a small new per-CPU
   counter for the kernel backend) and uses it to down-weight lossy windows
