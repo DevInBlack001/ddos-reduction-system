@@ -14,6 +14,17 @@ entries:
     params:
       - {name: conf, type: path, position: 1, default: lab/lab.conf, help: Lab configuration file}
       - {name: csv_out, type: path, position: 2, default: lab/campaign_training.csv, help: Where the capture CSV is written}
+  - id: run-ttl-campaign
+    title: Capture TTL diverse Normal and Flash Crowd sessions
+    group: capture
+    kind: script
+    command: lab/run_ttl_campaign.sh
+    description: Captures six Normal and six Flash Crowd sessions whose sources each have their own TTL (about 90 minutes).
+    needs: [gateway, crowd, victim]
+    dangerous: true
+    params:
+      - {name: conf, type: path, position: 1, default: lab/lab.conf, help: Lab configuration file}
+      - {name: csv_out, type: path, position: 2, default: lab/ttl_training.csv, help: Where the capture CSV is written}
   - id: rerun-ddos-only
     title: Rerun the DDoS block only
     description: Capture the DDoS traffic again.
@@ -99,6 +110,7 @@ entries:
   - {id: campaign-flash-crowd, title: Campaign Flash Crowd phase, group: capture, kind: script, command: lab/campaign/flash_crowd.sh, hidden: true}
   - {id: campaign-http-response, title: Campaign HTTP response probe, group: capture, kind: script, command: lab/campaign/http_response.sh, hidden: true}
   - {id: campaign-normal, title: Campaign Normal phase, group: capture, kind: script, command: lab/campaign/normal.sh, hidden: true}
+  - {id: campaign-ttl, title: Campaign TTL diverse phase, group: capture, kind: script, command: lab/campaign/ttl.sh, hidden: true}
 
   # ---- benchmark ----
   - id: benchmark-live
@@ -199,9 +211,18 @@ entries:
     params:
       - {name: state_dir, type: path, flag: --state-dir, help: Model folder (/var/lib/flod when empty)}
       - {name: force, type: bool, flag: --force, help: Replace models that already exist}
+  - id: verify-models
+    title: Verify a downloaded model release
+    description: Checks the signature on SHA256SUMS against the project key, then every file against its checksum.
+    group: train
+    kind: script
+    command: scripts/verify_models.sh
+    params:
+      - {name: dir, type: path, position: 1, required: true, help: Folder with the release files and SHA256SUMS.sig}
+      - {name: allowed_signers, type: path, position: 2, default: scripts/models_allowed_signers, help: Allowed signers file with the public key}
   - id: publish-models
     title: Publish the models as release assets
-    description: Attaches the three portable models and their checksums to a GitHub release for fresh installs.
+    description: Signs SHA256SUMS with the key in FLOD_SIGNING_KEY and attaches the three portable models, their checksums and the signature to a GitHub release.
     group: train
     kind: script
     command: scripts/publish_models.sh

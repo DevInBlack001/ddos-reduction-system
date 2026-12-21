@@ -1,0 +1,76 @@
+#!/usr/bin/env python3
+"""Normal browsing traffic where every source address has its own TTL.
+
+Usage: ttl_normal TARGETS_FILE SOURCES_FILE DURATION_SECONDS [USERS]
+
+Each simulated user picks a source address and a target, then requests pages
+with 1 to 5 seconds between requests. A source keeps one TTL for the whole
+run (a client OS base value minus a hop count), so the TTL variance across
+the window is non-zero while the rate stays in the Normal band.
+"""
+
+import random
+import socket
+import sys
+import threading
+import time
+
+import requests
+import urllib3
+from requests.adapters import HTTPAdapter
+
+TTL_BASES = (64, 128, 255, 60)
+PATHS = ["/", "/", "/", "/", "/", "/index.html", "/index.html"]
+
+
+class SourceAdapter(HTTPAdapter):
+    def __init__(self, source_ip, ttl, *args, **kwargs):
+        self.source_ip = source_ip
+        self.ttl = ttl
+        super().__init__(*args, **kwargs)
+
+    def init_poolmanager(self, *args, **kwargs):
+        kwargs["source_address"] = (self.source_ip, 0)
+        options = list(urllib3.connection.HTTPConnection.default_socket_options)
+        options.append((socket.IPPROTO_IP, socket.IP_TTL, self.ttl))
+        kwargs["socket_options"] = options
+        super().init_poolmanager(*args, **kwargs)
+
+
+def user(source_ip, ttl, targets, stop_time):
+    session = requests.Session()
+    session.mount("http://", SourceAdapter(source_ip, ttl))
+    target = random.choice(targets)
+    while time.time() < stop_time:
+        try:
+            session.get(f"http://{target}{random.choice(PATHS)}", timeout=3.0)
+        except requests.RequestException:
+            pass
+        time.sleep(random.uniform(1.0, 5.0))
+
+
+def read_lines(path):
+    with open(path) as f:
+        return [line.strip() for line in f if line.strip()]
+
+
+def main():
+    targets = read_lines(sys.argv[1])
+    sources = read_lines(sys.argv[2])
+    stop_time = time.time() + float(sys.argv[3])
+    users = int(sys.argv[4]) if len(sys.argv) > 4 else 100
+    ttls = {s: random.choice(TTL_BASES) - random.randint(0, 8) for s in sources}
+    threads = []
+    for i in range(users):
+        source = sources[i % len(sources)]
+        threads.append(threading.Thread(
+            target=user, args=(source, ttls[source], targets, stop_time), daemon=True))
+    for t in threads:
+        t.start()
+        time.sleep(0.1)
+    for t in threads:
+        t.join()
+
+
+if __name__ == "__main__":
+    main()
