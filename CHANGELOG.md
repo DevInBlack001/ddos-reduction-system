@@ -6,6 +6,21 @@ Notable changes to the FLOD System, starting from this file's introduction at
 in this repository's own contribution conventions: a patch bump is a fix, a
 minor bump adds a feature, milestones are numbered separately from tags.
 
+## 1.14.3, 2026-12-21
+
+Third set of fixes from the 1.14.0 security review.
+
+### Fixed
+
+- `update.sh` restarts the services that were running when it fails after
+  stopping them, so a failed update no longer leaves the gateway unprotected.
+
+### Added
+
+- The dashboard sends `X-Content-Type-Options`, `X-Frame-Options`,
+  `Referrer-Policy` and a `Content-Security-Policy` limited to framing,
+  plugins and the base URL.
+
 ## 1.14.2, 2026-12-21
 
 Second set of fixes from the 1.14.0 security review.

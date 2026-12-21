@@ -62,6 +62,21 @@ app.mount(
 # middleware can't be registered on an APIRouter).
 app.middleware("http")(auth.auth_middleware)
 
+SECURITY_HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "no-referrer",
+    "Content-Security-Policy": "frame-ancestors 'none'; object-src 'none'; base-uri 'self'",
+}
+
+
+@app.middleware("http")
+async def add_security_headers(request, call_next):
+    response = await call_next(request)
+    for name, value in SECURITY_HEADERS.items():
+        response.headers.setdefault(name, value)
+    return response
+
 app.include_router(auth.router)
 app.include_router(api.router)
 app.include_router(reports.router)

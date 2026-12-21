@@ -153,6 +153,21 @@ else
     warn "systemctl not found; skipping service stop."
 fi
 
+# A failure after the stop would leave the gateway unprotected, so bring back
+# whatever was running. The installed files may be the old ones; the point is
+# that enforcement keeps running until the failure is fixed.
+restart_on_failure() {
+    local status=$?
+    trap - EXIT
+    if [[ $status -ne 0 ]] && command -v systemctl &>/dev/null; then
+        warn "Update failed (exit $status). Restarting the services that were running."
+        $SERVICE2_WAS_ACTIVE && systemctl start "$SERVICE2_NAME" 2>/dev/null || true
+        $SERVICE1_WAS_ACTIVE && systemctl start "$SERVICE_NAME" 2>/dev/null || true
+    fi
+    exit "$status"
+}
+trap restart_on_failure EXIT
+
 # =============================================================================
 # Rebuild Stage 1 and, if the kernel backend is already deployed, its eBPF
 # object
@@ -508,6 +523,7 @@ fi
 # =============================================================================
 # Restart the services (optional)
 # =============================================================================
+trap - EXIT
 if $RESTART_SERVICE; then
     if $SERVICE2_WAS_ACTIVE; then
         info "Restarting $SERVICE2_NAME..."
