@@ -8,6 +8,7 @@ import json
 import os
 import subprocess
 import unittest
+from unittest import mock
 
 import _support
 from _support import FakeCompleted, RecordingRun, make_logs_db, reset_db_module, temp_path, unlink
@@ -123,6 +124,31 @@ class BlockIpTests(EnforcementTestCase):
     def test_a_whitelisted_ip_is_never_blocked(self):
         self.write_json(self.whitelist, ["198.51.100.9"])
         enforcement.block_ip("198.51.100.9", victim_ip="192.0.2.3")
+        self.assertEqual(self.run.calls, [])
+
+    def test_a_whitelist_range_covers_every_address_in_it(self):
+        self.write_json(self.whitelist, ["198.51.100.0/24"])
+        enforcement.block_ip("198.51.100.77", victim_ip="192.0.2.3")
+        self.assertEqual(self.run.calls, [])
+
+    def test_a_protected_host_is_never_blocked(self):
+        self.write_json(self.victims, [{"ip": "192.0.2.3", "active": True}])
+        enforcement.block_ip("192.0.2.3", victim_ip="192.0.2.3")
+        self.assertEqual(self.run.calls, [])
+
+    def test_an_address_of_the_gateway_is_never_blocked(self):
+        with mock.patch.object(enforcement, "_local_addresses", return_value=frozenset({"192.0.2.1"})):
+            enforcement.block_ip("192.0.2.1", victim_ip="192.0.2.3")
+        self.assertEqual(self.run.calls, [])
+
+    def test_loopback_and_unspecified_addresses_are_never_blocked(self):
+        for addr in ("127.0.0.1", "0.0.0.0", "::1", "224.0.0.1"):
+            enforcement.block_ip(addr, victim_ip="192.0.2.3")
+        self.assertEqual(self.run.calls, [])
+
+    def test_a_protected_host_is_never_rate_limited(self):
+        self.write_json(self.victims, [{"ip": "192.0.2.3", "active": True}])
+        enforcement.ratelimit_ip("192.0.2.3", victim_ip="192.0.2.3")
         self.assertEqual(self.run.calls, [])
 
     def test_a_whitelisted_ip_produces_no_incident_record(self):

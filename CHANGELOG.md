@@ -6,6 +6,18 @@ Notable changes to the FLOD System, starting from this file's introduction at
 in this repository's own contribution conventions: a patch bump is a fix, a
 minor bump adds a feature, milestones are numbered separately from tags.
 
+## 1.14.2, 2026-12-21
+
+Second set of fixes from the 1.14.0 security review.
+
+### Fixed
+
+- Enforcement refuses to block or rate limit a protected host, an address of
+  the gateway, or a loopback, unspecified, multicast or link local address, so a
+  forged source address can no longer turn it against them.
+- Whitelist entries accept CIDR ranges and IPv6 addresses. Before, only an
+  exact string match counted.
+
 ## 1.14.1, 2026-12-21
 
 First set of fixes from the 1.14.0 security review.

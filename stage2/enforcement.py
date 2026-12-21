@@ -5,6 +5,7 @@ and victim-IP resolution.
 
 import os
 import json
+import ipaddress
 import time
 import subprocess
 import logging
@@ -226,6 +227,72 @@ def setup_ipset():
         logging.warning(f"[-] Could not setup/verify ipset or iptables: {e}")
 
 
+_LOCAL_ADDR_TTL = 60.0
+_local_addr_cache = (0.0, frozenset())
+
+
+def _local_addresses():
+    """Addresses configured on this machine, cached for a minute."""
+    global _local_addr_cache
+    stamp, cached = _local_addr_cache
+    if time.time() - stamp < _LOCAL_ADDR_TTL:
+        return cached
+    found = set()
+    try:
+        last = None
+        with open("/proc/net/fib_trie") as handle:
+            for line in handle:
+                text = line.strip()
+                if text.startswith("|--"):
+                    last = text[3:].strip()
+                elif text.startswith("/32") and text.endswith("host LOCAL") and last:
+                    found.add(last)
+    except OSError:
+        pass
+    try:
+        with open("/proc/net/if_inet6") as handle:
+            for line in handle:
+                raw = line.split()[0]
+                found.add(str(ipaddress.IPv6Address(int(raw, 16))))
+    except (OSError, ValueError, IndexError):
+        pass
+    _local_addr_cache = (time.time(), frozenset(found))
+    return _local_addr_cache[1]
+
+
+def _in_networks(addr, entries):
+    """True when addr equals or falls inside any entry (address or CIDR)."""
+    for entry in entries:
+        try:
+            if addr in ipaddress.ip_network(str(entry).strip(), strict=False):
+                return True
+        except ValueError:
+            continue
+    return False
+
+
+def never_enforce_reason(ip):
+    """Why this address must not be blocked or rate limited, or None.
+
+    A forged source address could otherwise turn enforcement against the
+    protected hosts, this gateway or the operator.
+    """
+    try:
+        addr = ipaddress.ip_address(str(ip).strip())
+    except ValueError:
+        return "not a valid address"
+    if addr.is_loopback or addr.is_unspecified or addr.is_multicast or addr.is_link_local:
+        return "loopback, unspecified, multicast or link local"
+    if str(addr) in _local_addresses():
+        return "an address of this gateway"
+    victims = load_json_file(config.VICTIMS_PATH, [])
+    if _in_networks(addr, [v.get("ip", "") for v in victims if isinstance(v, dict)]):
+        return "a protected host"
+    if _in_networks(addr, load_json_file(config.WHITELIST_PATH, [])):
+        return "whitelisted"
+    return None
+
+
 def block_ip(ip, duration=3600, victim_ip="Unknown", src_rate=None, entropy=None):
     """Add offending IP to ddos_blocklist."""
     now = time.time()
@@ -235,10 +302,9 @@ def block_ip(ip, duration=3600, victim_ip="Unknown", src_rate=None, entropy=None
 
     victim_ip = resolve_victim_ip(victim_ip)
     try:
-        # Check whitelist bypass
-        whitelist = load_json_file(config.WHITELIST_PATH, [])
-        if ip in whitelist:
-            logging.info(f"[Whitelist Bypass] Skipping block for whitelisted administrative IP: {ip}")
+        reason = never_enforce_reason(ip)
+        if reason:
+            logging.warning(f"[Enforcement] Skipping block for {ip}: {reason}.")
             return
 
         # NAT-safe enforcement: a shared egress IP fronts many hosts, so the
@@ -289,10 +355,9 @@ def ratelimit_ip(ip, duration=3600, victim_ip="Unknown", src_rate=None,
 
     victim_ip = resolve_victim_ip(victim_ip)
     try:
-        # Check whitelist bypass
-        whitelist = load_json_file(config.WHITELIST_PATH, [])
-        if ip in whitelist:
-            logging.info(f"[Whitelist Bypass] Skipping rate-limit for whitelisted administrative IP: {ip}")
+        reason = never_enforce_reason(ip)
+        if reason:
+            logging.warning(f"[Enforcement] Skipping rate-limit for {ip}: {reason}.")
             return
 
         res = subprocess.run(
