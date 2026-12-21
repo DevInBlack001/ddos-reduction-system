@@ -1004,18 +1004,26 @@ compares two models and needs both on the same representation.
 
 A new install has no baseline of its own, so it starts from the published portable
 models. `scripts/publish_models.sh <dir> <models-tag>` attaches the three models, their
-metadata and a `SHA256SUMS` file to a GitHub release tagged `models-<version>`, and
-refuses a model that was not trained with the portable set. `install.sh` runs
-`scripts/fetch_models.sh`, which downloads the newest `models-*` release, checks every
-file against `SHA256SUMS`, checks the recorded feature set, and installs the files into
-`/var/lib/flod` as root. It never replaces models that already exist unless `--force` is
-given, and a failed download only prints a warning (`FLOD_SKIP_MODEL_DOWNLOAD=1` skips
-it). The retrain timer then retrains on the installed training set with the same
-portable set, so the starting models are replaced by ones trained on the operator's
-own traffic. The published models were trained in the simulated lab environment, so
-they are a starting point, and the checksums protect against a corrupt download but
-not against a compromised release: a model file is a pickle, and loading one runs
-code, so publish only models you trained and checked yourself.
+metadata and a signed `SHA256SUMS` file to a GitHub release tagged `models-<version>`, and
+refuses a model that was not trained with the portable set. The signature is made with
+the ed25519 key in `FLOD_SIGNING_KEY`, whose public half is pinned in
+`scripts/models_allowed_signers`. `install.sh` runs `scripts/fetch_models.sh`, which
+downloads the newest `models-*` release, verifies the signature and every file against
+`SHA256SUMS` (`scripts/verify_models.sh`), checks the recorded feature set, and installs
+the files into `/var/lib/flod` as root. A release without a valid signature is refused
+unless `FLOD_ALLOW_UNSIGNED_MODELS=1` is set. It never replaces models that already exist
+unless `--force` is given, and a failed download only prints a warning
+(`FLOD_SKIP_MODEL_DOWNLOAD=1` skips it). The retrain timer then retrains on the installed
+training set with the same portable set, so the starting models are replaced by ones
+trained on the operator's own traffic. The published models were trained in the simulated
+lab environment, so they are a starting point. A model file is a pickle and loading one
+runs code, so the signature is what lets an installer trust it: anyone who can replace
+release assets cannot produce a valid signature without the private key.
+
+The data the models were trained on is published as well. The training set is
+`lab/training_data_merged_v6_20261211.csv` in the repository, and the other lab datasets
+and packet captures are in the `lab-datasets-20261219` GitHub release. The model
+release notes link to that data and the dataset release notes link back to the models.
 
 `scripts/loso_scaled_validation.py` checks portability: leave one session out, with
 scaling applied only to the held-out session. In the simulated lab environment the

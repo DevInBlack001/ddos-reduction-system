@@ -6,6 +6,28 @@ Notable changes to the FLOD System, starting from this file's introduction at
 in this repository's own contribution conventions: a patch bump is a fix, a
 minor bump adds a feature, milestones are numbered separately from tags.
 
+## 1.15.0, 2026-12-21
+
+First part of the model integrity milestone.
+
+### Added
+
+- Published model releases are signed. `publish_models.sh` signs `SHA256SUMS`
+  with the ed25519 key in `FLOD_SIGNING_KEY` (using `ssh-keygen -Y sign`), and
+  `fetch_models.sh` verifies it through the new `verify_models.sh` against the
+  public key pinned in `scripts/models_allowed_signers`. A replaced release
+  asset can no longer install a model without the private key.
+
+### Changed
+
+- `fetch_models.sh` refuses a release without a valid signature.
+  `FLOD_ALLOW_UNSIGNED_MODELS=1` installs it anyway after a warning. Until the
+  project key is added to `scripts/models_allowed_signers` and `models-1.14.0`
+  is republished signed, a fresh install needs that variable or
+  `FLOD_SKIP_MODEL_DOWNLOAD=1`.
+- The README, `docs/training.md` and both GitHub releases (`models-1.14.0`,
+  `lab-datasets-20261219`) link to the published training set and to each other.
+
 ## 1.14.3, 2026-12-21
 
 Third set of fixes from the 1.14.0 security review.
