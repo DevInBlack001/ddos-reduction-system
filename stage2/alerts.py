@@ -22,6 +22,7 @@ without this codebase taking on a named integration for each one.
 
 import re
 import smtplib
+import ssl
 import logging
 import queue
 import threading
@@ -125,7 +126,7 @@ def send_email_alert(subject: str, body: str):
         msg["From"] = cfg["smtp_username"]
         msg["To"] = ", ".join(cfg["email_recipients"])
         with smtplib.SMTP(cfg["smtp_host"], cfg["smtp_port"], timeout=10) as server:
-            server.starttls()
+            server.starttls(context=ssl.create_default_context())
             server.login(cfg["smtp_username"], cfg["smtp_app_password"])
             server.sendmail(cfg["smtp_username"], cfg["email_recipients"], msg.as_string())
         _report_recovered("email")

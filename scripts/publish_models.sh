@@ -41,6 +41,6 @@ NOTES="Portable starting models for a fresh install. Trained on the lab training
 if gh release view "$TAG" >/dev/null 2>&1; then
     gh release upload "$TAG" "$STAGE"/* --clobber
 else
-    gh release create "$TAG" "$STAGE"/* --title "Portable models $TAG" --notes "$NOTES"
+    gh release create "$TAG" "$STAGE"/* --latest=false --title "Portable models $TAG" --notes "$NOTES"
 fi
 echo "[+] Published $TAG with $(ls "$STAGE" | wc -l) assets."

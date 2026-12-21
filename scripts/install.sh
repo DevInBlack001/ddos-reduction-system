@@ -58,8 +58,8 @@
 #     dependency's build code run with that account's privileges. The Rust
 #     toolchain is installed into that account's own ~/.cargo, not root's.
 #     Only the resulting binary and eBPF object are then installed as root.
-#   • Use `sudo setcap cap_net_raw+ep /usr/local/bin/ddos_stage1` after install
-#     to run the binary WITHOUT root in production.
+#   • The binary carries no file capabilities. The systemd unit grants the
+#     service account what it needs; run it by hand with sudo.
 #
 # Full instructions, including network placement and first login, are in
 # the wiki: https://github.com/DevInBlack001/ddos-reduction-system/wiki
@@ -502,25 +502,17 @@ if [[ -t 0 ]] && ! $SKIP_TUNING_PROMPT; then
     fi
 fi
 
-# Grant capabilities so the binary can run without root. CAP_NET_RAW covers
-# libpcap; CAP_BPF/CAP_NET_ADMIN/CAP_PERFMON cover the kernel backend loading
-# and attaching programs. Falls back to CAP_NET_RAW alone on a kernel too old
-# to recognise the others, since pcap capture must still work either way.
+# The binary carries no file capabilities: the systemd unit grants them to the
+# service account at exec time (AmbientCapabilities), and a binary that any
+# local user can run with CAP_BPF could load a program of their own. Run it by
+# hand with sudo. Any capability left by an earlier install is removed.
 if command -v setcap &>/dev/null; then
-    if setcap cap_net_raw,cap_bpf,cap_net_admin,cap_perfmon+ep "$INSTALL_DIR/$BINARY_NAME" 2>/dev/null; then
-        success "Capabilities granted (CAP_NET_RAW, CAP_BPF, CAP_NET_ADMIN, CAP_PERFMON), binary can run without sudo."
-    else
-        setcap cap_net_raw+ep "$INSTALL_DIR/$BINARY_NAME"
-        success "CAP_NET_RAW capability granted, binary can run without sudo."
-        warn "Could not grant CAP_BPF/CAP_NET_ADMIN/CAP_PERFMON; the kernel backend needs root or --capture-mode pcap when run by hand."
-    fi
-else
-    warn "setcap not found. You will need to run $BINARY_NAME as root."
+    setcap -r "$INSTALL_DIR/$BINARY_NAME" 2>/dev/null || true
 fi
 
 # Dedicated, unprivileged service account for Stage 1. It only needs the
-# capabilities granted above via setcap (and again below via the systemd
-# unit's AmbientCapabilities), not full root, running the packet-capture
+# capabilities the systemd unit's AmbientCapabilities grants below, not full
+# root, running the packet-capture
 # daemon as root means any bug in it has root's blast radius for no reason.
 # ddos-ipc is a shared group so this account can reach the Stage 1 <-> Stage
 # 2 IPC socket that Stage 2 (still root, for ipset/iptables) creates.
@@ -767,9 +759,8 @@ User=ddos-stage1
 Group=ddos-stage1
 SupplementaryGroups=ddos-ipc
 # Raw packet capture needs CAP_NET_RAW; nothing else in this process needs
-# root. AmbientCapabilities grants it at exec time regardless of the
-# binary's file capabilities (setcap above still matters for anyone running
-# the binary directly outside systemd).
+# root. AmbientCapabilities grants it at exec time; the binary has no file
+# capabilities, so run it by hand with sudo.
 # CAP_NET_RAW covers libpcap. The kernel backend also needs CAP_BPF to load
 # programs and create maps, and CAP_NET_ADMIN to attach XDP and TC. Granting
 # them unconditionally keeps one unit working for both backends; without them
