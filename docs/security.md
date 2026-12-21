@@ -267,6 +267,11 @@ benchmark.
 A request body cap is checked from the declared length before the body is read,
 and applies to every endpoint rather than only the export that motivated it.
 
+Every response carries `X-Content-Type-Options: nosniff`, `X-Frame-Options:
+DENY`, `Referrer-Policy: no-referrer` and a `Content-Security-Policy` that
+forbids framing, plugins and a changed base URL. The policy sets no script or
+style source rule, because the dashboard pages use inline scripts and styles.
+
 PDF export is built entirely from server side state: the logs table, the
 metrics history, and the live enforcement lists. It takes no request body and
 accepts no client supplied image or chart data, so there is nothing to size
