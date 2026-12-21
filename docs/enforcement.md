@@ -171,7 +171,18 @@ passes 80 percent of capacity.
 
 Addresses on the whitelist are never blocked and never throttled, at any tier.
 The check happens before any kernel call, so a whitelisted address produces no
-enforcement and no incident record.
+enforcement and no incident record. Entries may be single addresses or ranges
+in CIDR form, IPv4 or IPv6.
+
+Since 1.14.2 the same check also refuses these addresses, because a forged
+source address could otherwise turn enforcement against them:
+
+- every protected host in the target list
+- every address configured on the gateway itself
+- loopback, unspecified, multicast and link local addresses
+
+A refused address is logged as a warning and produces no kernel call and no
+incident record.
 
 ## NAT and Shared Addresses
 
