@@ -65,7 +65,9 @@ only when its `SHA256SUMS` carries a valid ed25519 signature from the key pinned
 in `scripts/models_allowed_signers`, checked with `ssh-keygen -Y verify`, and
 every file matches a checksum in that list. Replacing release assets on GitHub
 does not produce a valid signature, so it cannot get a model onto a host. The
-private signing key must stay off the gateways and off GitHub.
+private signing key must stay off the gateways and off GitHub. The pinned key's
+fingerprint is `SHA256:xJ6fcQ/49S2KLg41w7Y59baPvdmZ4EbuM1vzjDcQaZI`; compare it
+with `ssh-keygen -l -f <(grep -v '^#' scripts/models_allowed_signers | cut -d' ' -f2-)`.
 `FLOD_ALLOW_UNSIGNED_MODELS=1` overrides the check and leaves only the
 checksums, which catch a corrupt download and nothing else. Models trained on the
 host itself are not signed: they are written by a root process into a root
