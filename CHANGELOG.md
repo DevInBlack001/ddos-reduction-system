@@ -6,6 +6,16 @@ Notable changes to the FLOD System, starting from this file's introduction at
 in this repository's own contribution conventions: a patch bump is a fix, a
 minor bump adds a feature, milestones are numbered separately from tags.
 
+## 1.15.1, 2026-12-22
+
+### Added
+
+- The project's model signing key (ed25519, fingerprint
+  `SHA256:xJ6fcQ/49S2KLg41w7Y59baPvdmZ4EbuM1vzjDcQaZI`) is pinned in
+  `scripts/models_allowed_signers`. Model releases signed with it install
+  without `FLOD_ALLOW_UNSIGNED_MODELS=1`. The next `models-*` release is the
+  first one signed.
+
 ## 1.15.0, 2026-12-21
 
 First part of the model integrity milestone.
