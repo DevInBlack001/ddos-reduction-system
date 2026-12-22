@@ -1,6 +1,6 @@
 # Public key that signs published model releases (see publish_models.sh and
 # verify_models.sh). One line in ssh-keygen allowed signers format:
 #   flod-models ssh-ed25519 AAAA...
-# No key is configured yet, so fetch_models.sh refuses releases until the
-# maintainer adds one. Generate it with:
-#   ssh-keygen -t ed25519 -f <path outside the repository> -C flod-models
+# The private half stays with the maintainer and is passed to publish_models.sh
+# through FLOD_SIGNING_KEY. Replacing this key changes who can publish models.
+flod-models ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPYqsRcPauur94mH6xL7K2parsuX1guxqimFhn8nLaQf
