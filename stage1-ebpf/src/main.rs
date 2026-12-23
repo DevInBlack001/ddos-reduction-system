@@ -52,7 +52,11 @@ const ETH_P_8021AD: u16 = 0x88A8;
 /// How many IPv6 extension headers to walk before giving up on finding the
 /// transport header. Bounded for the verifier; a packet nested deeper is
 /// counted with no ports.
-const MAX_IPV6_EXT_DEPTH: usize = 4;
+const MAX_IPV6_EXT_DEPTH: usize = 2;
+
+/// Upper bound on the transport header offset. Clamping it to a range lets the
+/// verifier merge the many exact offsets it would otherwise explore one by one.
+const L4_OFFSET_MASK: usize = 0x1FFF;
 
 /// Bytes a VLAN tag adds: the ethertype that introduced it plus the tag.
 const VLAN_HDR_LEN: usize = 4;
@@ -245,15 +249,15 @@ unsafe fn parse(start: usize, end: usize) -> Option<Parsed> {
             let ip: *const Ipv4Hdr = ptr_at(start, end, offset)?;
             // A header length below the minimum is malformed, as the pcap
             // backend's parser also treats it.
-            let header_len = ipv4_header_len((*ip).ihl())?;
+            let header_len = ipv4_header_len((*ip).vihl & 0x0F)?;
             // Protocol number is the byte at offset 9 of the header.
             let proto = *(ptr_at::<u8>(start, end, offset + 9)?);
             Some(Parsed {
-                source: v4_mapped((*ip).src_addr.to_ne_bytes()),
-                dest: v4_mapped((*ip).dst_addr.to_ne_bytes()),
+                source: v4_mapped((*ip).src_addr),
+                dest: v4_mapped((*ip).dst_addr),
                 proto,
-                l4_offset: offset + header_len,
-                has_l4: ipv4_carries_transport(u16::from_be((*ip).frag_off)),
+                l4_offset: (offset + header_len) & L4_OFFSET_MASK,
+                has_l4: ipv4_carries_transport(u16::from_be_bytes((*ip).frags)),
                 ttl: (*ip).ttl,
             })
         }
@@ -294,10 +298,10 @@ unsafe fn parse(start: usize, end: usize) -> Option<Parsed> {
                 has_l4 = false;
             }
             Some(Parsed {
-                source: (*ip).src_addr.in6_u.u6_addr8,
-                dest: (*ip).dst_addr.in6_u.u6_addr8,
+                source: (*ip).src_addr,
+                dest: (*ip).dst_addr,
                 proto,
-                l4_offset,
+                l4_offset: l4_offset & L4_OFFSET_MASK,
                 has_l4,
                 ttl: (*ip).hop_limit,
             })
@@ -314,11 +318,11 @@ unsafe fn dest_port(start: usize, end: usize, p: &Parsed) -> u16 {
     }
     match p.proto {
         PROTO_TCP => match ptr_at::<TcpHdr>(start, end, p.l4_offset) {
-            Some(h) => u16::from_be((*h).dest),
+            Some(h) => u16::from_be_bytes((*h).dest),
             None => 0,
         },
         PROTO_UDP => match ptr_at::<UdpHdr>(start, end, p.l4_offset) {
-            Some(h) => u16::from_be((*h).dest),
+            Some(h) => u16::from_be_bytes((*h).dst),
             None => 0,
         },
         _ => 0,
@@ -335,11 +339,11 @@ unsafe fn source_port(start: usize, end: usize, p: &Parsed) -> u16 {
     }
     match p.proto {
         PROTO_TCP => match ptr_at::<TcpHdr>(start, end, p.l4_offset) {
-            Some(h) => u16::from_be((*h).source),
+            Some(h) => u16::from_be_bytes((*h).source),
             None => 0,
         },
         PROTO_UDP => match ptr_at::<UdpHdr>(start, end, p.l4_offset) {
-            Some(h) => u16::from_be((*h).source),
+            Some(h) => u16::from_be_bytes((*h).src),
             None => 0,
         },
         _ => 0,
@@ -366,15 +370,18 @@ unsafe fn fingerprint_bucket(start: usize, end: usize, p: &Parsed) -> Option<u8>
     }
 
     let opts_start = p.l4_offset + TcpHdr::LEN;
-    let opts_end = p.l4_offset + (*tcp).doff() as usize * 4;
+    // Positions inside the options are kept relative and small, so the
+    // verifier sees a few values per step and can merge repeated states even
+    // when the header offset itself varies.
+    let opts_len = ((*tcp).doff() as usize * 4).saturating_sub(TcpHdr::LEN) & 0x3F;
 
     let mut presence: u8 = 0;
-    let mut pos = opts_start;
+    let mut pos = 0usize;
     for _ in 0..MAX_TCP_OPTION_STEPS {
-        if pos >= opts_end {
+        if pos >= opts_len {
             break;
         }
-        let kind = match ptr_at::<u8>(start, end, pos) {
+        let kind = match ptr_at::<u8>(start, end, opts_start + pos) {
             Some(k) => *k,
             None => break,
         };
@@ -402,7 +409,7 @@ unsafe fn fingerprint_bucket(start: usize, end: usize, p: &Parsed) -> Option<u8>
                 // byte then data, the general TCP option shape. Reading the
                 // length is what lets the walk skip it correctly rather
                 // than desyncing on whatever comes after.
-                let len = match ptr_at::<u8>(start, end, pos + 1) {
+                let len = match ptr_at::<u8>(start, end, opts_start + pos + 1) {
                     Some(l) => *l as usize,
                     None => break,
                 };
@@ -412,9 +419,10 @@ unsafe fn fingerprint_bucket(start: usize, end: usize, p: &Parsed) -> Option<u8>
                 pos += len.max(2);
             }
         }
+        pos &= 0x7F;
     }
 
-    let window = u16::from_be((*tcp).window);
+    let window = u16::from_be_bytes((*tcp).window);
     let window_bucket: u8 = match window {
         0 => 0,
         1..=8192 => 1,
