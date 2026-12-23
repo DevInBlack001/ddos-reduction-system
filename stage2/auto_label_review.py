@@ -19,6 +19,7 @@ from fastapi import APIRouter, HTTPException
 import config
 import db
 import training_ledger
+import training_screens
 from auto_label import BASE_CSV_HEADER, _read_rows, _read_training_csv, _rewrite_csv
 from storage import _atomic_write
 from training_balance import trim_ddos_sessions
@@ -84,11 +85,12 @@ def review_staged_rows(offset: int = 0, limit: int = REVIEW_ROW_LIMIT):
 
 
 @router.post("/api/auto-label/merge")
-def merge_staged_rows():
+def merge_staged_rows(force: bool = False):
     """Append every staged row into config.TRAINING_CSV_PATH, then clear
     the staged file and resolve every pending run. All or nothing: if the
     append fails, the staged file is left untouched rather than partially
-    cleared."""
+    cleared. A batch the poisoning screens reject stays staged and the call
+    returns 409 unless force is set."""
     if not config.TRAINING_CSV_PATH:
         raise HTTPException(
             status_code=400,
@@ -107,7 +109,16 @@ def merge_staged_rows():
         target_rows = []
 
     merged_count = len(staged_rows)
-    warnings = [w for w in (
+    findings = training_screens.screen_batch(target_rows, staged_rows)
+    rejected = [f for f in findings if f["severity"] == "reject"]
+    if rejected and not force:
+        raise HTTPException(
+            status_code=409,
+            detail="The staged batch was refused: "
+                   + " ".join(f["message"] for f in rejected)
+                   + " Review or discard it, or merge with force.",
+        )
+    warnings = [f["message"] for f in findings if f["severity"] == "warn"] + [w for w in (
         training_ledger.tag_warning(config.TRAINING_CSV_PATH),
         training_ledger.regime_warning(target_rows, staged_rows),
         training_ledger.class_share_warning(
@@ -121,7 +132,8 @@ def merge_staged_rows():
     _resolve_all_runs()
     try:
         training_ledger.record_merge(
-            config.TRAINING_CSV_PATH, staged_rows, training_ledger.take_operator_rows())
+            config.TRAINING_CSV_PATH, staged_rows, training_ledger.take_operator_rows(),
+            forced=bool(rejected), findings=findings)
     except OSError as e:
         logging.error(f"[-] Could not write the merge ledger: {e}")
     for w in warnings:
