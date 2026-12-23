@@ -129,3 +129,109 @@ unsafe impl aya::Pod for PortKey {}
 unsafe impl aya::Pod for TtlKey {}
 #[cfg(feature = "user")]
 unsafe impl aya::Pod for FingerprintKey {}
+
+/// IP protocol numbers, compared as raw bytes. Wire bytes are never loaded
+/// into an enum, since a value outside its variants is undefined behaviour.
+pub const PROTO_ICMP: u8 = 1;
+pub const PROTO_TCP: u8 = 6;
+pub const PROTO_UDP: u8 = 17;
+pub const PROTO_GRE: u8 = 47;
+pub const PROTO_ESP: u8 = 50;
+pub const PROTO_ICMPV6: u8 = 58;
+pub const PROTO_SCTP: u8 = 132;
+pub const PROTO_HOPOPTS: u8 = 0;
+pub const PROTO_ROUTING: u8 = 43;
+pub const PROTO_FRAGMENT: u8 = 44;
+pub const PROTO_AH: u8 = 51;
+pub const PROTO_DSTOPTS: u8 = 60;
+
+/// Length in bytes of an IPv4 header from its IHL field (in 32 bit words).
+/// `None` for the values below the 20 byte minimum, which no valid packet has.
+#[inline(always)]
+pub fn ipv4_header_len(ihl_words: u8) -> Option<usize> {
+    if ihl_words < 5 {
+        None
+    } else {
+        Some(ihl_words as usize * 4)
+    }
+}
+
+/// Whether an IPv4 packet carries a transport header at the offset the IHL
+/// gives. `frag_field` is the 16 bit flags and fragment offset field in host
+/// order. A fragment, first or later, is treated as having none: later
+/// fragments hold payload bytes where a header would be, and the pcap backend's
+/// parser drops the transport of a first fragment too, so both backends agree.
+#[inline(always)]
+pub fn ipv4_carries_transport(frag_field: u16) -> bool {
+    frag_field & 0x3FFF == 0
+}
+
+/// Length in bytes of an IPv6 extension header that has a length field:
+/// hop by hop, routing and destination options count 8 byte units beyond the
+/// first, and the authentication header counts 4 byte units beyond two.
+/// `None` for any other next header value.
+#[inline(always)]
+pub fn ipv6_ext_len(next_hdr: u8, len_field: u8) -> Option<usize> {
+    match next_hdr {
+        PROTO_HOPOPTS | PROTO_ROUTING | PROTO_DSTOPTS => Some((len_field as usize + 1) * 8),
+        PROTO_AH => Some((len_field as usize + 2) * 4),
+        _ => None,
+    }
+}
+
+/// Whether an IPv6 fragment header describes an unfragmented position. The
+/// offset sits in the top 13 bits of the field and the more fragments flag in
+/// the lowest bit; any fragment is treated as having no transport header, as
+/// for IPv4.
+#[inline(always)]
+pub fn ipv6_fragment_carries_transport(frag_field: u16) -> bool {
+    frag_field & 0xFFF9 == 0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_ihl_below_five_is_not_a_valid_header_length() {
+        assert_eq!(ipv4_header_len(4), None);
+        assert_eq!(ipv4_header_len(0), None);
+    }
+
+    #[test]
+    fn the_ihl_counts_words_so_options_lengthen_the_header() {
+        assert_eq!(ipv4_header_len(5), Some(20));
+        assert_eq!(ipv4_header_len(15), Some(60));
+    }
+
+    #[test]
+    fn only_an_unfragmented_ipv4_packet_carries_a_transport_header() {
+        assert!(ipv4_carries_transport(0x0000));
+        assert!(ipv4_carries_transport(0x4000), "dont fragment alone is not a fragment");
+        assert!(!ipv4_carries_transport(0x2000), "first fragment");
+        assert!(!ipv4_carries_transport(0x0064), "later fragment");
+        assert!(!ipv4_carries_transport(0x2064));
+    }
+
+    #[test]
+    fn ipv6_extension_headers_report_their_length() {
+        assert_eq!(ipv6_ext_len(PROTO_HOPOPTS, 0), Some(8));
+        assert_eq!(ipv6_ext_len(PROTO_ROUTING, 1), Some(16));
+        assert_eq!(ipv6_ext_len(PROTO_DSTOPTS, 255), Some(2048));
+        assert_eq!(ipv6_ext_len(PROTO_AH, 4), Some(24));
+    }
+
+    #[test]
+    fn a_transport_or_unknown_next_header_is_not_an_extension_header() {
+        assert_eq!(ipv6_ext_len(PROTO_TCP, 0), None);
+        assert_eq!(ipv6_ext_len(PROTO_FRAGMENT, 0), None);
+        assert_eq!(ipv6_ext_len(250, 0), None);
+    }
+
+    #[test]
+    fn an_ipv6_fragment_with_an_offset_or_more_fragments_has_no_transport() {
+        assert!(ipv6_fragment_carries_transport(0x0000));
+        assert!(!ipv6_fragment_carries_transport(0x0001), "more fragments");
+        assert!(!ipv6_fragment_carries_transport(0x0008), "offset 1");
+    }
+}

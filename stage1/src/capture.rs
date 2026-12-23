@@ -439,6 +439,53 @@ mod tests {
         }
     }
 
+    /// A UDP frame from 198.51.100.9:5555 to 192.0.2.3:443 with `extra` bytes
+    /// of IPv4 options and the given fragment field (host order).
+    fn udp_frame(extra_options: usize, frag_field: u16) -> Vec<u8> {
+        let builder = PacketBuilder::ethernet2([0, 1, 2, 3, 4, 5], [6, 7, 8, 9, 10, 11])
+            .ipv4([198, 51, 100, 9], [192, 0, 2, 3], 64)
+            .udp(5555, 443);
+        let mut raw = Vec::new();
+        builder.write(&mut raw, &[0u8; 8]).expect("serialise synthetic frame");
+        let ip = 14;
+        raw[ip + 6..ip + 8].copy_from_slice(&frag_field.to_be_bytes());
+        if extra_options > 0 {
+            raw.splice(ip + 20..ip + 20, std::iter::repeat(1u8).take(extra_options));
+            raw[ip] = 0x40 | (5 + (extra_options / 4) as u8);
+            let total = u16::from_be_bytes([raw[ip + 2], raw[ip + 3]]) + extra_options as u16;
+            raw[ip + 2..ip + 4].copy_from_slice(&total.to_be_bytes());
+        }
+        raw
+    }
+
+    fn udp_ports(raw: &[u8]) -> Option<(u16, u16)> {
+        let sliced = LaxSlicedPacket::from_ethernet(raw).expect("parses");
+        match sliced.transport {
+            Some(TransportSlice::Udp(ref u)) => Some((u.source_port(), u.destination_port())),
+            _ => None,
+        }
+    }
+
+    #[test]
+    fn ipv4_options_do_not_shift_the_ports() {
+        assert_eq!(udp_ports(&udp_frame(4, 0)), Some((5555, 443)));
+    }
+
+    #[test]
+    fn a_non_first_fragment_has_no_ports() {
+        assert_eq!(udp_ports(&udp_frame(0, 100)), None);
+    }
+
+    #[test]
+    fn a_first_fragment_has_no_ports_either() {
+        assert_eq!(udp_ports(&udp_frame(0, 0x2000)), None);
+    }
+
+    #[test]
+    fn an_unfragmented_packet_with_the_dont_fragment_flag_keeps_its_ports() {
+        assert_eq!(udp_ports(&udp_frame(0, 0x4000)), Some((5555, 443)));
+    }
+
     /// A SYN carrying the common Linux-shaped option set gets a fingerprint
     /// bucket built from presence of each option group plus a window size
     /// range, not from hashing the raw option bytes.
