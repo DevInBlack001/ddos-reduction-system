@@ -314,6 +314,30 @@ def _should_capture_pretraining_row(clf, is_warmup):
     return clf is None and not is_warmup
 
 
+def read_exact(conn, size):
+    """Read exactly size bytes, or None when the peer closes first."""
+    data = b""
+    while len(data) < size:
+        chunk = conn.recv(size - len(data))
+        if not chunk:
+            return None
+        data += chunk
+    return data
+
+
+def frame_header_problem(header):
+    """A short description of what is wrong with a frame header, or None."""
+    magic, version, length = struct.unpack(config.FRAME_HEADER_FORMAT, header)
+    if magic != config.FRAME_MAGIC:
+        return "the data does not start with the FLOD marker, so the sensor is not speaking this protocol."
+    if version != config.WIRE_VERSION:
+        return (f"the sensor sends protocol version {version} and this service reads "
+                f"version {config.WIRE_VERSION}. Update both to the same release.")
+    if length != config.PAYLOAD_SIZE:
+        return f"the sensor announces {length} bytes per window and this service expects {config.PAYLOAD_SIZE}."
+    return None
+
+
 def _peer_uid(conn):
     """The connecting process's real UID, via SO_PEERCRED. Linux only,
     which is the only platform this project targets (systemd, ipset,
@@ -477,17 +501,16 @@ def run_ipc_receiver():
                 conn.close()
                 continue
             while True:
-                data = conn.recv(config.PAYLOAD_SIZE)
-                if not data:
+                header = read_exact(conn, config.FRAME_HEADER_SIZE)
+                if header is None:
                     break
-                if len(data) < config.PAYLOAD_SIZE:
-                    while len(data) < config.PAYLOAD_SIZE:
-                        chunk = conn.recv(config.PAYLOAD_SIZE - len(data))
-                        if not chunk:
-                            break
-                        data += chunk
-                    if len(data) < config.PAYLOAD_SIZE:
-                        break
+                problem = frame_header_problem(header)
+                if problem:
+                    logging.error(f"[!] Closing the sensor connection: {problem}")
+                    break
+                data = read_exact(conn, config.PAYLOAD_SIZE)
+                if data is None:
+                    break
 
                 received_at = time.time()
                 step_secs.update(database=0.0, flows=0.0, enforcement=0.0)

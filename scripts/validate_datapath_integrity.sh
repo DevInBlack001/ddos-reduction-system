@@ -14,8 +14,10 @@
 #      still lets it manage ipsets and write its state).
 #   6. A window carrying a NaN is dropped with a log line, Stage 2 stays up,
 #      and a following ordinary window is still read.
+#   7. A frame with the wrong marker, version or length is refused with a log
+#      line and Stage 2 stays up.
 #
-# Check 6 stops the sensor for a few seconds, because Stage 2 reads one
+# Checks 6 and 7 stop the sensor for a few seconds, because Stage 2 reads one
 # connection at a time, and starts it again on exit.
 #
 # Usage: sudo bash scripts/validate_datapath_integrity.sh
@@ -107,8 +109,10 @@ python3 -I - "$SOCKET" <<'EOF'
 import socket, struct, sys, time
 nan = float("nan")
 fmt = "<23d16s16s"
-bad = struct.pack(fmt, *([nan] * 23), b"\0" * 16, b"\0" * 16)
-good = struct.pack(fmt, *([0.5] * 23), b"\0" * 16, b"\0" * 16)
+def frame(vals, version=2):
+    return struct.pack("<4sHH", b"FLOD", version, 216) + struct.pack(fmt, *vals, b"\0" * 16, b"\0" * 16)
+bad = frame([nan] * 23)
+good = frame([0.5] * 23)
 s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
 s.connect(sys.argv[1])
 s.sendall(bad)
@@ -127,5 +131,28 @@ ok=1
 [ "$dropped" -ge 1 ] && [ "$read_err" -eq 0 ] && [ "$alive" -eq 0 ] && ok=0
 result "A NaN window is dropped, Stage 2 stays up and reads the next window" "$ok"
 
+# 7
+mark=$(date '+%Y-%m-%d %H:%M:%S')
+python3 -I - "$SOCKET" <<'EOF'
+import socket, struct, sys, time
+def send(header):
+    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    s.connect(sys.argv[1])
+    s.sendall(header + b"\0" * 216)
+    time.sleep(0.5)
+    s.close()
+send(struct.pack("<4sHH", b"FLOD", 99, 216))
+send(b"NOPE" + struct.pack("<HH", 2, 216))
+send(struct.pack("<4sHH", b"FLOD", 2, 100))
+EOF
+sleep 1
+log=$(journalctl -u "$STAGE2_UNIT" --since "$mark" --no-pager 2>/dev/null)
+refused=$(echo "$log" | grep -c 'Closing the sensor connection')
+alive=1
+systemctl is-active --quiet "$STAGE2_UNIT" && alive=0
+ok=1
+[ "$refused" -ge 3 ] && [ "$alive" -eq 0 ] && ok=0
+result "A wrong marker, version or length is refused with a clear log line" "$ok"
+
 echo "$PASS passed, $FAIL failed"
-[ "$FAIL" -eq 0 ] && [ "$PASS" -eq 6 ]
+[ "$FAIL" -eq 0 ] && [ "$PASS" -eq 7 ]

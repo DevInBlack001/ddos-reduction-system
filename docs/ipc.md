@@ -9,7 +9,20 @@ Stage 1 serialises a feature vector and sends it over a Unix domain socket at
 `/run/ddos_stage1/stage1.sock`. It reports when a window is flagged, and on a
 heartbeat otherwise so a quiet target keeps updating.
 
-Exactly 216 bytes, little endian.
+Each message is an 8 byte frame header followed by a 216 byte payload, little
+endian. The header carries the marker `FLOD`, the protocol version (2) and the
+payload length, so Stage 2 can tell a sensor from another release or another
+program apart from a valid one. A frame with a wrong marker, version or length
+is refused and the connection is closed with a log line naming the cause. Any
+change to the field table raises the version.
+
+| Offset | Size | Field | Description |
+|-|-|-|-|
+| 0 | 4 | `magic` | The bytes `FLOD` |
+| 4 | 2 | `version` | Protocol version, `u16` (2 in this release) |
+| 6 | 2 | `length` | Payload length in bytes, `u16` (216) |
+
+The payload offsets below start at the first byte after this header.
 
 | Offset | Size | Field | Description |
 |-|-|-|-|

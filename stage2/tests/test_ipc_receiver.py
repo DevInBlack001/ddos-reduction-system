@@ -522,5 +522,56 @@ class WindowSanityTests(unittest.TestCase):
         self.assertTrue(ipc_receiver.window_is_sane(values))
 
 
+
+
+class FrameHeaderTests(unittest.TestCase):
+    def header(self, magic=b"FLOD", version=2, length=216):
+        import struct
+        return struct.pack(config.FRAME_HEADER_FORMAT, magic, version, length)
+
+    def test_a_correct_header_has_no_problem(self):
+        self.assertIsNone(ipc_receiver.frame_header_problem(self.header()))
+
+    def test_a_wrong_marker_is_named(self):
+        problem = ipc_receiver.frame_header_problem(self.header(magic=b"NOPE"))
+        self.assertIn("FLOD marker", problem)
+
+    def test_a_different_version_names_both_versions(self):
+        problem = ipc_receiver.frame_header_problem(self.header(version=99))
+        self.assertIn("99", problem)
+        self.assertIn(str(config.WIRE_VERSION), problem)
+
+    def test_a_wrong_length_is_named(self):
+        problem = ipc_receiver.frame_header_problem(self.header(length=100))
+        self.assertIn("100", problem)
+
+    def test_the_header_is_eight_bytes_and_the_payload_unchanged(self):
+        self.assertEqual(config.FRAME_HEADER_SIZE, 8)
+        self.assertEqual(config.PAYLOAD_SIZE, 216)
+
+    def test_reading_exactly_waits_for_split_chunks(self):
+        class Chunky:
+            def __init__(self, parts):
+                self.parts = list(parts)
+
+            def recv(self, n):
+                return self.parts.pop(0) if self.parts else b""
+
+        self.assertEqual(ipc_receiver.read_exact(Chunky([b"ab", b"cd"]), 4), b"abcd")
+
+    def test_reading_exactly_returns_none_when_the_peer_closes_early(self):
+        class Short:
+            def __init__(self):
+                self.sent = False
+
+            def recv(self, n):
+                if self.sent:
+                    return b""
+                self.sent = True
+                return b"ab"
+
+        self.assertIsNone(ipc_receiver.read_exact(Short(), 4))
+
+
 if __name__ == "__main__":
     unittest.main()

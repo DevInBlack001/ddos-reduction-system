@@ -118,7 +118,8 @@
                         ['Sign in lasts at most', l.session_max_age_hours + ' hours'],
                         ['Event log kept for', l.logs_retention_days > 0 ? l.logs_retention_days + ' days' : 'no time limit'],
                         ['CSV export holds', l.csv_export_max_rows + ' rows'],
-                        ['Alerts to private addresses', l.private_alert_targets_allowed ? 'allowed' : 'refused']
+                        ['Alerts to private addresses', l.private_alert_targets_allowed ? 'allowed' : 'refused'],
+                        ['Sensor protocol version', l.sensor_protocol_version]
                     ];
                     const list = document.getElementById('limitsList');
                     rows.forEach(function (r) {
