@@ -6,6 +6,26 @@ Notable changes to the FLOD System, starting from this file's introduction at
 in this repository's own contribution conventions: a patch bump is a fix, a
 minor bump adds a feature, milestones are numbered separately from tags.
 
+## 1.15.2, 2026-12-23
+
+### Added
+
+- `FLOD_LOG_RETENTION_DAYS` (default 90, 0 keeps everything) purges old rows
+  from the `logs` table in batches, from the existing periodic purge.
+- A GitHub Actions workflow runs the Stage 2, labctl and Rust tests on pull
+  requests and pushes to `master`, and Dependabot checks pip, cargo and
+  actions weekly.
+
+### Fixed
+
+- Atomic writers use a unique temp file in the target directory, so a
+  symlink planted at a predictable temp name cannot redirect a write.
+- Training and the retrain check refuse a training CSV that is a symlink,
+  owned by another account, or group or world writable when run as root.
+- `lab.conf` accepts only known setting names, and a host or key value that
+  starts with a dash is rejected before it reaches `ssh`.
+- `SECURITY.md` lists the 1.15.x line as supported.
+
 ## 1.15.1, 2026-12-22
 
 ### Added

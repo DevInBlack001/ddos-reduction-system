@@ -18,6 +18,7 @@ from sklearn.utils import resample
 from portable_features import (PORTABLE_COLS, add_portable_features, feature_set_from_env,
                                rate_z_floor_fraction_from_env, rate_floor_pps_from_env, required_raw_cols)
 from permutation_check import session_holdout_permutation_check
+import csv_trust
 import hyperparam_cache
 import model_registry
 
@@ -186,6 +187,11 @@ def main():
                 print("    Please copy the collected CSV file to this directory and run again.")
                 sys.exit(1)
     model_out = sys.argv[2] if len(sys.argv) > 2 else MODEL_PATH
+
+    problem = csv_trust.problem_with(csv_file)
+    if problem:
+        print(f"[-] Error: {problem}")
+        sys.exit(1)
 
     print(f"[+] Loading dataset from: {csv_file}")
     df = pd.read_csv(csv_file)
