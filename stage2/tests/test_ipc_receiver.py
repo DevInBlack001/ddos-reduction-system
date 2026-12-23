@@ -80,6 +80,18 @@ class ApplySafetyOverridesTests(unittest.TestCase):
         expected = max(CFG["block_rate_floor_pps"], mean_r + CFG["block_sigma_multiplier"] * sigma_r)
         self.assertEqual(boundary, expected)
 
+    def test_a_baseline_learned_from_an_attack_cannot_lift_the_block_bar_past_the_ceiling(self):
+        bar = ipc_receiver.block_rate_bar(CFG, mean_r=5000.0, sigma_r=2000.0)
+        self.assertEqual(bar, CFG["block_rate_ceiling_pps"])
+
+    def test_a_quiet_baseline_keeps_the_block_bar_at_the_floor(self):
+        bar = ipc_receiver.block_rate_bar(CFG, mean_r=5.0, sigma_r=1.0)
+        self.assertEqual(bar, CFG["block_rate_floor_pps"])
+
+    def test_the_class2_line_names_the_block_bar(self):
+        line = ipc_receiver.class2_window_message(3, 2, "192.0.2.10", True, 1000.0)
+        self.assertIn("Per-source block bar 1000.0 pps", line)
+
     def test_an_existing_ddos_verdict_from_the_model_is_left_untouched(self):
         # pred_class == 2 is excluded from the "in (0, 1)" gate on purpose:
         # an override cannot downgrade a verdict the model already escalated.

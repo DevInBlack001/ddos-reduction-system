@@ -58,7 +58,7 @@ sensitivity.
 **Extreme single source rate**, which forces an attack classification:
 
 ```
-dominant_rate > max(block_rate_floor_pps, mean_r + block_sigma_multiplier * sigma_r)
+dominant_rate > min(max(block_rate_floor_pps, mean_r + block_sigma_multiplier * sigma_r), block_rate_ceiling_pps)
 ```
 
 This checks the busiest single source, not aggregate volume. Aggregate volume
@@ -136,6 +136,7 @@ which also shows active blocks and rate limits as they stand:
 | `dominant_ip_ratio_block_threshold` | 0.40 | Concentration needed for the Tier 1 fast path |
 | `dominant_ip_ratio_extreme_threshold` | 0.75 | Above this, forced to attack regardless of entropy |
 | `block_rate_floor_pps` | 300.0 | Absolute floor under the block threshold |
+| `block_rate_ceiling_pps` | 1000.0 | Ceiling over the block threshold, so an attack learned into the baseline cannot lift the bar above every source |
 | `ratelimit_rate_floor_pps` | 50.0 | Absolute floor under the throttle threshold |
 | `block_sigma_multiplier` | 10.0 | Sigma multiplier for the per source block bar |
 | `block_hysteresis_windows` | 2 | Consecutive attack windows required before blocking |

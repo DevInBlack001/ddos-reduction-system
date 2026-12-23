@@ -256,6 +256,11 @@ DEFAULT_ENFORCEMENT_CONFIG = {
     # Floor under block_threshold/extreme_dominant_rate_boundary so a
     # near-idle victim's baseline can't produce an absurdly low bar.
     "block_rate_floor_pps": 300.0,
+    # Ceiling over the per-source block bar. The bar scales with the learned
+    # aggregate rate, which rises when an attack is accepted as the new
+    # baseline, and then no single source reaches it. A starting point, not a
+    # measured optimum.
+    "block_rate_ceiling_pps": 1000.0,
     # Floor under flow_threshold (the softer rate-limit tier).
     "ratelimit_rate_floor_pps": 50.0,
     # Sigma multiplier shared by Tier 2's per-source block_threshold and the
@@ -282,6 +287,7 @@ ENFORCEMENT_BOUNDS = {
     "dominant_ip_ratio_block_threshold": (0.0, 1.0),
     "dominant_ip_ratio_extreme_threshold": (0.0, 1.0),
     "block_rate_floor_pps": (0.0, 10_000_000.0),
+    "block_rate_ceiling_pps": (0.0, 10_000_000.0),
     "ratelimit_rate_floor_pps": (0.0, 10_000_000.0),
     "block_sigma_multiplier": (0.0, 1000.0),
     "block_hysteresis_windows": (0, 1000),
