@@ -205,7 +205,11 @@
                 const data = await res.json();
                 container.innerHTML = data.models.map(function (m) {
                     const when = m.trained_at ? new Date(m.trained_at * 1000).toLocaleString() : '';
-                    const text = MODEL_STATE_TEXT[m.state] || m.state;
+                    let text = MODEL_STATE_TEXT[m.state] || m.state;
+                    if (m.loaded === false) {
+                        text = 'NOT LOADED, Stage 2 is running without it (' + (m.load_error || 'unknown reason')
+                            + '). Retrain it. ' + text;
+                    }
                     return '<div class="run-item">'
                         + '<span><strong>' + FlodSafe.escapeHtml(m.name) + '</strong>: '
                         + FlodSafe.escapeHtml(text) + '. Model list: '

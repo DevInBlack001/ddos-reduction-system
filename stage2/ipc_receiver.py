@@ -407,6 +407,7 @@ def run_ipc_receiver():
     # Load Model
     if not os.path.exists(config.MODEL_PATH):
         logging.error(f"[-] Model not found at '{config.MODEL_PATH}'. UI will run in passive mode.")
+        model_registry.record_load(config.MODEL_PATH, "The file was not found.")
         clf = None
     else:
         try:
@@ -419,8 +420,11 @@ def run_ipc_receiver():
             # single row costs more in worker setup than it saves.
             clf.n_jobs = 1
             logging.info("[+] ML Classifier loaded successfully.")
+            model_registry.record_load(config.MODEL_PATH)
         except Exception as e:
-            logging.error(f"[-] Failed to load classifier: {e}")
+            logging.error(f"[-] Failed to load classifier, running on the safety rules only. "
+                          f"Retrain it with the installed scikit-learn: {e}")
+            model_registry.record_load(config.MODEL_PATH, e)
             clf = None
 
     # V7: the Isolation Forest, trained separately
@@ -433,6 +437,7 @@ def run_ipc_receiver():
     if not os.path.exists(config.IF_MODEL_PATH):
         logging.warning(f"[!] Isolation Forest not found at '{config.IF_MODEL_PATH}'. "
                          "Running without it: Anomalous will never be raised until one is trained.")
+        model_registry.record_load(config.IF_MODEL_PATH, "The file was not found.")
         if_clf = None
     else:
         try:
@@ -442,8 +447,11 @@ def run_ipc_receiver():
             if_clf = storage.load_trusted_model(config.IF_MODEL_PATH)
             if_clf.n_jobs = 1
             logging.info("[+] Isolation Forest loaded successfully.")
+            model_registry.record_load(config.IF_MODEL_PATH)
         except Exception as e:
-            logging.error(f"[-] Failed to load Isolation Forest: {e}")
+            logging.error(f"[-] Failed to load Isolation Forest, Anomalous will not be raised. "
+                          f"Retrain it with the installed scikit-learn: {e}")
+            model_registry.record_load(config.IF_MODEL_PATH, e)
             if_clf = None
 
     # /run is tmpfs and cleared on every boot, so this can't be assumed to

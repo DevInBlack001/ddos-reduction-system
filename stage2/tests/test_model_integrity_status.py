@@ -70,5 +70,25 @@ class IntegrityStatusTests(unittest.TestCase):
         self.assertEqual(model_registry.integrity_status(self.path)["state"], "mismatch")
 
 
+class LoadResultTests(unittest.TestCase):
+    def test_a_model_stage_two_never_tried_has_no_load_result(self):
+        self.assertIsNone(model_registry.load_result("/nonexistent/untried.joblib"))
+
+    def test_a_loaded_model_is_reported_as_loaded(self):
+        model_registry.record_load("/x/loaded.joblib")
+        self.assertEqual(model_registry.load_result("/x/loaded.joblib"), {"loaded": True, "error": None})
+
+    def test_a_model_that_failed_to_load_keeps_a_short_reason(self):
+        model_registry.record_load("/x/failed.joblib", ValueError("y" * 500))
+        result = model_registry.load_result("/x/failed.joblib")
+        self.assertFalse(result["loaded"])
+        self.assertEqual(len(result["error"]), 200)
+
+    def test_a_later_successful_load_clears_the_failure(self):
+        model_registry.record_load("/x/again.joblib", "broken")
+        model_registry.record_load("/x/again.joblib")
+        self.assertTrue(model_registry.load_result("/x/again.joblib")["loaded"])
+
+
 if __name__ == "__main__":
     unittest.main()

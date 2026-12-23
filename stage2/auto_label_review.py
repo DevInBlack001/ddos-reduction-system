@@ -66,9 +66,12 @@ def model_integrity():
     out = []
     for name, path in models:
         status = model_registry.integrity_status(path)
+        load = model_registry.load_result(path)
         out.append({
             "name": name,
             "state": status["state"],
+            "loaded": None if load is None else load["loaded"],
+            "load_error": None if load is None else load["error"],
             "sha256": (status["sha256"] or "")[:12],
             "trained_at": status["trained_at"],
             "manifest": status["manifest"],
