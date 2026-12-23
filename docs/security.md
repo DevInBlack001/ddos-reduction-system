@@ -83,7 +83,18 @@ saved before this check existed) still loads, with a warning in the log.
 `scripts/validate_model_integrity.sh` runs the cases. The metadata sits in the
 same root owned directory as the model, so this catches corruption and a swap
 by a process that cannot also rewrite the metadata, and it does not stand in for
-the ownership checks. The format still unpickles; a format that cannot run code
+the ownership checks.
+
+Every promote and rollback also updates `models.manifest.json` in the state
+directory, which lists each model file with its SHA-256, feature set and
+training time, written atomically. Stage 2 checks a model's hash against its
+manifest entry at load as well, so a model swapped together with its own
+`.meta.json` is still refused with `ModelIntegrityError`. With no manifest, or
+no entry for the model, it loads with a warning. `scripts/verify_models.sh
+--manifest <state dir>` compares the deployed random forest, gradient boosting
+and isolation forest files with the manifest in one step. The manifest sits in
+the same directory as the models, so it raises the bar for a partial swap and
+does not stand in for the ownership checks or the release signature. The format still unpickles; a format that cannot run code
 on load stays on the [roadmap](roadmap.md).
 
 ## Transport and Authentication

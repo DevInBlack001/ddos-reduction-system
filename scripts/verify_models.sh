@@ -12,6 +12,42 @@
 
 set -euo pipefail
 
+
+# Deployed set mode: scripts/verify_models.sh --manifest <STATE_DIR>
+# Compares ddos_rf_model.joblib, ddos_gb_model.joblib and ddos_if_model.joblib
+# in STATE_DIR with the entries in models.manifest.json. A missing model file
+# is skipped; a missing manifest, a missing entry or a hash mismatch fails.
+if [[ "${1:-}" == "--manifest" ]]; then
+    [[ $# -eq 2 ]] || { sed -n '2,12p' "$0"; exit 2; }
+    STATE="$2"
+    MF="$STATE/models.manifest.json"
+    [[ -f "$MF" && ! -L "$MF" ]] || { echo "[-] No models.manifest.json in $STATE." >&2; exit 1; }
+    PY="$(command -v python3 || true)"
+    [[ -n "$PY" ]] || { echo "[-] python3 is required." >&2; exit 1; }
+    "$PY" -I - "$STATE" <<'EOF' || exit 1
+import hashlib, json, os, sys
+state = sys.argv[1]
+models = json.load(open(os.path.join(state, "models.manifest.json"))).get("models", {})
+bad = 0
+for name in ("ddos_rf_model.joblib", "ddos_gb_model.joblib", "ddos_if_model.joblib"):
+    path = os.path.join(state, name)
+    if not os.path.isfile(path):
+        print(f"[ ] {name}: not deployed")
+        continue
+    entry = models.get(name)
+    if not isinstance(entry, dict) or not entry.get("sha256"):
+        print(f"[-] {name}: no manifest entry"); bad += 1; continue
+    digest = hashlib.sha256(open(path, "rb").read()).hexdigest()
+    if digest != entry["sha256"]:
+        print(f"[-] {name}: does not match the manifest"); bad += 1
+    else:
+        print(f"[+] {name}: matches the manifest")
+sys.exit(1 if bad else 0)
+EOF
+    echo "[+] Deployed models match the manifest."
+    exit 0
+fi
+
 if [[ $# -ne 2 ]]; then sed -n '2,12p' "$0"; exit 2; fi
 DIR="$1"; ALLOWED="$2"
 NAMESPACE="flod-models"
