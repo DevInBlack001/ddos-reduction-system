@@ -70,13 +70,14 @@ rustc --edition 2021 --test src/welford.rs -o /tmp/t && /tmp/t
 cd stage2
 python3 -m venv venv
 source venv/bin/activate
-pip install -r requirements.txt
+pip install -r requirements-dev.txt
 python3 -m unittest discover -s tests -t tests -q
 ```
 
 The test suite uses the standard library's `unittest`. Do not add pytest or
 another runner without discussing it first; the suite is deliberately
-dependency free so it runs anywhere the service does.
+dependency free so it runs anywhere the service does. `requirements-dev.txt`
+adds `httpx`, which the dashboard header tests need; without it they skip.
 
 ### eBPF Programs (optional)
 

@@ -16,7 +16,7 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - run: pip install -r stage2/requirements.txt httpx pytest
+      - run: pip install -r stage2/requirements-dev.txt pytest
       - name: Stage 2 tests
         working-directory: stage2/tests
         env:
