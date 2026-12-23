@@ -181,6 +181,12 @@ entries:
     group: validate
     kind: script
     command: scripts/validate_datapath_integrity.sh
+  - id: prepare-benchmark-lab
+    title: Prepare the lab VMs
+    description: Install the boot service that restores the alias addresses and listeners, then check every target answers.
+    group: benchmark
+    kind: script
+    command: scripts/prepare_benchmark_lab.sh
   - id: validate-parser-hardening
     title: Validate the packet parser
     description: Check that options, fragments and short headers are read correctly.
