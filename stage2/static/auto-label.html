@@ -115,6 +115,13 @@
 
             <div class="hud-panel">
                 <div class="hud-panel-header">
+                    <div class="hud-panel-title">Model checks</div>
+                </div>
+                <div id="modelIntegrity" class="run-list"></div>
+            </div>
+
+            <div class="hud-panel">
+                <div class="hud-panel-header">
                     <div class="hud-panel-title">Label a time range</div>
                 </div>
                 <div class="info-note">
@@ -177,6 +184,33 @@
                 }).join('');
             } catch (err) {
                 container.innerHTML = '<div class="empty-state">Failed to load pending runs.</div>';
+            }
+        }
+
+        const MODEL_STATE_TEXT = {
+            verified: 'Matches its saved checksum',
+            unverified: 'No saved checksum',
+            mismatch: 'Changed since it was saved',
+            missing: 'Not found'
+        };
+
+        async function loadModelIntegrity() {
+            const container = document.getElementById('modelIntegrity');
+            try {
+                const res = await fetch('/api/models/integrity');
+                const data = await res.json();
+                container.innerHTML = data.models.map(function (m) {
+                    const when = m.trained_at ? new Date(m.trained_at * 1000).toLocaleString() : '';
+                    const text = MODEL_STATE_TEXT[m.state] || m.state;
+                    return '<div class="run-item">'
+                        + '<span><strong>' + FlodSafe.escapeHtml(m.name) + '</strong>: '
+                        + FlodSafe.escapeHtml(text) + '</span>'
+                        + '<span class="run-time">' + FlodSafe.escapeHtml(m.sha256) + ' '
+                        + FlodSafe.escapeHtml(when) + '</span>'
+                        + '</div>';
+                }).join('');
+            } catch (err) {
+                container.innerHTML = '<div class="empty-state">Could not load the model checks.</div>';
             }
         }
 
@@ -312,6 +346,7 @@
         }
 
         loadPendingRuns();
+        loadModelIntegrity();
         loadReviewTable(0);
     </script>
 </body>

@@ -194,8 +194,9 @@ pub enum PacketSource {
 /// Get the state for a protected host, creating it and restoring any saved
 /// baseline on first sight.
 ///
-/// Returns `None` when dynamic tracking is capped, which only applies without
-/// a configured target list.
+/// Returns `None` once the cap is reached: 100 without a configured target
+/// list, `--max-targets` with one, so a wide victim subnet cannot grow state
+/// without bound.
 fn ensure_target<'a>(
     targets_map: &'a mut HashMap<IpAddr, TargetState>,
     victim: IpAddr,
@@ -203,7 +204,8 @@ fn ensure_target<'a>(
     persisted: &Option<PersistedState>,
 ) -> Option<&'a mut TargetState> {
     if !targets_map.contains_key(&victim) {
-        if cfg.victim_targets.is_none() && targets_map.len() >= 100 {
+        let cap = if cfg.victim_targets.is_none() { 100 } else { cfg.max_targets };
+        if targets_map.len() >= cap {
             return None;
         }
         let restored = persistence::lookup(persisted, &victim);
@@ -1409,6 +1411,37 @@ mod tests {
         // The flood seen on the VM: six figures of pps, so the packet count
         // clears any sane gate.
         assert!(entropy_anomaly_fires(0.0007, 0.9417, 50_000, DEFAULT_ENTROPY_MIN_PACKETS));
+    }
+
+    #[test]
+    fn a_victim_subnet_stops_creating_target_state_at_the_target_cap() {
+        let mut cfg = AnalysisConfig::default();
+        cfg.victim_targets = Some(crate::VictimTargets::Subnet {
+            ip: "192.0.2.0".parse().unwrap(),
+            prefix: 24,
+        });
+        cfg.max_targets = 3;
+        let mut map = HashMap::new();
+        for last in 1..=5u8 {
+            let ip: IpAddr = format!("192.0.2.{last}").parse().unwrap();
+            let made = ensure_target(&mut map, ip, &cfg, &None).is_some();
+            assert_eq!(made, last <= 3, "host {last}");
+        }
+        assert_eq!(map.len(), 3);
+    }
+
+    #[test]
+    fn a_known_target_stays_tracked_after_the_cap_is_reached() {
+        let mut cfg = AnalysisConfig::default();
+        cfg.victim_targets = Some(crate::VictimTargets::Subnet {
+            ip: "192.0.2.0".parse().unwrap(),
+            prefix: 24,
+        });
+        cfg.max_targets = 1;
+        let mut map = HashMap::new();
+        let first: IpAddr = "192.0.2.1".parse().unwrap();
+        assert!(ensure_target(&mut map, first, &cfg, &None).is_some());
+        assert!(ensure_target(&mut map, first, &cfg, &None).is_some());
     }
 
     #[test]

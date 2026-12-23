@@ -9,6 +9,7 @@ the adaptive safety overrides, updates shared state, and dispatches the
 import os
 import csv
 import json
+import math
 import socket
 import struct
 import ipaddress
@@ -326,6 +327,37 @@ def _peer_uid(conn):
         return None
 
 
+MAX_WINDOW_VALUE = 1e15
+
+
+def window_is_sane(values):
+    """True when every numeric field is finite and below a generous bound.
+    The timestamp is the largest legitimate value, near 2e9."""
+    return all(math.isfinite(v) and abs(v) < MAX_WINDOW_VALUE for v in values)
+
+
+def _bind_private_socket(path, ipc_gid):
+    """Bind the listening socket so it never exists with a wider mode than
+    its final one: created 0600 under a tight umask, then given the group
+    and 0660 only once the group is set."""
+    server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    old_umask = os.umask(0o177)
+    try:
+        server.bind(path)
+    except Exception:
+        server.close()
+        raise
+    finally:
+        os.umask(old_umask)
+    if ipc_gid is not None:
+        try:
+            os.chown(path, -1, ipc_gid)
+            os.chmod(path, 0o660)
+        except OSError as e:
+            logging.warning(f"[!] Could not give {path} to the ddos-ipc group, leaving it root only: {e}")
+    return server
+
+
 def decode_ip(ip_bytes):
     try:
         ip_v6 = ipaddress.IPv6Address(ip_bytes)
@@ -401,6 +433,7 @@ def run_ipc_receiver():
     # who is expected to be on the other end, root, or the de-rooted
     # Stage 1 service account install.sh creates, rather than trusted
     # purely because the connection was accepted at all.
+    rejected_windows = 0
     expected_uids = {0}
     try:
         expected_uids.add(pwd.getpwnam("ddos-stage1").pw_uid)
@@ -421,21 +454,10 @@ def run_ipc_receiver():
         except OSError:
             pass
 
-    server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     try:
-        server.bind(config.SOCKET_PATH)
-        # Root-owned regardless; mode/group control who besides root can
-        # connect. 0600 (root-only) unless the ddos-ipc group exists, in
-        # which case 0660 lets the de-rooted Stage 1 service account in
-        # too, either way, every other local account is still shut out.
-        if ipc_gid is not None:
-            os.chmod(config.SOCKET_PATH, 0o660)
-            try:
-                os.chown(config.SOCKET_PATH, -1, ipc_gid)
-            except OSError as e:
-                logging.warning(f"[!] Could not chgrp {config.SOCKET_PATH} to ddos-ipc: {e}")
-        else:
-            os.chmod(config.SOCKET_PATH, 0o600)
+        # Root-owned regardless. 0600 (root only) unless the ddos-ipc group
+        # exists, in which case 0660 lets the Stage 1 service account in.
+        server = _bind_private_socket(config.SOCKET_PATH, ipc_gid)
         server.listen(5)
         logging.info(f"[+] IPC socket listening on: {config.SOCKET_PATH}")
     except Exception as e:
@@ -443,6 +465,7 @@ def run_ipc_receiver():
         return
 
     while True:
+        conn = None
         try:
             conn, _ = server.accept()
             peer_uid = _peer_uid(conn)
@@ -469,6 +492,14 @@ def run_ipc_receiver():
                 received_at = time.time()
                 step_secs.update(database=0.0, flows=0.0, enforcement=0.0)
                 unpacked = struct.unpack(config.FEATURE_VECTOR_FORMAT, data)
+                if not window_is_sane(unpacked[:23]):
+                    rejected_windows += 1
+                    if rejected_windows == 1 or rejected_windows % 100 == 0:
+                        logging.warning(
+                            f"[!] Dropped a window with a non finite or out of range value "
+                            f"({rejected_windows} so far)."
+                        )
+                    continue
                 entropy = unpacked[0]
                 ewma_rate = unpacked[1]
                 mean_h = unpacked[2]
@@ -913,4 +944,6 @@ def run_ipc_receiver():
             conn.close()
         except Exception as e:
             logging.error(f"[-] Socket read loop error: {e}")
+            if conn is not None:
+                conn.close()
             time.sleep(1)

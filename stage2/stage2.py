@@ -117,7 +117,7 @@ def start_api_server():
             "lab network)."
         )
         sys.exit(1)
-    uvicorn.run(app, host="0.0.0.0", port=8000, log_level="warning", **ssl_kwargs)
+    uvicorn.run(app, host=config.BIND_HOST, port=8000, log_level="warning", **ssl_kwargs)
 
 def main():
     logging.info(f"[+] FLOD System: Stage 2 starting | version {config.VERSION}")

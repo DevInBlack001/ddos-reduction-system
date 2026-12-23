@@ -449,5 +449,78 @@ class LoadVictimFlowRatesTests(unittest.TestCase):
         self.assertEqual(ipc_receiver._load_victim_flow_rates("192.0.2.10", now=self.now), {})
 
 
+class PrivateSocketTests(unittest.TestCase):
+    """The socket must never exist with a wider mode than its final one."""
+
+    def test_the_socket_is_private_from_the_moment_it_exists(self):
+        import stat
+        import tempfile
+        old_umask = os.umask(0o000)
+        try:
+            with tempfile.TemporaryDirectory() as d:
+                path = os.path.join(d, "s.sock")
+                server = ipc_receiver._bind_private_socket(path, None)
+                try:
+                    mode = stat.S_IMODE(os.stat(path).st_mode)
+                    self.assertEqual(mode, 0o600)
+                finally:
+                    server.close()
+        finally:
+            os.umask(old_umask)
+
+    def test_the_process_umask_is_restored_after_binding(self):
+        import tempfile
+        old_umask = os.umask(0o022)
+        try:
+            with tempfile.TemporaryDirectory() as d:
+                ipc_receiver._bind_private_socket(os.path.join(d, "s.sock"), None).close()
+            self.assertEqual(os.umask(0o022), 0o022)
+        finally:
+            os.umask(old_umask)
+
+    def test_a_group_gets_read_and_write_once_ownership_is_set(self):
+        import stat
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "s.sock")
+            server = ipc_receiver._bind_private_socket(path, os.getgid())
+            try:
+                self.assertEqual(stat.S_IMODE(os.stat(path).st_mode), 0o660)
+            finally:
+                server.close()
+
+
+class WindowSanityTests(unittest.TestCase):
+    """A window with a non finite or absurd value is dropped, not processed."""
+
+    def _vector(self):
+        return [0.5] * 23
+
+    def test_an_ordinary_window_is_accepted(self):
+        self.assertTrue(ipc_receiver.window_is_sane(self._vector()))
+
+    def test_a_nan_anywhere_rejects_the_window(self):
+        for index in (0, 5, 22):
+            values = self._vector()
+            values[index] = float("nan")
+            self.assertFalse(ipc_receiver.window_is_sane(values), index)
+
+    def test_an_infinity_rejects_the_window(self):
+        values = self._vector()
+        values[1] = float("inf")
+        self.assertFalse(ipc_receiver.window_is_sane(values))
+
+    def test_a_huge_finite_value_rejects_the_window(self):
+        values = self._vector()
+        values[1] = 1e300
+        self.assertFalse(ipc_receiver.window_is_sane(values))
+
+    def test_a_negative_egress_sentinel_is_still_accepted(self):
+        values = self._vector()
+        values[17] = -1.0
+        values[18] = -1.0
+        self.assertTrue(ipc_receiver.window_is_sane(values))
+
+
 if __name__ == "__main__":
     unittest.main()

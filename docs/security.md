@@ -157,6 +157,20 @@ Previously any local account could race to bind the socket path ahead of Stage
 2, for instance during a restart, and either receive live telemetry or inject
 fabricated windows straight into the enforcement pipeline.
 
+The socket is created under a `0177` umask, so it never exists with a wider
+mode than `0600`, and gets its group and `0660` only after the group is set.
+A window with a NaN, an infinity or a value above `1e15` is dropped with a
+rate limited log line before any classifier sees it. Stage 1 pins no BPF maps,
+so they are reachable only through the sensor process and accounts holding
+`CAP_BPF`.
+
+The Stage 2 unit runs as root to manage ipsets and firewall rules, and is
+sandboxed: no new privileges, a private `/tmp`, `/usr`, `/boot` and `/etc`
+read only, no kernel module loading, and only the UNIX, IP and netlink address
+families. Its capabilities are limited to `CAP_NET_ADMIN`, `CAP_NET_RAW`,
+`CAP_CHOWN`, `CAP_FOWNER` and `CAP_DAC_OVERRIDE`. The dashboard listens on all
+interfaces unless `FLOD_BIND_HOST` names one address.
+
 **The socket's permission bits are the primary control, and every accepted
 connection's UID is checked against who is expected to be on the other
 end besides.** `SO_PEERCRED` reports the kernel verified real UID of the

@@ -150,6 +150,8 @@ struct CliArgs {
     max_flows:            u32,
     max_protected_hosts:  u32,
     max_port_entries:     u32,
+    /// Targets with their own baseline when a victim list or subnet is set.
+    max_targets:          usize,
 }
 
 /// How packets are observed.
@@ -175,6 +177,7 @@ impl CliArgs {
         let mut rate_sigma_floor_ratio = state::DEFAULT_RATE_SIGMA_FLOOR_RATIO;
         let mut distributed_dominance = state::DEFAULT_DISTRIBUTED_DOMINANCE;
         let mut entropy_min_packets = state::DEFAULT_ENTROPY_MIN_PACKETS;
+        let mut max_targets = state::DEFAULT_MAX_TARGETS;
         let mut max_sources = crate::kernel::DEFAULT_MAX_SOURCES;
         let mut max_flows = crate::kernel::DEFAULT_MAX_FLOWS;
         let mut max_protected_hosts = crate::kernel::DEFAULT_MAX_PROTECTED_HOSTS;
@@ -258,6 +261,10 @@ impl CliArgs {
                 "--entropy-min-packets" => {
                     i += 1;
                     entropy_min_packets = parse_positive(args.get(i), "--entropy-min-packets") as usize;
+                }
+                "--max-targets" => {
+                    i += 1;
+                    max_targets = parse_positive_u64(args.get(i), "--max-targets") as usize;
                 }
                 "--max-sources" => {
                     i += 1;
@@ -481,7 +488,8 @@ impl CliArgs {
                entropy_min_packets, max_sources, max_flows, max_protected_hosts, max_port_entries,
                emergency_volume_sigma, entropy_k_fallback, rate_sigma_ceiling_ratio, rate_sigma_ceiling_floor,
                outlier_sigma, rate_mean_cap_ratio, rate_mean_cap_floor, cooldown_windows, cooldown_k_factor, peacetime_ewma_weight,
-               max_baseline_freeze_windows, welford_max_n, slow_welford_max_n, drift_gap_tolerance, drift_confirm_windows }
+               max_baseline_freeze_windows, welford_max_n, slow_welford_max_n, drift_gap_tolerance, drift_confirm_windows,
+               max_targets }
     }
 }
 
@@ -518,6 +526,8 @@ fn print_usage(bin: &str) {
     eprintln!("                         instead of libpcap, and needs the compiled object");
     eprintln!("  --bpf-object <PATH>    eBPF object for the kernel backend");
     eprintln!("                         [default: {}]", crate::kernel::DEFAULT_OBJECT_PATH);
+    eprintln!("  --max-targets <N>      Targets given their own baseline when a victim list or subnet is set");
+    eprintln!("                         [default: {}]", state::DEFAULT_MAX_TARGETS);
     eprintln!("  --max-sources <N>      Source addresses tracked per window, kernel backend");
     eprintln!("                         [default: {}]", crate::kernel::DEFAULT_MAX_SOURCES);
     eprintln!("  --max-flows <N>        Flows tracked per window, both backends");
@@ -775,6 +785,7 @@ fn main() {
         entropy_min_packets:   args.entropy_min_packets,
         // One flag sizes both backends, so the two stay comparable.
         max_tracked_flows:     args.max_flows as usize,
+        max_targets:           args.max_targets,
         emergency_volume_sigma:   args.emergency_volume_sigma,
         entropy_k_fallback:       args.entropy_k_fallback,
         rate_sigma_ceiling_ratio: args.rate_sigma_ceiling_ratio,

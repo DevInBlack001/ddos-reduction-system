@@ -206,6 +206,12 @@ def tls_enabled():
     return os.path.exists(TLS_CERT_PATH) and os.path.exists(TLS_KEY_PATH)
 
 
+# Address the dashboard listens on. All interfaces by default, so operators on
+# the management network can reach it; set FLOD_BIND_HOST to a single address
+# (or 127.0.0.1 behind a reverse proxy) to narrow it.
+BIND_HOST = os.environ.get("FLOD_BIND_HOST", "0.0.0.0")
+
+
 def _env_int(name, default):
     try:
         value = int(os.environ.get(name, default))
