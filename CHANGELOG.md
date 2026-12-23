@@ -8,19 +8,48 @@ minor bump adds a feature, milestones are numbered separately from tags.
 
 ## Unreleased
 
+## 2.0.0, 2026-12-23
+
 ### Changed (breaking)
 
 - The sensor to Stage 2 socket now carries an 8 byte frame header (the marker
   `FLOD`, a protocol version and the payload length) before each 216 byte
   window. Stage 2 refuses a frame with a wrong marker, version or length and
   logs the cause. A sensor and Stage 2 from different releases no longer
-  exchange windows, so update both together. This is why the next release is
+  exchange windows, so update both together. This is why this release is
   2.0.0.
 
 ### Added
 
 - Dashboard: the sensor protocol version on the Interfaces page.
 
+## 1.16.0, 2026-12-23
+
+### Security
+
+- The sensor to Stage 2 socket is created private (mode 0660, group
+  `ddos-ipc`) and Stage 2 checks the peer account on every connection.
+- Stage 2 drops a window that carries a NaN, an infinity or a value at or above
+  1e15, logs it (rate limited) and keeps reading.
+- The Stage 2 unit is sandboxed (no new privileges, private temporary folder,
+  read only system folders, restricted address families and capabilities).
+- `--max-targets` (default 1024) caps how many protected hosts get their own
+  baseline when a subnet or list is set. `FLOD_BIND_HOST` sets the dashboard
+  address.
+
+### Changed
+
+- The eBPF parser uses the `network-types` 0.2 API and bounds its header
+  walks: at most two IPv6 extension headers, a bounded TCP option walk and a
+  clamped transport offset, so the kernel verifier accepts the program.
+- The Auto Label page keeps the Merge, Discard and Trim buttons in place while
+  its lists load, and lists itself last in the sidebar like every other page.
+
+### Added
+
+- `scripts/validate_parser_hardening.sh` and a lab dashboard playbook: sends
+  plain, IP options, fragment and short header packets and reads the kernel
+  port map.
 - Dashboard: a recent actions table on the Accounts page (`/api/audit`), a
   model checks panel on the Auto Label page (`/api/models/integrity`, with the
   checksum and model list state), a settings and limits panel on the
