@@ -1,0 +1,26 @@
+version: 2
+updates:
+  - package-ecosystem: pip
+    directory: /stage2
+    schedule:
+      interval: weekly
+  - package-ecosystem: pip
+    directory: /labctl
+    schedule:
+      interval: weekly
+  - package-ecosystem: cargo
+    directory: /stage1
+    schedule:
+      interval: weekly
+  - package-ecosystem: cargo
+    directory: /stage1-common
+    schedule:
+      interval: weekly
+  - package-ecosystem: cargo
+    directory: /stage1-ebpf
+    schedule:
+      interval: weekly
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
