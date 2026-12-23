@@ -302,13 +302,43 @@ def reconcile(results):
     return rate, entropy
 
 
-def build_flags(rate_floor, entropy_floor):
+def recommend_ratio(results, ratio_margin, ceiling_ratio, min_targets=2):
+    """Derive --rate-sigma-floor-ratio from per target relative spread.
+
+    The sensor floors the rate sigma at ratio * mean (or the absolute floor,
+    whichever is larger). The ratio therefore has to sit below the smallest
+    relative spread (robust sigma over mean) seen on any target, or that
+    target's floor would exceed what its traffic really varies by. Returns
+    (ratio, note): ratio is None when none is recommended, and note says why.
+    """
+    spreads = {ip: d["spread_r"] / d["mu_r"] for ip, d in results.items() if d["mu_r"] > 0}
+    if len(spreads) < min_targets:
+        return None, ("no --rate-sigma-floor-ratio recommended: it needs at least %d "
+                      "targets with enough clean windows to compare relative spread, "
+                      "and %d qualified." % (min_targets, len(spreads)))
+    lowest = min(spreads.values())
+    ratio = lowest * (1.0 - ratio_margin)
+    if ratio <= 0.0:
+        return None, ("no --rate-sigma-floor-ratio recommended: the lowest relative "
+                      "spread is zero, so no positive ratio sits below it.")
+    note = ""
+    cap = ceiling_ratio * 0.9
+    if ratio >= cap:
+        ratio = cap
+        note = ("capped at 90%% of the assumed --rate-sigma-ceiling-ratio (%s) so the "
+                "floor stays below the ceiling." % ceiling_ratio)
+    return ratio, note
+
+
+def build_flags(rate_floor, entropy_floor, rate_ratio=None):
     """Only values that were measured. Anything omitted keeps the sensor's own
     default, so a later release can improve it."""
     flags = [
         "--rate-sigma-floor %s" % round(rate_floor, 1),
         "--entropy-sigma-floor %s" % round(entropy_floor, 4),
     ]
+    if rate_ratio is not None:
+        flags.append("--rate-sigma-floor-ratio %s" % round(rate_ratio, 4))
     if entropy_floor * 2.0 > SENSOR_ENTROPY_SIGMA_CEILING:
         ceiling = min(0.9, round(entropy_floor * 3.0, 4))
         flags.append("--entropy-sigma-ceiling %s" % ceiling)
@@ -504,6 +534,15 @@ def main():
                    help="anomaly multiplier, if it cannot be read from the journal")
     p.add_argument("--margin", type=float, default=0.10,
                    help="headroom above the observed peak, as a fraction (default: 0.10)")
+    p.add_argument("--ratio-margin", type=float,
+                   default=float(os.environ.get("FLOD_CALIBRATE_RATIO_MARGIN", "0.25")),
+                   help="how far below the lowest per target relative spread the "
+                        "recommended --rate-sigma-floor-ratio sits, as a fraction "
+                        "(default: 0.25, or FLOD_CALIBRATE_RATIO_MARGIN). A starting point.")
+    p.add_argument("--ceiling-ratio", type=float,
+                   default=float(os.environ.get("FLOD_CALIBRATE_CEILING_RATIO", "0.40")),
+                   help="the sensor's --rate-sigma-ceiling-ratio, which caps the "
+                        "recommended ratio (default: 0.40)")
     p.add_argument("--apply", action="store_true",
                    help="write the values to %s and restart the sensor" % TUNING_FILE)
     p.add_argument("--clear-baseline", action="store_true",
@@ -552,9 +591,12 @@ def main():
 
     report(results, k, args.margin)
     rate_floor, entropy_floor = reconcile(results)
-    flags = build_flags(rate_floor, entropy_floor)
+    rate_ratio, ratio_note = recommend_ratio(results, args.ratio_margin, args.ceiling_ratio)
+    flags = build_flags(rate_floor, entropy_floor, rate_ratio)
 
     print()
+    if ratio_note:
+        print(ratio_note)
     print("Recommended, covering every target:")
     print("  %s" % flags)
     print()

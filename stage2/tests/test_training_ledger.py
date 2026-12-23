@@ -90,7 +90,7 @@ class MergeLedgerTests(unittest.TestCase):
 
     def test_merge_writes_a_ledger_entry(self):
         _write(self.staged, auto_label.BASE_CSV_HEADER, [_row(label="2"), _row(label="0")])
-        auto_label_review.merge_staged_rows()
+        auto_label_review.merge_batch()
         with open(training_ledger.ledger_path_for(self.training)) as f:
             entries = json.load(f)
         self.assertEqual(entries[0]["rows"], 2)
@@ -98,7 +98,7 @@ class MergeLedgerTests(unittest.TestCase):
 
     def test_merge_returns_the_class_share_warning(self):
         _write(self.staged, auto_label.BASE_CSV_HEADER, [_row(label="2")] * 10)
-        result = auto_label_review.merge_staged_rows()
+        result = auto_label_review.merge_batch()
         self.assertTrue(any("under" in w for w in result["warnings"]))
 
     def test_stage_range_labels_rows_and_counts_them_as_operator_labelled(self):
@@ -106,7 +106,7 @@ class MergeLedgerTests(unittest.TestCase):
                [_row(ts="100.0"), _row(ts="200.0"), _row(ts="900.0")])
         result = auto_label_review.stage_range({"start": 50, "end": 300, "label": "2"})
         self.assertEqual(result["staged"], 2)
-        auto_label_review.merge_staged_rows()
+        auto_label_review.merge_batch()
         with open(training_ledger.ledger_path_for(self.training)) as f:
             entry = json.load(f)[0]
         self.assertEqual(entry["operator_labelled_rows"], 2)
@@ -186,25 +186,25 @@ class TuningTagTests(MergeLedgerTests):
     def test_merge_records_the_tag_in_the_ledger(self):
         self._write_tuning("cal-abc12345")
         _write(self.staged, auto_label.BASE_CSV_HEADER, [_row()])
-        auto_label_review.merge_staged_rows()
+        auto_label_review.merge_batch()
         with open(training_ledger.ledger_path_for(self.training)) as f:
             self.assertEqual(json.load(f)[0]["tuning_tag"], "cal-abc12345")
 
     def test_a_changed_tag_since_the_last_merge_is_warned_about(self):
         self._write_tuning("cal-aaaaaaaa")
         _write(self.staged, auto_label.BASE_CSV_HEADER, [_row()])
-        auto_label_review.merge_staged_rows()
+        auto_label_review.merge_batch()
         self._write_tuning("cal-bbbbbbbb")
         _write(self.staged, auto_label.BASE_CSV_HEADER, [_row(ts="2000000.0")])
-        result = auto_label_review.merge_staged_rows()
+        result = auto_label_review.merge_batch()
         self.assertTrue(any("cal-bbbbbbbb" in w and "cal-aaaaaaaa" in w for w in result["warnings"]))
 
     def test_an_unchanged_tag_is_not_warned_about(self):
         self._write_tuning("cal-aaaaaaaa")
         _write(self.staged, auto_label.BASE_CSV_HEADER, [_row()])
-        auto_label_review.merge_staged_rows()
+        auto_label_review.merge_batch()
         _write(self.staged, auto_label.BASE_CSV_HEADER, [_row(ts="2000000.0")])
-        result = auto_label_review.merge_staged_rows()
+        result = auto_label_review.merge_batch()
         self.assertFalse(any("tuning tag" in w for w in result["warnings"]))
 
 

@@ -1,6 +1,7 @@
 import csv
 import hashlib
 import json
+import os
 import unittest
 
 from fastapi import HTTPException
@@ -74,7 +75,10 @@ class MergeProvenanceTests(unittest.TestCase):
     def setUp(self):
         self.staged = temp_path(".csv")
         self.training = temp_path(".csv")
-        self._saved = (config.AUTO_LABELED_CSV_PATH, config.TRAINING_CSV_PATH)
+        self._saved = (config.AUTO_LABELED_CSV_PATH, config.TRAINING_CSV_PATH, config.DB_PATH)
+        self.db_path = _support.make_logs_db()
+        config.DB_PATH = self.db_path
+        _support.reset_db_module()
         config.AUTO_LABELED_CSV_PATH = self.staged
         config.TRAINING_CSV_PATH = self.training
         for p in (self.staged, self.training):
@@ -82,9 +86,13 @@ class MergeProvenanceTests(unittest.TestCase):
         self.addCleanup(self._restore)
 
     def _restore(self):
-        config.AUTO_LABELED_CSV_PATH, config.TRAINING_CSV_PATH = self._saved
-        for p in (self.staged, self.training, training_ledger.ledger_path_for(self.training)):
+        import shutil
+        config.AUTO_LABELED_CSV_PATH, config.TRAINING_CSV_PATH, config.DB_PATH = self._saved
+        _support.reset_db_module()
+        for p in (self.staged, self.training, self.db_path,
+                  training_ledger.ledger_path_for(self.training)):
             unlink(p)
+        shutil.rmtree(f"{self.training}.batches", ignore_errors=True)
 
     def _ledger(self):
         with open(training_ledger.ledger_path_for(self.training)) as f:
@@ -93,7 +101,7 @@ class MergeProvenanceTests(unittest.TestCase):
     def test_a_merge_records_a_checksum_of_the_batch_and_the_sensor_version(self):
         rows = [_row(f0=str(i / 100)) for i in range(5)]
         _write(self.staged, rows)
-        auto_label_review.merge_staged_rows()
+        auto_label_review.merge_batch()
         entry = self._ledger()[0]
         self.assertEqual(len(entry["batch_sha256"]), 64)
         self.assertEqual(entry["sensor_version"], config.VERSION)
@@ -109,18 +117,79 @@ class MergeProvenanceTests(unittest.TestCase):
         _write(self.training, [_row(label="0")] * 40)
         _write(self.staged, [_row(label="2")] * 20)
         with self.assertRaises(HTTPException) as ctx:
-            auto_label_review.merge_staged_rows()
+            auto_label_review.merge_batch()
         self.assertEqual(ctx.exception.status_code, 409)
         with open(self.staged) as f:
             self.assertEqual(len(list(csv.reader(f))) - 1, 20)
 
+    def _archives(self, tier):
+        d = os.path.join(f"{self.training}.batches", tier)
+        return sorted(os.listdir(d)) if os.path.isdir(d) else []
+
+    def test_a_merged_batch_is_kept_unchanged_in_a_read_only_archive(self):
+        rows = [_row(f0=str(i / 100)) for i in range(5)]
+        _write(self.staged, rows)
+        auto_label_review.merge_batch()
+        files = self._archives("trusted")
+        self.assertEqual(len(files), 1)
+        path = os.path.join(f"{self.training}.batches", "trusted", files[0])
+        self.assertEqual(os.stat(path).st_mode & 0o222, 0)
+        with open(path) as f:
+            self.assertEqual(len(list(csv.reader(f))), 5)
+        self.assertEqual(self._ledger()[0]["archive"], files[0])
+
+    def test_a_refused_batch_is_kept_in_the_rejected_tier_and_stays_staged(self):
+        _write(self.training, [_row(label="0")] * 40)
+        _write(self.staged, [_row(label="2")] * 20)
+        with self.assertRaises(HTTPException):
+            auto_label_review.merge_batch()
+        self.assertEqual(len(self._archives("rejected")), 1)
+        self.assertEqual(self._archives("trusted"), [])
+
+    def test_the_same_batch_refused_twice_is_archived_once(self):
+        _write(self.training, [_row(label="0")] * 40)
+        _write(self.staged, [_row(label="2")] * 20)
+        for _ in range(2):
+            with self.assertRaises(HTTPException):
+                auto_label_review.merge_batch()
+        self.assertEqual(len(self._archives("rejected")), 1)
+
+    def test_the_reviewer_is_recorded_in_the_ledger(self):
+        _write(self.staged, [_row(f0=str(i / 100)) for i in range(5)])
+        auto_label_review.merge_batch(reviewer="analyst1")
+        self.assertEqual(self._ledger()[0]["reviewer"], "analyst1")
+
     def test_a_refused_batch_merges_when_the_operator_forces_it(self):
         _write(self.training, [_row(label="0")] * 40)
         _write(self.staged, [_row(label="2")] * 20)
-        result = auto_label_review.merge_staged_rows(force=True)
+        result = auto_label_review.merge_batch(force=True)
         self.assertEqual(result["merged"], 20)
         self.assertTrue(self._ledger()[0]["forced"])
 
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DriftTests(unittest.TestCase):
+    def _batch(self, shift, n=60):
+        return [[str(round(0.5 + shift + (i % 10) / 100, 4)) for _ in range(11)]
+                + ["1000000.0", "0"] for i in range(n)]
+
+    def test_a_batch_shifted_on_most_features_is_a_drift_warning(self):
+        trusted = self._batch(0.0, 300)
+        found = training_screens.drift_finding(trusted, self._batch(5.0))
+        self.assertEqual(found["severity"], "warn")
+        self.assertEqual(found["name"], "distribution_drift")
+
+    def test_a_batch_from_the_same_distribution_is_not_drift(self):
+        trusted = self._batch(0.0, 300)
+        self.assertIsNone(training_screens.drift_finding(trusted, self._batch(0.0)))
+
+    def test_a_constant_trusted_feature_does_not_count_a_tiny_shift_as_drift(self):
+        trusted = [["0.5"] * 11 + ["1000000.0", "0"] for _ in range(300)]
+        batch = [["0.5001"] * 11 + ["1000000.0", "0"] for _ in range(60)]
+        self.assertIsNone(training_screens.drift_finding(trusted, batch))
+
+    def test_drift_is_skipped_for_a_small_trusted_set(self):
+        self.assertIsNone(training_screens.drift_finding(self._batch(0.0, 20), self._batch(5.0)))

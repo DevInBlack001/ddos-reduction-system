@@ -6,6 +6,7 @@ sigma_r medians, and how many rows an operator labelled by hand). The ledger
 also feeds two merge time warnings: a batch captured under a different sigma
 floor regime than the existing set, and a class falling below a minimum share.
 """
+import csv
 import hashlib
 import json
 import os
@@ -194,9 +195,30 @@ def batch_sha256(rows):
     return h.hexdigest()
 
 
+def archive_batch(training_csv, batch_rows, tier):
+    """Keeps the batch exactly as received in `<training csv>.batches/<tier>/`,
+    one read only file named by time and checksum. The same batch is archived
+    once per tier. Returns the file name, or None when it could not be written."""
+    digest = batch_sha256(batch_rows)
+    directory = os.path.join(f"{training_csv}.batches", tier)
+    try:
+        os.makedirs(directory, mode=0o755, exist_ok=True)
+        for name in os.listdir(directory):
+            if name.endswith(f"_{digest[:16]}.csv"):
+                return name
+        name = f"{time.strftime('%Y%m%dT%H%M%SZ', time.gmtime())}_{digest[:16]}.csv"
+        fd = os.open(os.path.join(directory, name),
+                     os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o444)
+        with os.fdopen(fd, "w", newline="") as f:
+            csv.writer(f).writerows(batch_rows)
+        return name
+    except OSError:
+        return None
+
+
 def record_merge(training_csv, batch_rows, operator_rows=0,
                  label_source="auto_label_review", reviewer="", forced=False,
-                 findings=()):
+                 findings=(), archive=None):
     entry = summarize_batch(batch_rows)
     entry["merged_at"] = time.time()
     entry["batch_sha256"] = batch_sha256(batch_rows)
@@ -205,6 +227,7 @@ def record_merge(training_csv, batch_rows, operator_rows=0,
     entry["reviewer"] = reviewer
     entry["forced"] = bool(forced)
     entry["findings"] = [f["name"] for f in findings]
+    entry["archive"] = archive
     entry["tuning_tag"] = current_tuning_tag()
     entry["operator_labelled_rows"] = min(int(operator_rows), len(batch_rows))
     path = ledger_path_for(training_csv)
