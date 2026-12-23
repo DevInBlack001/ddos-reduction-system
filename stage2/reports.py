@@ -72,7 +72,7 @@ def export_pdf(hours: float = Query(6.0, ge=(1 / 60), le=168.0)):
         pdf_bytes = report_pdf.render_pdf(ctx)
     except Exception as e:
         logging.error(f"[-] Failed to generate PDF report: {e}")
-        raise HTTPException(status_code=500, detail=f"PDF build error: {e}")
+        raise HTTPException(status_code=500, detail="PDF build error. See the server log.")
 
     filename = f"flod_system_report_{time.strftime('%Y-%m-%d')}.pdf"
     return StreamingResponse(

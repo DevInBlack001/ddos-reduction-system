@@ -221,7 +221,8 @@ def get_history(target: Optional[str] = None):
             for r in rows
         ]
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        logging.error(f"[-] History query failed: {e}")
+        raise HTTPException(status_code=500, detail="Internal error.")
 
 
 # Whitelist endpoints
@@ -352,7 +353,7 @@ def update_enforcement_config(payload: EnforcementConfigPayload):
             enforcement.update_ratelimit_hashlimit(current["ratelimit_hashlimit_pps"], updates["ratelimit_hashlimit_pps"])
         except Exception as e:
             logging.error(f"[-] Failed to apply new hashlimit cap to iptables: {e}")
-            raise HTTPException(status_code=500, detail=f"Config saved but iptables rule update failed: {e}")
+            raise HTTPException(status_code=500, detail="Config saved but the iptables rule update failed. See the server log.")
 
     return new_config
 
@@ -406,4 +407,5 @@ def get_logs(classification: str = "ALL", limit: int = 50, offset: int = 0):
             "offset": offset
         }
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        logging.error(f"[-] Logs query failed: {e}")
+        raise HTTPException(status_code=500, detail="Internal error.")
