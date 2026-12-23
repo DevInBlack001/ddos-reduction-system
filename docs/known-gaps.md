@@ -220,11 +220,15 @@ drew 0 verdicts but were rate limited by entries left from earlier phases. No
 phase in either run blocked an address. The cause is not established.
 
 The 23 Dec 2026 benchmark (release 2.0.1) closed the first part: `attacker` drew
-43 to 66 verdicts and 280 to 385 blocks in all four runs, on both backends. It
-left the second part open: `flashcrowd_attacker`, `all_three` and
-`normal_attacker_mp_flood` drew 0 verdicts in all four runs and blocked nothing,
-while 500 to 630 rate limit actions came from entries left by earlier phases.
-Open.
+43 to 66 verdicts and 280 to 385 blocks in all four runs, on both backends. In
+`flashcrowd_attacker`, `all_three` and `normal_attacker_mp_flood` the benchmark
+counted 0 verdicts in all four runs and no blocks, while 500 to 630 rate limit
+actions were taken and the firewall dropped more than 99 percent of the packets
+arriving. The 0 came from the counting: Stage 2 wrote its "Class-2 window" line
+only while blocks were held back by hysteresis, so a DDoS window after that left no
+verdict line. From the release after 2.0.1 every DDoS window writes the line, so
+later benchmarks count them. Why those phases blocked nothing is not
+established and stays open; the rate limit tier acted on every window.
 
 ## Normal and Flash Crowd traffic drawing DDoS verdicts
 

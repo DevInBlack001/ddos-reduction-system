@@ -524,6 +524,18 @@ class WindowSanityTests(unittest.TestCase):
 
 
 
+class Class2WindowMessageTests(unittest.TestCase):
+    def test_a_window_held_by_hysteresis_says_so(self):
+        line = ipc_receiver.class2_window_message(1, 3, "192.0.2.10", False)
+        self.assertIn("Class-2 window 1/3 for victim 192.0.2.10", line)
+        self.assertIn("held pending hysteresis", line)
+
+    def test_a_window_with_blocks_enabled_is_still_logged_as_a_verdict(self):
+        line = ipc_receiver.class2_window_message(7, 3, "192.0.2.10", True)
+        self.assertIn("Class-2 window 7/3 for victim 192.0.2.10", line)
+        self.assertIn("block actions enabled", line)
+
+
 class WindowErrorTests(unittest.TestCase):
     def test_an_error_after_a_full_frame_keeps_the_connection(self):
         self.assertTrue(ipc_receiver.error_keeps_connection(True, object()))

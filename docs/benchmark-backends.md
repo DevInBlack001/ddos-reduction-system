@@ -385,9 +385,11 @@ phase now draws verdicts in every run, where the 22 Dec 2026 benchmark drew 0 in
 run 2 of the kernel backend.
 
 Three results stay open (see [Known Gaps](known-gaps.md)). `flashcrowd_attacker`,
-`all_three` and `normal_attacker_mp_flood` drew 0 verdicts in all four runs while
-500 to 630 rate limit actions were taken, which are entries left in place by
-earlier phases. `normal_flashcrowd` drew 2 to 4 DDoS verdicts in every run, where
+`all_three` and `normal_attacker_mp_flood` counted 0 verdicts in all four runs
+while 500 to 630 rate limit actions were taken and the firewall dropped more than
+99 percent of the arriving packets. The count of 0 came from Stage 2 logging a
+verdict line only while blocks were held back, which later releases no longer do;
+why those phases blocked nothing is not established. `normal_flashcrowd` drew 2 to 4 DDoS verdicts in every run, where
 the 22 Dec 2026 run drew 0. In `flash_crowd` alone, 2 and 6 verdicts appeared in
 one run of each backend and 0 in the other.
 
