@@ -863,6 +863,14 @@ screens (`stage2/training_screens.py`):
   set, held out sessions disagreed on 32 to 35 percent of labels, and a batch
   with Normal and DDoS swapped on 72 to 77 percent, so the default sits between
   them. It is a starting point, not a proven value.
+- **Distribution drift (warning):** at least `FLOD_SCREEN_DRIFT_MIN_COLUMNS`
+  (default 5) of the 11 features have a batch median more than
+  `FLOD_SCREEN_DRIFT_Z` (default 3) robust deviations from the trusted median.
+  The deviation is the interquartile range over 1.349, floored at a tenth of the
+  median so a feature that is constant in the trusted set flags nothing small.
+  Skipped below 200 trusted rows or 20 batch rows. Both defaults are starting
+  points; on the lab set, 3,000 row slices from the start, middle and end flagged
+  0 to 3 columns.
 - **Duplicate concentration (warning):** more than
   `FLOD_SCREEN_MAX_DUPLICATE_SHARE` (default 0.5) of a batch of 20 or more rows
   copies feature values already in the batch.
@@ -872,8 +880,13 @@ then offers to merge it anyway, and a forced merge is recorded as forced in the
 ledger. `scripts/validate_training_data_trust.sh <training.csv>` runs the
 screens against a real set: a clean batch passes, a label swapped batch is
 rejected, a repeated row draws the warning, and the ledger checksum matches.
-Distribution drift and the immutable raw capture tiers are not built yet; see
-the [roadmap](roadmap.md).
+Every merged batch is also kept exactly as received in
+`<training csv>.batches/trusted/`, and every refused batch in
+`<training csv>.batches/rejected/`, one read only file named by time and
+checksum (a batch is archived once per tier). The ledger entry names the
+archive file and the reviewer, which is the signed in account that pressed the
+merge button and never a value the client sends. So a batch is a candidate while
+staged, trusted once merged, and rejected when the screens refuse it.
 
 ### Labelling a time range from log analysis
 
