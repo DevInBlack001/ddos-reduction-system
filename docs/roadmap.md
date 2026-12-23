@@ -118,7 +118,7 @@ open dependency is blocked until that dependency's row is done.
 | J | First attack phase misses | Find why run 2 of the 22 Dec benchmark drew 0 DDoS verdicts in `attacker` (12 anomaly windows, no drops), and fix it | Core | Medium | I |
 | K | Blocking never triggers | Find why no phase in the 22 Dec benchmark blocked an address, and fix it | Core | Medium | I |
 | L | IPv6 capture in the pcap backend | Accept IPv6 in the pcap filter and parse it the way the kernel backend does, so both backends see the same traffic | Core | Medium | Parser hardening merged |
-| M | Parser validation on the gateway | A `scripts/validate_parser_hardening.sh` that sends options, fragments, extension headers and malformed headers and checks both backends count them the same way | Core | Medium | The eBPF change loaded on the gateway |
+| M | Parser validation on the gateway | Built and run 23 Dec 2026: `scripts/validate_parser_hardening.sh` sends IPv4 options, first and later fragments and a short header length and reads the kernel port map (5 of 5 pass on the kernel backend). Still to do: IPv6 extension headers (the lab carries IPv4 only) and the same check against the pcap backend | Core | Medium | The eBPF change loaded on the gateway (done) |
 
 A, B, C, D, E, and G are done. F is skipped: it needs a second lab at a
 different traffic scale, there is none, and it was only a stretch stage.

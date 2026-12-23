@@ -181,6 +181,12 @@ entries:
     group: validate
     kind: script
     command: scripts/validate_datapath_integrity.sh
+  - id: validate-parser-hardening
+    title: Validate the packet parser
+    description: Check that options, fragments and short headers are read correctly.
+    group: validate
+    kind: script
+    command: scripts/validate_parser_hardening.sh
   - id: validate-training-data-trust
     title: Validate the training data screens
     description: Check that a label swapped or copied batch is caught before a merge.
