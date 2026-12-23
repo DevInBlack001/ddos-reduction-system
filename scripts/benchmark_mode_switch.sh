@@ -45,7 +45,7 @@ SET_RE='^[A-Za-z0-9_.-]{1,31}$'
 IFACE_RE='^[A-Za-z0-9_.:-]{1,15}$'
 PATH_RE='^/[A-Za-z0-9_./-]{1,200}$'
 NUM_RE='[0-9]+(\.[0-9]+)?'
-FLOORS_RE="^--rate-sigma-floor ${NUM_RE}( --entropy-sigma-floor ${NUM_RE})?( --entropy-sigma-ceiling ${NUM_RE})?\$"
+FLOORS_RE="^--rate-sigma-floor ${NUM_RE}( --entropy-sigma-floor ${NUM_RE})?( --rate-sigma-floor-ratio ${NUM_RE})?( --entropy-sigma-ceiling ${NUM_RE})?\$"
 require() { [[ "$2" =~ $3 ]] || die "invalid $1: '$2'"; }
 require_optional() { [ -z "$2" ] || require "$1" "$2" "$3"; }
 require_path() {
