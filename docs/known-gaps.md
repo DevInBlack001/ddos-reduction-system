@@ -217,4 +217,19 @@ In the 22 Dec 2026 benchmark, run 2 flagged 12 anomaly windows in `attacker`
 (the first attack phase) and drew 0 DDoS verdicts and no firewall drops, against
 77 verdicts in run 1. Its `all_three` and `normal_attacker_mp_flood` phases also
 drew 0 verdicts but were rate limited by entries left from earlier phases. No
-phase in either run blocked an address. The cause is not established. Open.
+phase in either run blocked an address. The cause is not established.
+
+The 23 Dec 2026 benchmark (release 2.0.1) closed the first part: `attacker` drew
+43 to 66 verdicts and 280 to 385 blocks in all four runs, on both backends. It
+left the second part open: `flashcrowd_attacker`, `all_three` and
+`normal_attacker_mp_flood` drew 0 verdicts in all four runs and blocked nothing,
+while 500 to 630 rate limit actions came from entries left by earlier phases.
+Open.
+
+## Normal and Flash Crowd traffic drawing DDoS verdicts
+
+In the 23 Dec 2026 benchmark, `normal_flashcrowd` drew 2 to 4 DDoS verdicts in
+every one of four runs (9.5 to 33 percent of its few anomaly windows), where the
+22 Dec 2026 run drew 0, and `flash_crowd` alone drew 2 and 6 in one run of each
+backend. These are rate limited, never blocked. The cause is not established.
+Open.

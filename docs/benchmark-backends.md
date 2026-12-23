@@ -348,6 +348,58 @@ benchmark for recency purposes even when it tests a narrower question than
 an older session did; a run that returns real figures is read for whatever
 it shows, not skipped because its own write-up was scoped elsewhere.
 
+### 23 Dec 2026: release 2.0.1, models retrained under scikit-learn 1.10
+
+Release 2.0.1 ran on the gateway with the models retrained on the same 124,630
+row set under scikit-learn 1.10 (RandomForest leave one session out accuracy
+0.897, second model 0.907, Isolation Forest contamination 0.1). The saved models
+from before the upgrade could not be loaded under 1.10, so Stage 2 had run on
+its safety rules alone from the first redeploy of the day until the retrain; an
+earlier attempt at this benchmark ran in that state and was stopped, and its
+results are not used. Each backend ran twice in the simulated lab environment,
+with calibration applied in every run (the 2.0.1 fix to the floor pattern means
+the calibrated floors are now accepted). Kernel runs 1 and 2 and the first
+libpcap run are in `session_20261223T165036Z`. A host reboot interrupted the
+second libpcap run, which was rerun on its own in `session_20261223T194218Z`;
+the table below counts it as libpcap run 2.
+
+DDoS verdicts per phase (Stage 2):
+
+| Phase | Kernel 1 | Kernel 2 | libpcap 1 | libpcap 2 |
+|-|-|-|-|-|
+| `normal` | 0 | 2 | 0 | 0 |
+| `flash_crowd` | 2 | 0 | 6 | 0 |
+| `attacker` | 53 | 43 | 62 | 66 |
+| `normal_flashcrowd` | 2 | 4 | 2 | 2 |
+| `normal_attacker` | 77 | 62 | 75 | 86 |
+| `flashcrowd_attacker` | 0 | 0 | 0 | 0 |
+| `all_three` | 0 | 0 | 0 | 0 |
+| `attacker_mp_flood` | 87 | 73 | 131 | 45 |
+| `normal_attacker_mp_flood` | 0 | 0 | 0 | 0 |
+
+Blocks in `attacker` were 329, 385, 280 and 280, and the first block came 4.8 to
+6.6 seconds after the phase began in all four runs (the first DDoS verdict came
+within 0.3 seconds). Every other phase rate limited and blocked nothing, apart
+from 3 blocks in `normal_attacker_mp_flood` in libpcap run 2. The first attack
+phase now draws verdicts in every run, where the 22 Dec 2026 benchmark drew 0 in
+run 2 of the kernel backend.
+
+Three results stay open (see [Known Gaps](known-gaps.md)). `flashcrowd_attacker`,
+`all_three` and `normal_attacker_mp_flood` drew 0 verdicts in all four runs while
+500 to 630 rate limit actions were taken, which are entries left in place by
+earlier phases. `normal_flashcrowd` drew 2 to 4 DDoS verdicts in every run, where
+the 22 Dec 2026 run drew 0. In `flash_crowd` alone, 2 and 6 verdicts appeared in
+one run of each backend and 0 in the other.
+
+The two backends matched on the quiet `normal` phase and differed under attack:
+the interface carried 7 to 15 percent fewer packets per second in the libpcap
+runs during the attack phases (71,418 against 64,429 in `attacker`). The cause is
+not established; each backend also ran under its own calibrated floors (rate floor
+10.2 and 5.5 packets per second, entropy floor 0.2093 and 0.1256, for the last run
+of each backend). Stage 1 CPU was higher with libpcap in every phase, 44.5 percent
+against 28.7 in `attacker`. In kernel run 1, Stage 2 inference took 22 to 29
+milliseconds a window.
+
 ### 22 Dec 2026: models retrained with TTL diverse sessions
 
 The gateway's models were retrained on a 124,630 row set that adds 12 sessions
