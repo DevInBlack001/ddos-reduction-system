@@ -270,9 +270,11 @@ header length below 20 bytes is malformed and skipped. A packet that is a
 fragment (more fragments set, or a nonzero offset) has no transport header, so
 its ports and fingerprint read as absent and the packet is still counted by
 protocol, source and TTL. The kernel backend also walks IPv6 hop by hop,
-routing, destination options, authentication and fragment headers (up to four)
+routing, destination options, authentication and fragment headers (up to two)
 to reach the transport header, and treats a deeper or truncated chain as having
-none. The protocol number is read as a raw byte, since a wire value outside an
+none. The bound is set by the kernel verifier: four headers with a variable
+transport offset exceeded its one million instruction limit when loaded on the
+gateway. The protocol number is read as a raw byte, since a wire value outside an
 enum's variants is undefined behaviour to load into it. The pcap filter is
 IPv4 only, so the IPv6 walk applies to the kernel backend.
 
