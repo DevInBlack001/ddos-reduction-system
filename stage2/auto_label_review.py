@@ -54,6 +54,27 @@ def list_pending_runs():
     }
 
 
+@router.get("/api/models/integrity")
+def model_integrity():
+    """Whether each deployed model still matches its recorded checksum."""
+    import model_registry
+    models = [
+        ("Random forest", config.MODEL_PATH),
+        ("Second model", config.SECOND_MODEL_PATH),
+        ("Isolation forest", config.IF_MODEL_PATH),
+    ]
+    out = []
+    for name, path in models:
+        status = model_registry.integrity_status(path)
+        out.append({
+            "name": name,
+            "state": status["state"],
+            "sha256": (status["sha256"] or "")[:12],
+            "trained_at": status["trained_at"],
+        })
+    return {"models": out}
+
+
 @router.get("/api/auto-label/review")
 def review_staged_rows(offset: int = 0, limit: int = REVIEW_ROW_LIMIT):
     """One page of the staged file, at most REVIEW_ROW_LIMIT rows. Every

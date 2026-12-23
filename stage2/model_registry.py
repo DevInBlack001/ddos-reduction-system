@@ -90,6 +90,27 @@ def file_sha256(path):
     return h.hexdigest()
 
 
+def integrity_status(model_path):
+    """What the dashboard shows for one model: `missing`, `unverified` (no
+    recorded checksum), `verified` (the file matches its metadata and, when
+    present, the manifest) or `mismatch`. Reads the file, so call it from a
+    page load and not from a hot path."""
+    if not os.path.isfile(model_path):
+        return {"state": "missing", "sha256": None, "trained_at": None}
+    meta = read_meta(model_path) or {}
+    entry = (read_manifest(model_path) or {}).get(os.path.basename(model_path))
+    recorded = meta.get("sha256")
+    manifest_sha = entry.get("sha256") if isinstance(entry, dict) else None
+    actual = file_sha256(model_path)
+    if recorded is None and manifest_sha is None:
+        state = "unverified"
+    elif (recorded is not None and recorded != actual) or (manifest_sha is not None and manifest_sha != actual):
+        state = "mismatch"
+    else:
+        state = "verified"
+    return {"state": state, "sha256": actual, "trained_at": meta.get("trained_at")}
+
+
 def _write_meta(model_path, record):
     meta_tmp = f"{meta_path_for(model_path)}.tmp"
     with open(meta_tmp, "w") as f:
