@@ -1,0 +1,116 @@
+#!/usr/bin/env bash
+# =============================================================================
+# prepare_benchmark_lab.sh: install the boot service that keeps the lab's alias
+# addresses and listeners in place, and check the lab is ready for
+# scripts/benchmark_live.sh.
+# =============================================================================
+#
+# Address aliases (ip addr add) and the victim's listeners do not survive a VM
+# restart. This script installs lab/vm/flod-lab-aliases as an OpenRC service
+# (enabled at boot) on the victim, crowd and attacker VMs, so a restart brings
+# them back by itself, then starts it now and checks the result:
+#   1. Reads the target list (address:port per line) from the attacker host.
+#   2. Victim: the service adds each target address as a /32 alias and listens
+#      on each target port with lab/campaign/http_response.sh.
+#   3. Crowd and attacker: the service adds every address in /root/source.txt
+#      that sits in the host's own subnet as a /32 alias.
+#   4. Prints PASS or FAIL for each alias count and each target.
+#
+# Safe to run again: it replaces the service files and restarts the service.
+#
+# Usage: bash scripts/prepare_benchmark_lab.sh
+# Environment (optional): GATEWAY_HOST, VICTIM_HOST, CROWD_HOST, ATTACK_HOST,
+#   KEY_DIR (holds one private key per address, default <repo>/.lab-ssh)
+set -uo pipefail
+
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+KEY_DIR="${KEY_DIR:-$REPO/.lab-ssh}"
+GATEWAY_HOST="${GATEWAY_HOST:-root@192.168.15.3}"
+VICTIM_HOST="${VICTIM_HOST:-root@10.0.0.20}"
+CROWD_HOST="${CROWD_HOST:-root@192.168.15.250}"
+ATTACK_HOST="${ATTACK_HOST:-root@192.168.15.104}"
+CROWD_KEY="${CROWD_KEY:-$KEY_DIR/192.168.15.10}"
+ATTACK_KEY="${ATTACK_KEY:-$KEY_DIR/192.168.15.104}"
+VICTIM_KEY="${VICTIM_KEY:-$KEY_DIR/10.0.0.20}"
+GATEWAY_KEY="${GATEWAY_KEY:-$KEY_DIR/192.168.15.3}"
+RESPONDER="$REPO/lab/campaign/http_response.sh"
+SERVICE="$REPO/lab/vm/flod-lab-aliases"
+
+SSH_OPTS=(-o BatchMode=yes -o StrictHostKeyChecking=no -o ConnectTimeout=10)
+PASS=0
+FAIL=0
+
+result() {
+    if [ "$2" = "0" ]; then echo "PASS  $1"; PASS=$((PASS + 1)); else echo "FAIL  $1"; FAIL=$((FAIL + 1)); fi
+}
+
+attacker() { ssh -i "$ATTACK_KEY" "${SSH_OPTS[@]}" "$ATTACK_HOST" "$@"; }
+crowd() { ssh -i "$CROWD_KEY" "${SSH_OPTS[@]}" "$CROWD_HOST" "$@"; }
+victim() {
+    ssh -i "$VICTIM_KEY" "${SSH_OPTS[@]}" \
+        -o "ProxyCommand=ssh -i $GATEWAY_KEY ${SSH_OPTS[*]} -W %h:%p $GATEWAY_HOST" \
+        "$VICTIM_HOST" "$@"
+}
+
+for f in "$RESPONDER" "$SERVICE"; do
+    if [ ! -f "$f" ]; then
+        echo "Missing $f" >&2
+        exit 2
+    fi
+done
+
+targets=$(attacker 'cat /root/targets.txt' 2>/dev/null | grep -E '^[0-9.]+:[0-9]+$')
+if [ -z "$targets" ]; then
+    echo "No targets read from /root/targets.txt on the attacker host." >&2
+    exit 2
+fi
+addrs=$(echo "$targets" | cut -d: -f1 | sort -u | tr '\n' ' ')
+ports=$(echo "$targets" | cut -d: -f2 | sort -u | tr '\n' ' ')
+
+# install_service <host function> <config text>: copy the service, write its
+# configuration, enable it at boot and restart it now.
+install_service() {
+    local fn="$1" conf="$2"
+    "$fn" 'cat > /etc/init.d/flod-lab-aliases && chmod 755 /etc/init.d/flod-lab-aliases' < "$SERVICE"
+    "$fn" "printf '%s\n' '$conf' > /etc/flod-lab-aliases.conf"
+    "$fn" 'rc-update add flod-lab-aliases default >/dev/null 2>&1; rc-service flod-lab-aliases restart >/dev/null 2>&1'
+}
+
+victim 'cat > /root/http_response.sh && chmod +x /root/http_response.sh' < "$RESPONDER"
+install_service victim "ALIASES=\"$addrs\"
+LISTEN_PORTS=\"$ports\"
+RESPONDER=/root/http_response.sh"
+install_service crowd 'SOURCE_FILE=/root/source.txt'
+install_service attacker 'SOURCE_FILE=/root/source.txt'
+
+# Alias counts on the generator hosts.
+alias_count() {
+    "$1" '
+dev=$(ip -4 route show default | awk "{print \$5; exit}")
+base=$(ip -4 addr show "$dev" | awk "/inet /{print \$2; exit}" | cut -d/ -f1 | cut -d. -f1-3)
+echo "$(grep -c "^$base\." /root/source.txt) $(ip -4 -o addr show "$dev" | grep -c "$base\.")"
+'
+}
+for host in crowd attacker; do
+    read -r want have < <(alias_count "$host")
+    result "The $host host holds its ${want:-?} source addresses" \
+        "$([ -n "${want:-}" ] && [ "${have:-0}" -ge "${want:-1}" ] && echo 0 || echo 1)"
+done
+
+enabled=1
+victim 'rc-update show default | grep -q flod-lab-aliases' && crowd 'rc-update show default | grep -q flod-lab-aliases' \
+    && attacker 'rc-update show default | grep -q flod-lab-aliases' && enabled=0
+result "The boot service is enabled on the victim, crowd and attacker hosts" "$enabled"
+
+# Every target answers from the crowd host (stdin from /dev/null so ssh does
+# not read the rest of the list).
+while IFS=: read -r ip port; do
+    if crowd "nc -z -w 3 $ip $port" < /dev/null >/dev/null 2>&1; then
+        result "$ip:$port answers from the crowd host" 0
+    else
+        result "$ip:$port answers from the crowd host" 1
+    fi
+done <<< "$targets"
+
+echo "$PASS passed, $FAIL failed"
+[ "$FAIL" -eq 0 ]

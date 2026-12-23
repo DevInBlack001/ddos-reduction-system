@@ -20,6 +20,12 @@ means nothing here shows how much a figure moves between identical runs.
 
 ## Running it
 
+The victim needs its extra target addresses and listeners, and the crowd and
+attacker hosts need their source addresses, before a run. Run
+`bash scripts/prepare_benchmark_lab.sh` once: it installs the boot service
+`lab/vm/flod-lab-aliases` on the three VMs (enabled at boot, so a restart brings
+the addresses back by itself) and checks every target answers.
+
 ```bash
 cp scripts/benchmark_live.example.env my-benchmark.env
 # edit my-benchmark.env: gateway, generator hosts, SSH keys, targets,

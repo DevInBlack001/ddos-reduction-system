@@ -8,6 +8,13 @@ minor bump adds a feature, milestones are numbered separately from tags.
 
 ## Unreleased
 
+### Added
+
+- `scripts/prepare_benchmark_lab.sh` and the OpenRC service
+  `lab/vm/flod-lab-aliases`: the victim's target addresses and listeners and the
+  generator hosts' source addresses now come back at every VM boot. The lab
+  dashboard has a playbook for the script.
+
 ## 2.0.0, 2026-12-23
 
 ### Changed (breaking)

@@ -1,0 +1,67 @@
+#!/sbin/openrc-run
+# Adds the lab's alias addresses (and, on the victim, its HTTP listeners) when
+# the VM boots, so a restart needs no manual ip addr add.
+# Installed by scripts/prepare_benchmark_lab.sh as /etc/init.d/flod-lab-aliases,
+# configured by /etc/flod-lab-aliases.conf:
+#   ALIASES       addresses to add as /32 aliases
+#   SOURCE_FILE   a file of addresses, only those in this host's own subnet are added
+#   LISTEN_PORTS  ports to serve with RESPONDER (victim only)
+#   RESPONDER     program run per connection, /root/http_response.sh
+
+description="Adds the lab alias addresses and listeners at boot"
+CONF=/etc/flod-lab-aliases.conf
+
+depend() {
+    need net
+}
+
+lab_device() {
+    dev=$(ip -4 route show default | awk '{print $5; exit}')
+    [ -n "$dev" ] || dev=eth0
+}
+
+lab_addresses() {
+    list="$ALIASES"
+    if [ -n "$SOURCE_FILE" ] && [ -r "$SOURCE_FILE" ]; then
+        base=$(ip -4 addr show "$dev" | awk '/inet /{print $2; exit}' | cut -d/ -f1 | cut -d. -f1-3)
+        for a in $(cat "$SOURCE_FILE"); do
+            case "$a" in "$base".*) list="$list $a" ;; esac
+        done
+    fi
+}
+
+start() {
+    if [ ! -r "$CONF" ]; then
+        eerror "$CONF is missing"
+        return 1
+    fi
+    . "$CONF"
+    lab_device
+    lab_addresses
+    ebegin "Adding the lab alias addresses on $dev"
+    for a in $list; do
+        ip addr add "$a/32" dev "$dev" 2>/dev/null
+    done
+    eend 0
+    for p in $LISTEN_PORTS; do
+        ebegin "Starting the listener on port $p"
+        start-stop-daemon --start --background --quiet --make-pidfile \
+            --pidfile "/run/flod-lab-listener-$p.pid" \
+            --exec /bin/busybox -- nc -lk -p "$p" -e "${RESPONDER:-/root/http_response.sh}"
+        eend $?
+    done
+}
+
+stop() {
+    [ -r "$CONF" ] && . "$CONF"
+    lab_device
+    lab_addresses
+    for p in $LISTEN_PORTS; do
+        start-stop-daemon --stop --quiet --pidfile "/run/flod-lab-listener-$p.pid"
+    done
+    ebegin "Removing the lab alias addresses from $dev"
+    for a in $list; do
+        ip addr del "$a/32" dev "$dev" 2>/dev/null
+    done
+    eend 0
+}
