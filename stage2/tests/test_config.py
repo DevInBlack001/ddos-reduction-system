@@ -170,6 +170,23 @@ class NewCaptureAndSecondModelPathTests(unittest.TestCase):
         self.assertEqual(config.AUTO_LABEL_CONFIDENCE_THRESHOLD, 0.90)
         self.assertEqual(config.AUTO_LABEL_MAX_QUEUE_ROWS, 50000)
 
+    def test_the_dashboard_bind_address_defaults_to_all_interfaces(self):
+        self.assertEqual(config.BIND_HOST, "0.0.0.0")
+
+    def test_the_dashboard_bind_address_can_be_set_by_environment(self):
+        import importlib
+        old = os.environ.get("FLOD_BIND_HOST")
+        os.environ["FLOD_BIND_HOST"] = "192.0.2.5"
+        try:
+            reloaded = importlib.reload(config)
+            self.assertEqual(reloaded.BIND_HOST, "192.0.2.5")
+        finally:
+            if old is None:
+                os.environ.pop("FLOD_BIND_HOST", None)
+            else:
+                os.environ["FLOD_BIND_HOST"] = old
+            importlib.reload(config)
+
 
 if __name__ == "__main__":
     unittest.main()

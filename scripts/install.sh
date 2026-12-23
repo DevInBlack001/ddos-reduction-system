@@ -822,6 +822,20 @@ ExecStart=/bin/bash -c 'source "$STAGE2_INSTALL_DIR/venv/bin/activate" && exec p
 Restart=on-failure
 RestartSec=5s
 Environment="PYTHONUNBUFFERED=1"
+# Sandboxing. Stage 2 runs as root to manage ipsets and firewall rules, so the
+# unit drops what it does not need: it keeps the network and file ownership
+# capabilities only, sees a private /tmp, cannot write /usr, /boot or /etc,
+# and cannot open sockets other than UNIX, IP and netlink.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+RestrictRealtime=true
+LockPersonality=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_RAW CAP_CHOWN CAP_FOWNER CAP_DAC_OVERRIDE
 # Everything mutable (database, JSON config, models, logs, the anomalous
 # traffic review CSV) lives outside $STAGE2_INSTALL_DIR on purpose: see
 # config.py's FLOD_STATE_DIR comment. DB_PATH is set explicitly alongside

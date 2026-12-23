@@ -355,6 +355,16 @@ ExecStart=/bin/bash -c 'source "$STAGE2_INSTALL_DIR/venv/bin/activate" && exec p
 Restart=on-failure
 RestartSec=5s
 Environment="PYTHONUNBUFFERED=1"
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+RestrictRealtime=true
+LockPersonality=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_RAW CAP_CHOWN CAP_FOWNER CAP_DAC_OVERRIDE
 Environment="FLOD_STATE_DIR=$STAGE2_STATE_DIR"
 Environment="FLOD_FEATURE_SET=portable"
 Environment="DB_PATH=$STAGE2_STATE_DIR/stage2.db"
