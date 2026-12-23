@@ -15,6 +15,7 @@ mod entropy;
 mod ewma;
 mod ipc;
 mod kernel;
+mod loss;
 mod persistence;
 mod state;
 mod welford;
@@ -145,6 +146,8 @@ struct CliArgs {
     slow_welford_max_n:   u64,
     drift_gap_tolerance:  f64,
     drift_confirm_windows: u64,
+    loss_max_correction:  f64,
+    loss_quarantine_ratio: f64,
     /// Kernel map capacities. See `kernel::MapSizes`.
     max_sources:          u32,
     max_flows:            u32,
@@ -197,6 +200,8 @@ impl CliArgs {
         let mut slow_welford_max_n = state::DEFAULT_SLOW_WELFORD_MAX_N;
         let mut drift_gap_tolerance = state::DEFAULT_DRIFT_GAP_TOLERANCE;
         let mut drift_confirm_windows = state::DEFAULT_DRIFT_CONFIRM_WINDOWS;
+        let mut loss_max_correction = state::DEFAULT_LOSS_MAX_CORRECTION;
+        let mut loss_quarantine_ratio = state::DEFAULT_LOSS_QUARANTINE_RATIO;
         let mut victim_ips: Option<String> = None;
         let mut victim_subnet: Option<String> = None;
         let mut exclude_ips_str: Option<String> = None;
@@ -341,6 +346,14 @@ impl CliArgs {
                 "--drift-confirm-windows" => {
                     i += 1;
                     drift_confirm_windows = parse_positive_u64(args.get(i), "--drift-confirm-windows");
+                }
+                "--loss-max-correction" => {
+                    i += 1;
+                    loss_max_correction = parse_positive(args.get(i), "--loss-max-correction");
+                }
+                "--loss-quarantine-ratio" => {
+                    i += 1;
+                    loss_quarantine_ratio = parse_positive(args.get(i), "--loss-quarantine-ratio");
                 }
                 "--victim-ip" | "--victim-ips" => {
                     i += 1;
@@ -489,6 +502,7 @@ impl CliArgs {
                emergency_volume_sigma, entropy_k_fallback, rate_sigma_ceiling_ratio, rate_sigma_ceiling_floor,
                outlier_sigma, rate_mean_cap_ratio, rate_mean_cap_floor, cooldown_windows, cooldown_k_factor, peacetime_ewma_weight,
                max_baseline_freeze_windows, welford_max_n, slow_welford_max_n, drift_gap_tolerance, drift_confirm_windows,
+               loss_max_correction, loss_quarantine_ratio,
                max_targets }
     }
 }
@@ -586,6 +600,13 @@ fn print_usage(bin: &str) {
     eprintln!("                               [default: {}]", crate::welford::MAX_N);
     eprintln!("  --slow-welford-max-n <N>    Recency cap for the slow, always-updating rate/");
     eprintln!("                               entropy accumulator [default: {}]", state::DEFAULT_SLOW_WELFORD_MAX_N);
+    eprintln!("  --loss-max-correction <F>    Most the rate is scaled up for packets lost on the");
+    eprintln!("                               receive path; 1.0 turns it off");
+    eprintln!("                               [default: {}]", state::DEFAULT_LOSS_MAX_CORRECTION);
+    eprintln!("  --loss-quarantine-ratio <F>  A window losing more than this share of its");
+    eprintln!("                               packets skips the entropy check and the");
+    eprintln!("                               baseline update; 1.0 turns it off");
+    eprintln!("                               [default: {}]", state::DEFAULT_LOSS_QUARANTINE_RATIO);
     eprintln!("  --drift-gap-tolerance <F>    Fast/slow mean agreement, as a fraction of the");
     eprintln!("                               slow mean, to count as a drift candidate");
     eprintln!("                               [default: {}]", state::DEFAULT_DRIFT_GAP_TOLERANCE);
@@ -801,6 +822,9 @@ fn main() {
         slow_welford_max_n:   args.slow_welford_max_n,
         drift_gap_tolerance:  args.drift_gap_tolerance,
         drift_confirm_windows: args.drift_confirm_windows,
+        loss_max_correction:  args.loss_max_correction,
+        loss_quarantine_ratio: args.loss_quarantine_ratio,
+        loss_monitor:         std::sync::Arc::new(loss::LossMonitor::new()),
     };
 
     // Before the interface check, so a configuration mistake is reported even
@@ -879,6 +903,7 @@ fn main() {
 
     // Spawn the analysis thread first so it is ready to consume from the
     // channel before the capture thread starts flooding it.
+    let ingress_loss = analysis_cfg.loss_monitor.clone();
     let analysis_handle = std::thread::Builder::new()
         .name("analysis".to_string())
         .spawn(move || {
@@ -899,17 +924,18 @@ fn main() {
     let egress_running = egress_cap_cfg.is_some();
     if let Some(cfg) = egress_cap_cfg {
         let egress_tx = tx.clone();
+        let egress_loss = std::sync::Arc::new(loss::LossMonitor::new());
         let iface = cfg.interface.clone();
         std::thread::Builder::new()
             .name("capture-egress".to_string())
             .spawn(move || {
-                capture::run_capture_thread(cfg, egress_tx);
+                capture::run_capture_thread(cfg, egress_tx, egress_loss);
                 log::warn!("main: egress capture thread on '{iface}' exited");
             })
             .expect("failed to spawn egress capture thread");
     }
 
-    capture::run_capture_thread(cap_cfg, tx);
+    capture::run_capture_thread(cap_cfg, tx, ingress_loss);
 
     // Capture thread exited (channel closed or pcap error).
     // Wait for the analysis thread to drain and exit cleanly.

@@ -51,6 +51,12 @@ pub const DEFAULT_ENTROPY_K_FALLBACK: f64 = 0.8;
 pub const DEFAULT_RATE_SIGMA_CEILING_RATIO: f64 = 0.40;
 pub const DEFAULT_RATE_SIGMA_CEILING_FLOOR: f64 = 10000.0;
 pub const DEFAULT_OUTLIER_SIGMA: f64 = 5.0;
+/// Most the measured rate is scaled up for lost packets. A starting point,
+/// not a measured optimum.
+pub const DEFAULT_LOSS_MAX_CORRECTION: f64 = 4.0;
+/// Loss share above which a window's entropy is not trusted and the window
+/// does not update the baseline. A starting point, not a measured optimum.
+pub const DEFAULT_LOSS_QUARANTINE_RATIO: f64 = 0.10;
 /// Was a single flat ceiling (10000.0 pps) applied the same way to every
 /// target regardless of its own traffic scale, so a quiet target's cap was
 /// effectively meaningless while a busy target's own real growth
@@ -238,6 +244,14 @@ pub struct AnalysisConfig {
     /// effect as reaching `max_baseline_freeze_windows` but on a
     /// independent, usually faster, path.
     pub drift_confirm_windows: u64,
+    /// Largest factor the measured rate is scaled up by for lost packets.
+    /// 1.0 turns the correction off.
+    pub loss_max_correction: f64,
+    /// A window losing more than this share of its packets skips the entropy
+    /// check and the baseline update. 1.0 turns this off.
+    pub loss_quarantine_ratio: f64,
+    /// Receive loss reported by the capture threads.
+    pub loss_monitor: std::sync::Arc<crate::loss::LossMonitor>,
 }
 
 impl Default for AnalysisConfig {
@@ -276,6 +290,9 @@ impl Default for AnalysisConfig {
             slow_welford_max_n:     DEFAULT_SLOW_WELFORD_MAX_N,
             drift_gap_tolerance:    DEFAULT_DRIFT_GAP_TOLERANCE,
             drift_confirm_windows:  DEFAULT_DRIFT_CONFIRM_WINDOWS,
+            loss_max_correction:    DEFAULT_LOSS_MAX_CORRECTION,
+            loss_quarantine_ratio:  DEFAULT_LOSS_QUARANTINE_RATIO,
+            loss_monitor:           std::sync::Arc::new(crate::loss::LossMonitor::new()),
         }
     }
 }
@@ -410,6 +427,12 @@ pub struct TargetState {
     /// agreed within `drift_gap_tolerance`. Not persisted, for the same
     /// reason: a restored baseline was never mid-confirmation either.
     pub(crate) consecutive_drift_candidate_windows: u64,
+    /// Loss monitor totals at this target's previous window close.
+    pub(crate) loss_snapshot: (u64, u64),
+    /// Packets the kernel backend counted this window.
+    pub(crate) kernel_counted: u64,
+    /// Packets whose source reached the kernel backend's histogram.
+    pub(crate) kernel_seen: u64,
 }
 
 impl TargetState {
@@ -483,6 +506,9 @@ impl TargetState {
             warmup_completed_logged: false,
             consecutive_frozen_windows: 0,
             consecutive_drift_candidate_windows: 0,
+            loss_snapshot: (0, 0),
+            kernel_counted: 0,
+            kernel_seen: 0,
         }
     }
 

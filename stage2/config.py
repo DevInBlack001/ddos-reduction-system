@@ -88,12 +88,12 @@ MODEL_PATH = os.environ.get("MODEL_PATH", os.path.join(_STATE_DIR, "ddos_rf_mode
 # V7: the Isolation Forest, trained separately (train_isolation_forest.py)
 # from the RandomForest above (train.py). Both load and run every window.
 IF_MODEL_PATH = os.environ.get("IF_MODEL_PATH", os.path.join(_STATE_DIR, "ddos_if_model.joblib"))
-FEATURE_VECTOR_FORMAT = "<23d16s16s"  # 23 x f64 (184 bytes) + 16-byte dominant IP + 16-byte victim IP = 216 bytes
+FEATURE_VECTOR_FORMAT = "<24d16s16s"  # 24 x f64 (192 bytes) + 16-byte dominant IP + 16-byte victim IP = 224 bytes
 PAYLOAD_SIZE = struct.calcsize(FEATURE_VECTOR_FORMAT)
 FRAME_HEADER_FORMAT = "<4sHH"  # magic, protocol version, payload length
 FRAME_HEADER_SIZE = struct.calcsize(FRAME_HEADER_FORMAT)
 FRAME_MAGIC = b"FLOD"
-WIRE_VERSION = 2
+WIRE_VERSION = 3
 
 # V7: every window the Isolation Forest flags Anomalous gets appended here,
 # in the same column order training.csv uses, plus context columns for a

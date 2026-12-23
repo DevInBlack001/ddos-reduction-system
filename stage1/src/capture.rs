@@ -214,7 +214,11 @@ impl CaptureConfig {
 ///
 /// Returns early on a pcap open or filter failure. Malformed packets are
 /// counted and skipped.
-pub fn run_capture_thread(cfg: CaptureConfig, tx: Sender<PacketMeta>) {
+pub fn run_capture_thread(
+    cfg: CaptureConfig,
+    tx: Sender<PacketMeta>,
+    loss: std::sync::Arc<crate::loss::LossMonitor>,
+) {
     // Open the pcap capture handle on the specified interface.
     info!("Capture: opening interface '{}' (promiscuous={})", cfg.interface, cfg.promiscuous);
 
@@ -278,14 +282,28 @@ pub fn run_capture_thread(cfg: CaptureConfig, tx: Sender<PacketMeta>) {
     // Frames whose payload was cut short by snaplen. Counted, not discarded.
     let mut truncated: u64 = 0;
     let mut last_status_time = Instant::now();
+    let mut last_stats_time = Instant::now();
+    let (mut seen_recv, mut seen_drop) = (0u64, 0u64);
 
     loop {
+        // Report receive loss to analysis about once a second.
+        if last_stats_time.elapsed().as_millis() >= 1000 {
+            if let Ok(s) = cap.stats() {
+                let recv = s.received as u64;
+                let drop = s.dropped as u64 + s.if_dropped as u64;
+                loss.add(recv.saturating_sub(seen_recv), drop.saturating_sub(seen_drop));
+                seen_recv = recv;
+                seen_drop = drop;
+            }
+            last_stats_time = Instant::now();
+        }
+
         // Periodic progress status update (every 5 seconds)
         let now = Instant::now();
         if now.duration_since(last_status_time).as_secs() >= 5 {
             info!(
-                "Capture: status | interface={} | raw_captured={} | timeouts={} | parse_failed={} | non_ip={} | truncated={} | forwarded={}",
-                cfg.interface, total_raw_packets, total_timeouts, parse_failed, non_ip, truncated, packet_count
+                "Capture: status | interface={} | raw_captured={} | kernel_received={} | kernel_dropped={} | timeouts={} | parse_failed={} | non_ip={} | truncated={} | forwarded={}",
+                cfg.interface, total_raw_packets, seen_recv, seen_drop, total_timeouts, parse_failed, non_ip, truncated, packet_count
             );
             last_status_time = now;
         }

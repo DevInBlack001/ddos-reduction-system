@@ -365,6 +365,11 @@
                             <span id="statFingerprintDiversity" class="stat-value">0.0000</span>
                             <span class="stat-meta">Distinct SYN option orderings</span>
                         </div>
+                        <div class="stat-card">
+                            <span class="stat-label">Receive Loss</span>
+                            <span id="statReceiveLoss" class="stat-value">0.0%</span>
+                            <span class="stat-meta">Packets the sensor missed; rate is corrected for it</span>
+                        </div>
                     </div>
                 </div>
 
@@ -1043,6 +1048,7 @@
                 document.getElementById('statPortEntropy').innerText = (data.source_port_entropy ?? 0).toFixed(4);
                 document.getElementById('statTtlVariance').innerText = (data.ttl_variance ?? 0).toFixed(4);
                 document.getElementById('statFingerprintDiversity').innerText = (data.fingerprint_diversity ?? 0).toFixed(4);
+                document.getElementById('statReceiveLoss').innerText = `${((data.loss_ratio ?? 0) * 100).toFixed(1)}%`;
 
                 if (data.cooldown > 0) {
                     document.getElementById('statSensitivity').innerText = `Cooldown: ${data.cooldown}s`;
