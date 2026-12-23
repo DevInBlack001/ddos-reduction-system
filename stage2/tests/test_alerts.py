@@ -12,6 +12,19 @@ from unittest import mock
 
 import alerts
 
+_target_patch = None
+
+
+def setUpModule():
+    # These tests mock the network; target screening has its own tests.
+    global _target_patch
+    _target_patch = mock.patch("alerts.host_error", return_value=None)
+    _target_patch.start()
+
+
+def tearDownModule():
+    _target_patch.stop()
+
 
 class DispatchAlertChannelTests(unittest.TestCase):
     def setUp(self):

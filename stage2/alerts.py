@@ -21,6 +21,9 @@ without this codebase taking on a named integration for each one.
 """
 
 import re
+import ipaddress
+import socket
+from urllib.parse import urlparse
 import smtplib
 import ssl
 import logging
@@ -31,6 +34,7 @@ from email.mime.text import MIMEText
 import requests
 from fastapi import APIRouter, HTTPException
 
+import auth
 import config
 from storage import save_json_file
 from models import AlertsConfigPayload
@@ -47,6 +51,56 @@ _WEBHOOK_PATH_RE = re.compile(r"/api/webhooks/\d+/[A-Za-z0-9_-]+")
 _reported_down = {"discord": False, "email": False, "telegram": False, "webhook": False}
 
 _TELEGRAM_TOKEN_RE = re.compile(r"bot\d+:[A-Za-z0-9_-]+")
+
+
+def _resolve_host(host: str):
+    """Every address the host name resolves to, as strings."""
+    try:
+        infos = socket.getaddrinfo(host, None, proto=socket.IPPROTO_TCP)
+    except (socket.gaierror, UnicodeError, OSError):
+        return []
+    return sorted({info[4][0] for info in infos})
+
+
+def _address_is_blocked(text: str) -> bool:
+    """True for loopback, link local, private, reserved and metadata addresses."""
+    try:
+        addr = ipaddress.ip_address(text.split("%")[0])
+    except ValueError:
+        return True
+    if isinstance(addr, ipaddress.IPv6Address) and addr.ipv4_mapped:
+        addr = addr.ipv4_mapped
+    return not addr.is_global
+
+
+def host_error(host: str):
+    """A reason the host is not an acceptable alert target, or None."""
+    if not host:
+        return "A host is required."
+    if config.allow_private_alert_targets():
+        return None
+    addresses = _resolve_host(host)
+    if not addresses:
+        return "The host does not resolve."
+    if any(_address_is_blocked(a) for a in addresses):
+        return "The host resolves to a loopback, link local, private or reserved address."
+    return None
+
+
+def webhook_url_error(url: str):
+    """A reason the URL is not an acceptable webhook target, or None."""
+    try:
+        parsed = urlparse(url)
+        host = parsed.hostname
+    except ValueError:
+        return "The URL is not valid."
+    if parsed.scheme != "https":
+        return "The URL must use https."
+    return host_error(host or "")
+
+
+def smtp_host_error(host: str):
+    return host_error(host)
 
 
 def _report_failure(channel: str, message: str):
@@ -100,6 +154,9 @@ def send_discord_alert(message: str):
     cfg = config.get_alerts_config()
     if not cfg["discord_enabled"] or not cfg["discord_webhook_url"]:
         return False, "Discord alerts are not enabled/configured."
+    if webhook_url_error(cfg["discord_webhook_url"]):
+        logging.error("[-] Discord webhook target refused: not https or not a public address.")
+        return False, "Discord webhook target is not allowed."
     try:
         resp = requests.post(cfg["discord_webhook_url"], json={"content": message}, timeout=10)
         if resp.status_code >= 300:
@@ -120,6 +177,9 @@ def send_email_alert(subject: str, body: str):
     cfg = config.get_alerts_config()
     if not cfg["email_enabled"] or not cfg["smtp_username"] or not cfg["smtp_app_password"] or not cfg["email_recipients"]:
         return False, "Email alerts are not enabled/fully configured."
+    if smtp_host_error(cfg["smtp_host"]):
+        logging.error("[-] SMTP host refused: it does not resolve to a public address.")
+        return False, "SMTP host is not allowed."
     try:
         msg = MIMEText(body)
         msg["Subject"] = subject
@@ -180,6 +240,9 @@ def send_webhook_alert(subject: str, message: str):
     url = cfg["webhook_url"]
     if not cfg["webhook_enabled"] or not url:
         return False, "Webhook alerts are not enabled/configured."
+    if webhook_url_error(url):
+        logging.error("[-] Webhook target refused: not https or not a public address.")
+        return False, "Webhook target is not allowed."
     body = {"subject": subject, "message": message, "text": f"{subject}: {message}", "title": subject}
     try:
         resp = requests.post(url, json=body, headers=cfg.get("webhook_headers") or {}, timeout=10)
@@ -264,11 +327,19 @@ def get_alerts_config_api():
 
 @router.post("/api/config/alerts")
 def update_alerts_config(payload: AlertsConfigPayload):
-    current = config.get_alerts_config()
     updates = {k: v for k, v in payload.dict().items() if v is not None}
+    problem = None
+    for key in ("discord_webhook_url", "webhook_url"):
+        if updates.get(key):
+            problem = problem or webhook_url_error(updates[key])
+    if updates.get("smtp_host"):
+        problem = problem or smtp_host_error(updates["smtp_host"])
+    if problem:
+        raise HTTPException(status_code=400, detail=problem)
+    current = config.get_alerts_config()
     new_config = {**current, **updates}
     save_json_file(config.ALERTS_CONFIG_PATH, new_config)
-    logging.warning(f"[+] Alerts config updated: {list(updates.keys())}")
+    auth.audit("alerts_config_update", ",".join(sorted(updates.keys())))
     return _redact(new_config)
 
 
@@ -293,26 +364,33 @@ def send_test_alert(channel: str = "all"):
         raise HTTPException(status_code=400, detail="That channel is not enabled.")
 
     results = {}
+
+    def verdict(name, outcome):
+        ok, err = outcome
+        if not ok:
+            logging.warning(f"[-] Test alert on {name} failed: {err}")
+        return "ok" if ok else "failed, see the server log"
+
     if test_discord:
         ok, err = send_discord_alert(
             "**FLOD System Test Alert**\nThis is a test message, if you're reading this, Discord alerting is working."
         )
-        results["discord"] = "ok" if ok else f"failed: {err}"
+        results["discord"] = verdict("discord", (ok, err))
     if test_email:
         ok, err = send_email_alert(
             "FLOD System Test Alert",
             "This is a test message from the FLOD System dashboard. If you're reading this, email alerting is working."
         )
-        results["email"] = "ok" if ok else f"failed: {err}"
+        results["email"] = verdict("email", (ok, err))
     if test_telegram:
         ok, err = send_telegram_alert(
             "FLOD System Test Alert\n\nThis is a test message, if you're reading this, Telegram alerting is working."
         )
-        results["telegram"] = "ok" if ok else f"failed: {err}"
+        results["telegram"] = verdict("telegram", (ok, err))
     if test_webhook:
         ok, err = send_webhook_alert(
             "FLOD System Test Alert",
             "This is a test message from the FLOD System dashboard. If you're reading this, the webhook is working."
         )
-        results["webhook"] = "ok" if ok else f"failed: {err}"
+        results["webhook"] = verdict("webhook", (ok, err))
     return results

@@ -93,7 +93,9 @@ class FakeRequest:
     instead.
     """
 
-    def __init__(self, path="/static/index.html", cookies=None, headers=None, host="203.0.113.2"):
+    def __init__(self, path="/static/index.html", cookies=None, headers=None, host="203.0.113.2",
+                 method="GET"):
+        self.method = method
         self.url = FakeUrl(path)
         self.cookies = cookies or {}
         self.headers = headers or {}

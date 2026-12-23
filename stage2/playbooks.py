@@ -14,6 +14,7 @@ See docs/specs/2026-09-13-playbooks-design.md for the full design.
 
 import json
 import logging
+import math
 import os
 import tempfile
 import time
@@ -37,6 +38,18 @@ class DefinitionError(ValueError):
     form builder couldn't have produced."""
 
 
+def _check_numbers(entry):
+    """Each numeric field present must be a finite number inside
+    config.PLAYBOOK_BOUNDS."""
+    for field, (lo, hi) in config.PLAYBOOK_BOUNDS.items():
+        if field not in entry:
+            continue
+        value = entry[field]
+        if (not isinstance(value, (int, float)) or isinstance(value, bool)
+                or not math.isfinite(value) or value < lo or value > hi):
+            raise DefinitionError(f"{field} must be a number between {lo} and {hi}")
+
+
 def validate_definition(definition):
     """Raise DefinitionError on anything outside the closed trigger/stage
     type lists, or a malformed shape. Returns `definition` unchanged so it
@@ -58,13 +71,12 @@ def validate_definition(definition):
     for t in triggers:
         if not isinstance(t, dict) or t.get("type") not in TRIGGER_TYPES:
             raise DefinitionError(f"trigger type must be one of {sorted(TRIGGER_TYPES)}")
+        _check_numbers(t)
 
     for s in stages:
         if not isinstance(s, dict) or s.get("type") not in STAGE_TYPES:
             raise DefinitionError(f"stage type must be one of {sorted(STAGE_TYPES)}")
-        delay = s.get("delay_seconds", 0)
-        if not isinstance(delay, (int, float)) or isinstance(delay, bool) or delay < 0:
-            raise DefinitionError("stage delay_seconds must be a non-negative number")
+        _check_numbers(s)
         if s["type"] == "notify" and "channel" in s and s["channel"] not in NOTIFY_CHANNELS:
             raise DefinitionError(f"notify channel must be one of {sorted(NOTIFY_CHANNELS)}")
 
