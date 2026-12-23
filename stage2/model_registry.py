@@ -5,6 +5,7 @@ The model is written to a temporary file beside the target and renamed over
 it. The previous model is kept as `<model>.prev`, and a `<model>.meta.json`
 sidecar records when and from what the current one was trained.
 """
+import hashlib
 import json
 import os
 import shutil
@@ -29,6 +30,7 @@ def promote_model(model, model_path, meta=None):
     tmp = f"{model_path}.tmp"
     try:
         joblib.dump(model, tmp)
+        digest = file_sha256(tmp)
         if os.path.isfile(model_path):
             shutil.copy2(model_path, prev_path_for(model_path))
         os.replace(tmp, model_path)
@@ -38,11 +40,24 @@ def promote_model(model, model_path, meta=None):
 
     record = {"trained_at": time.time(), "feature_set": portable_features.feature_set_from_env()}
     record.update(meta or {})
+    record["sha256"] = digest
+    _write_meta(model_path, record)
+    return record
+
+
+def file_sha256(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _write_meta(model_path, record):
     meta_tmp = f"{meta_path_for(model_path)}.tmp"
     with open(meta_tmp, "w") as f:
         json.dump(record, f)
     os.replace(meta_tmp, meta_path_for(model_path))
-    return record
 
 
 def read_meta(model_path):
@@ -72,6 +87,10 @@ def rollback(model_path):
     if not os.path.isfile(prev):
         return False
     os.replace(prev, model_path)
+    record = read_meta(model_path)
+    if record is not None:
+        record["sha256"] = file_sha256(model_path)
+        _write_meta(model_path, record)
     return True
 
 

@@ -36,6 +36,22 @@ class ModelRegistryTests(unittest.TestCase):
         self.assertTrue(model_registry.rollback(self.path))
         self.assertEqual(joblib.load(self.path), {"v": 1})
 
+    def test_promotion_records_the_checksum_of_the_saved_file(self):
+        import hashlib
+        model_registry.promote_model({"v": 1}, self.path)
+        with open(self.path, "rb") as f:
+            want = hashlib.sha256(f.read()).hexdigest()
+        self.assertEqual(model_registry.read_meta(self.path)["sha256"], want)
+
+    def test_rollback_updates_the_recorded_checksum_to_the_restored_file(self):
+        import hashlib
+        model_registry.promote_model({"v": 1}, self.path)
+        model_registry.promote_model({"v": 2}, self.path)
+        model_registry.rollback(self.path)
+        with open(self.path, "rb") as f:
+            want = hashlib.sha256(f.read()).hexdigest()
+        self.assertEqual(model_registry.read_meta(self.path)["sha256"], want)
+
     def test_rollback_without_a_previous_model_reports_false(self):
         model_registry.promote_model({"v": 1}, self.path)
         self.assertFalse(model_registry.rollback(self.path))

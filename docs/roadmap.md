@@ -154,7 +154,10 @@ poisoning happens before the hash. Each milestone adds its own
 - **Model integrity.** A signed manifest for published and deployed models,
   verified at load, and research into a serialization that cannot execute code
   on load (the models are joblib files today). Builds on the `models-*` release
-  assets and the promotion gate. Not started.
+  assets and the promotion gate. Started: released models are signed (1.15.0),
+  and every promoted model records a SHA-256 that Stage 2 checks at load (see
+  [security.md](security.md)). Still to build: a manifest that covers the
+  deployed set as a whole, and a format that cannot execute code on load.
 - **Parser hardening.** Safe handling of IPv4 fragments, IPv6 extension
   headers and unsupported packets in both capture backends, with malformed
   header tests. Touches the same capture code as V13 and V16. Not started.

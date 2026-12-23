@@ -192,6 +192,31 @@ class LoadTrustedModelTests(unittest.TestCase):
         with self.assertRaises(FileNotFoundError):
             storage.load_trusted_model(os.path.join(self.directory, "absent.joblib"))
 
+    def _record_hash(self, digest):
+        import json
+        with open(f"{self.path}.meta.json", "w") as f:
+            json.dump({"sha256": digest}, f)
+
+    def _digest(self):
+        import hashlib
+        with open(self.path, "rb") as f:
+            return hashlib.sha256(f.read()).hexdigest()
+
+    def test_a_model_matching_its_recorded_checksum_is_loaded(self):
+        self._record_hash(self._digest())
+        self.assertEqual(storage.load_trusted_model(self.path), {"trees": 3})
+
+    def test_a_model_that_differs_from_its_recorded_checksum_is_refused(self):
+        import joblib
+        self._record_hash(self._digest())
+        joblib.dump({"trees": 99}, self.path)
+        os.chmod(self.path, 0o644)
+        with self.assertRaises(storage.ModelIntegrityError):
+            storage.load_trusted_model(self.path)
+
+    def test_a_model_with_no_recorded_checksum_is_still_loaded(self):
+        self.assertEqual(storage.load_trusted_model(self.path), {"trees": 3})
+
 
 if __name__ == "__main__":
     unittest.main()

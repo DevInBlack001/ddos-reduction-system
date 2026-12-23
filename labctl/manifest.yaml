@@ -169,6 +169,12 @@ entries:
     command: scripts/validate_model_lifecycle.sh
     params:
       - {name: training_csv, type: path, position: 1, required: true}
+  - id: validate-model-integrity
+    title: Validate the model checksum check
+    description: Check that a changed model file is refused at load.
+    group: validate
+    kind: script
+    command: scripts/validate_model_integrity.sh
   - id: validate-training-data-trust
     title: Validate the training data screens
     description: Check that a label swapped or copied batch is caught before a merge.
