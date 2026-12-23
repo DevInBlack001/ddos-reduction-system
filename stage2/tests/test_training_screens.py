@@ -74,7 +74,10 @@ class MergeProvenanceTests(unittest.TestCase):
     def setUp(self):
         self.staged = temp_path(".csv")
         self.training = temp_path(".csv")
-        self._saved = (config.AUTO_LABELED_CSV_PATH, config.TRAINING_CSV_PATH)
+        self._saved = (config.AUTO_LABELED_CSV_PATH, config.TRAINING_CSV_PATH, config.DB_PATH)
+        self.db_path = _support.make_logs_db()
+        config.DB_PATH = self.db_path
+        _support.reset_db_module()
         config.AUTO_LABELED_CSV_PATH = self.staged
         config.TRAINING_CSV_PATH = self.training
         for p in (self.staged, self.training):
@@ -82,8 +85,10 @@ class MergeProvenanceTests(unittest.TestCase):
         self.addCleanup(self._restore)
 
     def _restore(self):
-        config.AUTO_LABELED_CSV_PATH, config.TRAINING_CSV_PATH = self._saved
-        for p in (self.staged, self.training, training_ledger.ledger_path_for(self.training)):
+        config.AUTO_LABELED_CSV_PATH, config.TRAINING_CSV_PATH, config.DB_PATH = self._saved
+        _support.reset_db_module()
+        for p in (self.staged, self.training, self.db_path,
+                  training_ledger.ledger_path_for(self.training)):
             unlink(p)
 
     def _ledger(self):
