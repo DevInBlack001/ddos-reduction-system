@@ -360,6 +360,28 @@ happens to publish next. Bumping a version is a deliberate edit to this
 file, tested first, not something that happens automatically underneath
 an update.
 
+## Data Handling
+
+Atomic writers (`storage.py`, `playbooks.py`, `hyperparam_cache.py`) create
+their temp file with `tempfile.mkstemp` in the target's directory, so a
+symlink planted at a predictable `<path>.tmp` name cannot redirect a write.
+
+A training CSV is vetted before `train.py`, `train_isolation_forest.py` or
+`retrain_check.py` read it. A symlink, a file owned by an account other than
+root or the running user, or (when running as root) a group or world
+writable file is refused, and the retrain is skipped with a logged error.
+
+The `logs` table keeps 90 days by default. `FLOD_LOG_RETENTION_DAYS` changes
+the period and `0` keeps everything. The purge runs from the periodic
+`metrics_history` purge and deletes in batches of 3000 rows, committing
+after each, so incident writes are not blocked for long.
+
+`lab/lab.conf` is read as data and accepts only the settings the lab
+scripts and `lab/lab.conf.example` use (fixed names plus `<NAME>_HOST`,
+`<NAME>_KEY` and `VM_<name>_*`). Any other name, such as `PATH` or
+`LD_PRELOAD`, is an error. A host or key value that starts with a dash is
+refused, and `ssh` is always called with `--` before the host.
+
 ## Resource Bounds
 
 Anything keyed by attacker controlled data needs an explicit bound.

@@ -108,6 +108,7 @@ LOGS_COLUMNS = "timestamp, src_ip, dst_ip, proto, rate, entropy, classification"
 # most recent ones on every poll.
 INDEXES = (
     "CREATE INDEX IF NOT EXISTS idx_logs_classification_id ON logs (classification, id)",
+    "CREATE INDEX IF NOT EXISTS idx_logs_timestamp ON logs (timestamp)",
     "CREATE INDEX IF NOT EXISTS idx_auto_label_runs_resolved ON auto_label_runs (resolved, id)",
     "CREATE INDEX IF NOT EXISTS idx_playbook_runs_status ON playbook_runs (playbook_id, target_host, status)",
     "CREATE INDEX IF NOT EXISTS idx_playbook_events_run_id ON playbook_events (run_id, stage_index)",

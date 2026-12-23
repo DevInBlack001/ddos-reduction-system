@@ -5,7 +5,7 @@ import secrets
 from dataclasses import dataclass
 from pathlib import Path
 
-from labctl.config import MAX_CONF_BYTES, VmSpec, parse_lab_conf, vm_specs
+from labctl.config import MAX_CONF_BYTES, LabConfError, VmSpec, key_allowed, parse_lab_conf, vm_specs
 from labctl.vms.base import classify_failure, run_tool
 from labctl.vms.detect import find_tool
 
@@ -68,6 +68,8 @@ def validate_conf(values: dict[str, str]) -> list[ConfError]:
     for key, value in values.items():
         if not _KEY.match(key):
             errors.append(ConfError(key, "key must be letters, digits and underscores"))
+        elif not key_allowed(key):
+            errors.append(ConfError(key, "this setting is not accepted in lab.conf"))
         elif (problem := _value_problem(str(value))):
             errors.append(ConfError(key, problem))
     for spec in vm_specs({k: str(v) for k, v in values.items()}):
@@ -80,10 +82,15 @@ def write_conf(path: Path, values: dict[str, str]) -> None:
     if path.is_symlink():
         raise ConfError("", f"{path} is a symlink and was not written")
     exists = path.exists()
-    current = parse_lab_conf(path) if exists else {}
+    try:
+        current = parse_lab_conf(path) if exists else {}
+    except LabConfError as exc:
+        raise ConfError("", str(exc)) from exc
     for key, value in values.items():
         if not _KEY.match(key):
             raise ConfError(key, "key must be letters, digits and underscores")
+        if not key_allowed(key):
+            raise ConfError(key, "this setting is not accepted in lab.conf")
         if current.get(key) != value and (problem := _value_problem(value)):
             raise ConfError(key, problem)
 

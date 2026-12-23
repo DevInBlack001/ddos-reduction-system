@@ -14,55 +14,55 @@ H = {"X-Labctl-Token": "t"}
 
 def test_write_conf_refuses_a_symlink_target(tmp_path):
     real = tmp_path / "real.conf"
-    real.write_text('A="1"\n')
+    real.write_text('VICTIM_PORT="1"\n')
     link = tmp_path / "lab.conf"
     link.symlink_to(real)
     with pytest.raises(S.ConfError):
-        S.write_conf(link, {"A": "2"})
-    assert real.read_text() == 'A="1"\n'
+        S.write_conf(link, {"VICTIM_PORT": "2"})
+    assert real.read_text() == 'VICTIM_PORT="1"\n'
 
 
 def test_write_conf_is_atomic_when_the_write_fails_midway(tmp_path, monkeypatch):
     conf = tmp_path / "lab.conf"
-    conf.write_text('A="1"\n')
+    conf.write_text('VICTIM_PORT="1"\n')
 
     def boom(*a, **k):
         raise OSError("disk full")
 
     monkeypatch.setattr(os, "replace", boom)
     with pytest.raises(OSError):
-        S.write_conf(conf, {"A": "2"})
-    assert conf.read_text() == 'A="1"\n'
+        S.write_conf(conf, {"VICTIM_PORT": "2"})
+    assert conf.read_text() == 'VICTIM_PORT="1"\n'
     assert [p.name for p in tmp_path.iterdir()] == ["lab.conf"]
 
 
 def test_write_conf_keeps_comments_and_untouched_lines(tmp_path):
     conf = tmp_path / "lab.conf"
-    conf.write_text('# note\nA="1"\nB="$(echo hi)"\n')
-    S.write_conf(conf, {"A": "2", "B": "$(echo hi)"})
+    conf.write_text('# note\nVICTIM_PORT="1"\nVICTIM_IP="$(echo hi)"\n')
+    S.write_conf(conf, {"VICTIM_PORT": "2", "VICTIM_IP": "$(echo hi)"})
     text = conf.read_text()
-    assert text.startswith("# note\n") and 'A="2"' in text and 'B="$(echo hi)"' in text
+    assert text.startswith("# note\n") and 'VICTIM_PORT="2"' in text and 'VICTIM_IP="$(echo hi)"' in text
 
 
 def test_write_conf_appends_new_keys_and_removes_absent_ones(tmp_path):
     conf = tmp_path / "lab.conf"
-    conf.write_text('A="1"\nB="2"\n')
-    S.write_conf(conf, {"A": "1", "C": "3"})
-    assert parse_lab_conf(conf) == {"A": "1", "C": "3"}
+    conf.write_text('VICTIM_PORT="1"\nVICTIM_IP="2"\n')
+    S.write_conf(conf, {"VICTIM_PORT": "1", "VICTIM_HOST": "3"})
+    assert parse_lab_conf(conf) == {"VICTIM_PORT": "1", "VICTIM_HOST": "3"}
 
 
 @pytest.mark.parametrize("bad", ['$(touch x)', "`id`", 'a"b', "a\\b", "line1\nline2", "$OTHER"])
 def test_write_conf_rejects_values_that_the_shell_would_interpret(tmp_path, bad):
     conf = tmp_path / "lab.conf"
     with pytest.raises(S.ConfError):
-        S.write_conf(conf, {"A": bad})
+        S.write_conf(conf, {"VICTIM_PORT": bad})
     assert not conf.exists()
 
 
 def test_write_conf_allows_a_home_prefix_and_creates_a_private_file(tmp_path):
     conf = tmp_path / "lab.conf"
-    S.write_conf(conf, {"K": "$HOME/.ssh/lab"})
-    assert conf.read_text() == 'K="$HOME/.ssh/lab"\n'
+    S.write_conf(conf, {"GW_KEY": "$HOME/.ssh/lab"})
+    assert conf.read_text() == 'GW_KEY="$HOME/.ssh/lab"\n'
     assert oct(conf.stat().st_mode & 0o777) == "0o600"
 
 
@@ -133,11 +133,11 @@ def test_api_setup_reports_tools_and_conf_sections(tmp_path, monkeypatch):
 
 def test_api_put_conf_validates_then_writes(tmp_path, monkeypatch):
     c = make_client(tmp_path, monkeypatch, None)
-    bad = c.put("/api/setup/conf", headers=H, json={"values": {"A": "$(id)"}})
+    bad = c.put("/api/setup/conf", headers=H, json={"values": {"VICTIM_PORT": "$(id)"}})
     assert bad.status_code == 400
-    ok = c.put("/api/setup/conf", headers=H, json={"values": {"A": "1"}})
+    ok = c.put("/api/setup/conf", headers=H, json={"values": {"VICTIM_PORT": "1"}})
     assert ok.status_code == 200
-    assert c.get("/api/setup", headers=H).json()["conf"]["values"] == {"A": "1"}
+    assert c.get("/api/setup", headers=H).json()["conf"]["values"] == {"VICTIM_PORT": "1"}
 
 
 def test_api_check_unknown_vm_returns_404(tmp_path, monkeypatch):
@@ -150,3 +150,15 @@ def test_setup_routes_require_the_token(tmp_path, monkeypatch):
     c = make_client(tmp_path, monkeypatch, None)
     assert c.get("/api/setup").status_code == 401
     assert c.put("/api/setup/conf", json={"values": {}}).status_code == 401
+
+
+def test_write_conf_rejects_a_key_outside_the_allowlist(tmp_path):
+    conf = tmp_path / "lab.conf"
+    with pytest.raises(S.ConfError):
+        S.write_conf(conf, {"BASH_ENV": "/tmp/x"})
+    assert not conf.exists()
+
+
+def test_validate_conf_flags_keys_outside_the_allowlist():
+    keys = {e.key for e in S.validate_conf({"LD_PRELOAD": "x", "PATH": "y"})}
+    assert keys == {"LD_PRELOAD", "PATH"}

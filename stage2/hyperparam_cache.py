@@ -14,6 +14,7 @@ instead, unless FLOD_FORCE_RESWEEP=1 asks for a fresh sweep.
 import hashlib
 import json
 import os
+import tempfile
 
 
 def cache_path_for(model_path):
@@ -97,7 +98,12 @@ def write_cached(model_path, key, value):
         except (OSError, ValueError):
             data = {}
     data[key] = value
-    tmp = f"{path}.tmp"
-    with open(tmp, "w") as f:
-        json.dump(data, f)
-    os.replace(tmp, path)
+    fd, tmp = tempfile.mkstemp(
+        dir=os.path.dirname(os.path.abspath(path)), prefix=os.path.basename(path) + ".", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w") as f:
+            json.dump(data, f)
+        os.replace(tmp, path)
+    finally:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
