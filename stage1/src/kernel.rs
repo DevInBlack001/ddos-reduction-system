@@ -29,6 +29,7 @@ pub const DEFAULT_OBJECT_PATH: &str = "/usr/local/lib/ddos_stage1/ddos-stage1.o"
 pub const DEFAULT_MAX_SOURCES: u32 = 65_536;
 pub const DEFAULT_MAX_FLOWS: u32 = 8_192;
 pub const DEFAULT_MAX_PROTECTED_HOSTS: u32 = 256;
+pub const DEFAULT_MAX_PORT_ENTRIES: u32 = 262_144;
 
 /// How large the kernel maps are made at load time.
 ///
@@ -43,7 +44,15 @@ pub struct MapSizes {
     pub flows: u32,
     /// Protected hosts. Sizes the counter map and the prefix trie together.
     pub protected_hosts: u32,
+    /// Distinct (host, source port) pairs tracked per window. A flood that
+    /// randomizes source ports on one host can use the whole 65,536 port range
+    /// there, so a handful of hosts need more than one host's worth.
+    pub ports: u32,
 }
+
+/// Distinct TTL values and fingerprint buckets one host can produce.
+const TTL_VALUES_PER_HOST: u64 = 256;
+const FINGERPRINT_BUCKETS_PER_HOST: u64 = 64;
 
 impl Default for MapSizes {
     fn default() -> Self {
@@ -51,11 +60,23 @@ impl Default for MapSizes {
             sources: DEFAULT_MAX_SOURCES,
             flows: DEFAULT_MAX_FLOWS,
             protected_hosts: DEFAULT_MAX_PROTECTED_HOSTS,
+            ports: DEFAULT_MAX_PORT_ENTRIES,
         }
     }
 }
 
 impl MapSizes {
+    /// Entries for the TTL histogram. Keyed by host and TTL, so one host can
+    /// fill 256 of them; sized for every protected host to do so.
+    pub fn ttls(&self) -> u32 {
+        (self.protected_hosts as u64 * TTL_VALUES_PER_HOST).min(u32::MAX as u64) as u32
+    }
+
+    /// Entries for the fingerprint histogram, sized the same way.
+    pub fn fingerprints(&self) -> u32 {
+        (self.protected_hosts as u64 * FINGERPRINT_BUCKETS_PER_HOST).min(u32::MAX as u64) as u32
+    }
+
     /// Rough locked memory, for the log line.
     ///
     /// Per CPU maps hold one value per possible CPU, so the value side scales
@@ -67,7 +88,50 @@ impl MapSizes {
         let flows = self.flows as u64 * (40 + 8 * cpus);
         let counters = self.protected_hosts as u64 * (16 + 64 * cpus);
         let trie = self.protected_hosts as u64 * 24;
-        sources + flows + counters + trie
+        let ports = self.ports as u64 * (24 + 8 * cpus);
+        let ttls = self.ttls() as u64 * (24 + 8 * cpus);
+        let fingerprints = self.fingerprints() as u64 * (24 + 8 * cpus);
+        sources + flows + counters + trie + ports + ttls + fingerprints
+    }
+}
+
+/// The peak of one drain's distinct entries over a status interval. A status
+/// line compares this against a map's capacity, so it must be a per drain
+/// figure and not a sum over the interval's drains.
+fn peak(current: u64, this_drain: u64) -> u64 {
+    current.max(this_drain)
+}
+
+#[cfg(test)]
+mod size_tests {
+    use super::*;
+
+    #[test]
+    fn the_ttl_and_fingerprint_maps_scale_with_the_protected_host_count() {
+        let sizes = MapSizes { protected_hosts: 6, ..MapSizes::default() };
+        assert_eq!(sizes.ttls(), 6 * 256);
+        assert_eq!(sizes.fingerprints(), 6 * 64);
+    }
+
+    #[test]
+    fn a_huge_host_count_does_not_overflow_the_map_sizes() {
+        let sizes = MapSizes { protected_hosts: u32::MAX, ..MapSizes::default() };
+        assert_eq!(sizes.ttls(), u32::MAX);
+        assert_eq!(sizes.fingerprints(), u32::MAX);
+    }
+
+    #[test]
+    fn the_default_port_map_holds_more_than_one_hosts_port_range() {
+        assert!(MapSizes::default().ports > 65_536);
+    }
+
+    #[test]
+    fn the_peak_keeps_the_largest_single_drain_and_not_a_running_sum() {
+        let mut p = 0;
+        for drain in [10, 40, 25] {
+            p = peak(p, drain);
+        }
+        assert_eq!(p, 40);
     }
 }
 
@@ -117,6 +181,8 @@ pub struct KernelCapture {
     /// it. Attaching TC needs a clsact qdisc present on the interface.
     egress_interface: Option<String>,
     ingress: String,
+    /// The sizes the maps were created with, for reporting how full they are.
+    sizes: MapSizes,
     stats: DrainStats,
     last_status: std::time::Instant,
 }
@@ -137,11 +203,11 @@ struct DrainStats {
     /// bounded, but the measurement degrades silently.
     source_entries: u64,
     flow_entries: u64,
-    /// V7: occupancy of PORT_HIST / TTL_HIST / FINGERPRINT_HIST. Unlike
-    /// `source_entries`, these are not attacker fillable: port and TTL space
-    /// are fixed regardless of address or packet volume, so this is here for
-    /// the same observability reason `source_entries` is, not because these
-    /// three can silently degrade the way the source map can.
+    /// V7: peak occupancy of PORT_HIST / TTL_HIST / FINGERPRINT_HIST in one
+    /// drain. Their key space is bounded per host (65,536 ports, 256 TTLs, 64
+    /// buckets), but the maps are shared across hosts, so traffic aimed at one
+    /// host can use entries the others need. They are sized from the host count
+    /// and warned about when full.
     port_entries: u64,
     ttl_entries: u64,
     fingerprint_entries: u64,
@@ -151,10 +217,6 @@ struct DrainStats {
 
 /// How often to log the status line, matching the pcap backend.
 const STATUS_INTERVAL: std::time::Duration = std::time::Duration::from_secs(5);
-
-/// Entries `SOURCES` can hold, from the map definition in the eBPF crate.
-/// Used only to report how full it is.
-const SOURCES_CAPACITY: u64 = 65_536;
 
 impl KernelCapture {
     /// Load the object, populate the protected host set, and attach both
@@ -187,10 +249,14 @@ impl KernelCapture {
         }
 
         info!(
-            "Kernel: map sizes | sources={} | flows={} | protected hosts={} | locked memory ~{} MiB",
+            "Kernel: map sizes | sources={} | flows={} | protected hosts={} | ports={} | ttls={} \
+             | fingerprints={} | locked memory ~{} MiB",
             sizes.sources,
             sizes.flows,
             sizes.protected_hosts,
+            sizes.ports,
+            sizes.ttls(),
+            sizes.fingerprints(),
             sizes.approx_bytes() / (1024 * 1024)
         );
 
@@ -200,6 +266,9 @@ impl KernelCapture {
         let mut ebpf = EbpfLoader::new()
             .map_max_entries("SOURCES", sizes.sources)
             .map_max_entries("FLOWS", sizes.flows)
+            .map_max_entries("PORT_HIST", sizes.ports)
+            .map_max_entries("TTL_HIST", sizes.ttls())
+            .map_max_entries("FINGERPRINT_HIST", sizes.fingerprints())
             .map_max_entries("COUNTERS", sizes.protected_hosts)
             .map_max_entries("PROTECTED", sizes.protected_hosts)
             // Exclusions are operator specified, always a small subset of the
@@ -267,6 +336,7 @@ impl KernelCapture {
             ebpf,
             egress_interface,
             ingress: ingress.to_string(),
+            sizes,
             stats: DrainStats::default(),
             last_status: std::time::Instant::now(),
         })
@@ -279,7 +349,7 @@ impl KernelCapture {
             return;
         }
         let s = &self.stats;
-        let fill = (s.source_entries as f64 / SOURCES_CAPACITY as f64) * 100.0;
+        let fill = (s.source_entries as f64 / self.sizes.sources as f64) * 100.0;
         info!(
             "Kernel: status | interface={} | ingress={} | egress={} | sources={} ({:.1}% of map) \
              | flows={} | ports={} | ttls={} | fingerprints={} | drains={} | errors={}",
@@ -298,7 +368,19 @@ impl KernelCapture {
         // A full source map means entropy is being computed from a truncated
         // histogram, which is worth saying out loud rather than leaving to be
         // inferred from the percentage.
-        if s.source_entries >= SOURCES_CAPACITY {
+        for (name, used, capacity) in [
+            ("port", s.port_entries, self.sizes.ports),
+            ("TTL", s.ttl_entries, self.sizes.ttls()),
+            ("fingerprint", s.fingerprint_entries, self.sizes.fingerprints()),
+        ] {
+            if used >= capacity as u64 {
+                warn!(
+                    "Kernel: the {name} map is full, so the {name} feature is computed from a \
+                     partial view. Raise the map size or protect fewer hosts."
+                );
+            }
+        }
+        if s.source_entries >= self.sizes.sources as u64 {
             warn!(
                 "Kernel: the source map is full, so entropy is being computed from a \
                  partial view of the sources. Expect it to read higher than it should."
@@ -394,15 +476,21 @@ impl KernelCapture {
         if result.is_err() {
             self.stats.errors += 1;
         }
+        let (mut sources, mut flows, mut ports, mut ttls, mut fingerprints) = (0u64, 0u64, 0u64, 0u64, 0u64);
         for sample in out.values() {
             self.stats.ingress_packets += sample.ingress_packets;
             self.stats.egress_packets += sample.egress_packets;
-            self.stats.source_entries += sample.sources.len() as u64;
-            self.stats.flow_entries += sample.flows.len() as u64;
-            self.stats.port_entries += sample.ports.len() as u64;
-            self.stats.ttl_entries += sample.ttls.len() as u64;
-            self.stats.fingerprint_entries += sample.fingerprints.len() as u64;
+            sources += sample.sources.len() as u64;
+            flows += sample.flows.len() as u64;
+            ports += sample.ports.len() as u64;
+            ttls += sample.ttls.len() as u64;
+            fingerprints += sample.fingerprints.len() as u64;
         }
+        self.stats.source_entries = peak(self.stats.source_entries, sources);
+        self.stats.flow_entries = peak(self.stats.flow_entries, flows);
+        self.stats.port_entries = peak(self.stats.port_entries, ports);
+        self.stats.ttl_entries = peak(self.stats.ttl_entries, ttls);
+        self.stats.fingerprint_entries = peak(self.stats.fingerprint_entries, fingerprints);
 
         result.map(|_| out)
     }

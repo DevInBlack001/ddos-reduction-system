@@ -149,6 +149,7 @@ struct CliArgs {
     max_sources:          u32,
     max_flows:            u32,
     max_protected_hosts:  u32,
+    max_port_entries:     u32,
 }
 
 /// How packets are observed.
@@ -177,6 +178,7 @@ impl CliArgs {
         let mut max_sources = crate::kernel::DEFAULT_MAX_SOURCES;
         let mut max_flows = crate::kernel::DEFAULT_MAX_FLOWS;
         let mut max_protected_hosts = crate::kernel::DEFAULT_MAX_PROTECTED_HOSTS;
+        let mut max_port_entries = crate::kernel::DEFAULT_MAX_PORT_ENTRIES;
         let mut emergency_volume_sigma = state::DEFAULT_EMERGENCY_VOLUME_SIGMA;
         let mut entropy_k_fallback = state::DEFAULT_ENTROPY_K_FALLBACK;
         let mut rate_sigma_ceiling_ratio = state::DEFAULT_RATE_SIGMA_CEILING_RATIO;
@@ -264,6 +266,10 @@ impl CliArgs {
                 "--max-flows" => {
                     i += 1;
                     max_flows = parse_positive_u64(args.get(i), "--max-flows") as u32;
+                }
+                "--max-port-entries" => {
+                    i += 1;
+                    max_port_entries = parse_positive_u64(args.get(i), "--max-port-entries") as u32;
                 }
                 "--max-protected-hosts" => {
                     i += 1;
@@ -472,7 +478,7 @@ impl CliArgs {
 
         Self { interface, egress_interface, victim_targets, exclude_ips, k, alpha, socket, no_filter, log_file, train_csv, train_label, baseline_path, baseline_ttl_secs, capture_mode, bpf_object,
                entropy_sigma_floor, entropy_sigma_ceiling, rate_sigma_floor, rate_sigma_floor_ratio, distributed_dominance,
-               entropy_min_packets, max_sources, max_flows, max_protected_hosts,
+               entropy_min_packets, max_sources, max_flows, max_protected_hosts, max_port_entries,
                emergency_volume_sigma, entropy_k_fallback, rate_sigma_ceiling_ratio, rate_sigma_ceiling_floor,
                outlier_sigma, rate_mean_cap_ratio, rate_mean_cap_floor, cooldown_windows, cooldown_k_factor, peacetime_ewma_weight,
                max_baseline_freeze_windows, welford_max_n, slow_welford_max_n, drift_gap_tolerance, drift_confirm_windows }
@@ -517,6 +523,7 @@ fn print_usage(bin: &str) {
     eprintln!("  --max-flows <N>        Flows tracked per window, both backends");
     eprintln!("                         [default: {}]", crate::kernel::DEFAULT_MAX_FLOWS);
     eprintln!("  --max-protected-hosts <N>  Protected hosts, kernel backend");
+    eprintln!("  --max-port-entries <N>     Distinct host and source port pairs per window, kernel backend");
     eprintln!("                         [default: {}]", crate::kernel::DEFAULT_MAX_PROTECTED_HOSTS);
     eprintln!("  --egress-interface <IFACE>  Egress interface. Enables drop-rate measurement");
     eprintln!("                              by comparing what arrived against what was forwarded");
@@ -813,6 +820,7 @@ fn main() {
                 sources: args.max_sources,
                 flows: args.max_flows,
                 protected_hosts: args.max_protected_hosts,
+                ports: args.max_port_entries,
             },
         ) {
             Ok(c) => c,
