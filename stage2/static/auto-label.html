@@ -29,6 +29,10 @@
             margin-bottom: 20px;
         }
         .run-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 20px; }
+        /* Space is held for lists that fill in after load, so the buttons and
+           panels below them do not move when the data arrives. */
+        #pendingRuns { min-height: 60px; }
+        #modelIntegrity { min-height: 135px; }
         .run-item {
             display: flex;
             justify-content: space-between;
