@@ -205,4 +205,16 @@ In the 20 Dec 2026 follow-up runs, the `normal_flashcrowd` phase with the `ttl`
 Flash Crowd variant and `baseline_ttl` Normal traffic produced 308 and 352 DDoS
 verdicts on the retrained and the earlier models, against 2 to 19 for the `hot`
 variant in the other run. Both model sets call this traffic an attack, so the
-retrain did not cause it. The cause is not established. Open.
+retrain did not cause it. The cause is not established.
+
+After the 22 Dec 2026 retrain on a set with TTL diverse Normal and Flash Crowd
+sessions, the same phase drew 0 verdicts in the simulated lab environment. One
+phase in one run supports this, so it stays open until a repeat confirms it.
+
+## Attack phases with no DDoS verdicts, and no blocks
+
+In the 22 Dec 2026 benchmark, run 2 flagged 12 anomaly windows in `attacker`
+(the first attack phase) and drew 0 DDoS verdicts and no firewall drops, against
+77 verdicts in run 1. Its `all_three` and `normal_attacker_mp_flood` phases also
+drew 0 verdicts but were rate limited by entries left from earlier phases. No
+phase in either run blocked an address. The cause is not established. Open.
