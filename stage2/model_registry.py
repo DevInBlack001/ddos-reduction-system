@@ -96,9 +96,11 @@ def integrity_status(model_path):
     present, the manifest) or `mismatch`. Reads the file, so call it from a
     page load and not from a hot path."""
     if not os.path.isfile(model_path):
-        return {"state": "missing", "sha256": None, "trained_at": None}
+        return {"state": "missing", "sha256": None, "trained_at": None, "manifest": "no manifest"}
     meta = read_meta(model_path) or {}
-    entry = (read_manifest(model_path) or {}).get(os.path.basename(model_path))
+    manifest = read_manifest(model_path)
+    entry = (manifest or {}).get(os.path.basename(model_path))
+    manifest_state = "no manifest" if manifest is None else ("listed" if entry else "not listed")
     recorded = meta.get("sha256")
     manifest_sha = entry.get("sha256") if isinstance(entry, dict) else None
     actual = file_sha256(model_path)
@@ -108,7 +110,7 @@ def integrity_status(model_path):
         state = "mismatch"
     else:
         state = "verified"
-    return {"state": state, "sha256": actual, "trained_at": meta.get("trained_at")}
+    return {"state": state, "sha256": actual, "trained_at": meta.get("trained_at"), "manifest": manifest_state}
 
 
 def _write_meta(model_path, record):

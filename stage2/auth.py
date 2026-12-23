@@ -9,6 +9,7 @@ with `app.middleware("http")(auth.auth_middleware)`.
 """
 
 import time
+import collections
 import secrets
 import logging
 import contextvars
@@ -33,9 +34,21 @@ STATE_CHANGING_METHODS = ("POST", "PUT", "DELETE", "PATCH")
 current_actor = contextvars.ContextVar("current_actor", default="unknown")
 
 
+AUDIT_TRAIL_MAX = 200
+AUDIT_TRAIL = collections.deque(maxlen=AUDIT_TRAIL_MAX)
+
+
 def audit(action: str, target: str):
-    """One audit line: who did what to what."""
-    logging.warning(f"[AUDIT] user={current_actor.get()} action={action} target={target}")
+    """One audit line: who did what to what. Also kept in memory, newest last,
+    for the dashboard; the log line is the durable record."""
+    user = current_actor.get()
+    logging.warning(f"[AUDIT] user={user} action={action} target={target}")
+    AUDIT_TRAIL.append({
+        "timestamp": time.time(),
+        "user": str(user)[:64],
+        "action": str(action)[:64],
+        "target": str(target)[:200],
+    })
 
 
 def _host_of(value: str) -> str:

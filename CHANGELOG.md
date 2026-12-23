@@ -6,6 +6,17 @@ Notable changes to the FLOD System, starting from this file's introduction at
 in this repository's own contribution conventions: a patch bump is a fix, a
 minor bump adds a feature, milestones are numbered separately from tags.
 
+## Unreleased
+
+### Added
+
+- Dashboard: a recent actions table on the Accounts page (`/api/audit`), a
+  model checks panel on the Auto Label page (`/api/models/integrity`, with the
+  checksum and model list state), a settings and limits panel on the
+  Interfaces page (`/api/limits`), retention and export cap notes on the Event
+  Log and Reports pages, and a note on alert target rules on the Alerting page.
+- Lab dashboard: a playbook for `scripts/validate_datapath_integrity.sh`.
+
 ## 1.15.3, 2026-12-23
 
 ### Security

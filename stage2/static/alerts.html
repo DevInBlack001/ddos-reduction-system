@@ -81,6 +81,11 @@
                 aggregate rate-limit fallback. A source stays suppressed for the block duration
                 once alerted.
             </div>
+            <div class="info-note">
+                Webhook and mail targets must use https or a public address, and are checked when
+                saved and again when an alert is sent. A change to a name's address between that
+                check and the connection is not caught.
+            </div>
 
             <div class="channel-grid">
                 <div class="hud-panel">

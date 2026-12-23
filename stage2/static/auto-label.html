@@ -204,7 +204,8 @@
                     const text = MODEL_STATE_TEXT[m.state] || m.state;
                     return '<div class="run-item">'
                         + '<span><strong>' + FlodSafe.escapeHtml(m.name) + '</strong>: '
-                        + FlodSafe.escapeHtml(text) + '</span>'
+                        + FlodSafe.escapeHtml(text) + '. Model list: '
+                        + FlodSafe.escapeHtml(m.manifest) + '</span>'
                         + '<span class="run-time">' + FlodSafe.escapeHtml(m.sha256) + ' '
                         + FlodSafe.escapeHtml(when) + '</span>'
                         + '</div>';
