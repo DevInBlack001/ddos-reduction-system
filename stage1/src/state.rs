@@ -37,6 +37,10 @@ pub const DEFAULT_ENTROPY_MIN_PACKETS: usize = 100;
 /// Matches the kernel backend's FLOWS map, so both backends bound the flow
 /// table the same way and stay comparable.
 pub const DEFAULT_MAX_TRACKED_FLOWS: usize = 8192;
+
+/// Targets tracked when a victim list or subnet is configured. A starting
+/// point sized above a /24, not a measured optimum.
+pub const DEFAULT_MAX_TARGETS: usize = 1024;
 pub const DEFAULT_EMERGENCY_VOLUME_SIGMA: f64 = 10.0;
 pub const DEFAULT_ENTROPY_K_FALLBACK: f64 = 0.8;
 /// Was 0.2, below `DEFAULT_RATE_SIGMA_FLOOR_RATIO` (0.24), so
@@ -164,6 +168,9 @@ pub struct AnalysisConfig {
     /// entry per packet. Raise it on a gateway that legitimately carries more
     /// concurrent flows than the default allows.
     pub max_tracked_flows: usize,
+    /// Targets with their own baseline when a victim list or subnet is set.
+    /// Without one, tracking stops at 100. Default: 1024.
+    pub max_targets: usize,
     /// Rate deviation, in standard deviations above the mean, past which
     /// entropy-based k scaling is bypassed and the plain multiplier applies.
     /// Stops a high-entropy botnet flood from raising its own threshold
@@ -253,6 +260,7 @@ impl Default for AnalysisConfig {
             distributed_dominance: DEFAULT_DISTRIBUTED_DOMINANCE,
             entropy_min_packets:   DEFAULT_ENTROPY_MIN_PACKETS,
             max_tracked_flows:     DEFAULT_MAX_TRACKED_FLOWS,
+            max_targets:           DEFAULT_MAX_TARGETS,
             emergency_volume_sigma: DEFAULT_EMERGENCY_VOLUME_SIGMA,
             entropy_k_fallback:     DEFAULT_ENTROPY_K_FALLBACK,
             rate_sigma_ceiling_ratio: DEFAULT_RATE_SIGMA_CEILING_RATIO,
