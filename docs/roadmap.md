@@ -179,10 +179,9 @@ poisoning happens before the hash. Each milestone adds its own
   the host count, per target state is capped under a victim subnet
   (`--max-targets`), the IPC socket is created private from the start, windows
   with a non finite value are dropped, the Stage 2 unit is sandboxed, and the
-  dashboard bind address is configurable (`FLOD_BIND_HOST`). Still to do:
-  `scripts/validate_datapath_integrity.sh` on the gateway, and a per window
-  guard around the Stage 2 window handler (an error in one window still ends
-  its connection, which the sensor re-opens).
+  dashboard bind address is configurable (`FLOD_BIND_HOST`).
+  `scripts/validate_datapath_integrity.sh` passed on the gateway on 23 Dec
+  2026, and an error in one window no longer ends the Stage 2 connection.
 
 - **V12, loss-aware rate and entropy correction.** Measures receive-path
   packet loss (free from libpcap's `pcap_stats()`, a small new per-CPU

@@ -325,6 +325,13 @@ def read_exact(conn, size):
     return data
 
 
+def error_keeps_connection(window_in_progress, conn):
+    """An error raised while handling a window whose frame was fully read
+    leaves the stream in step, so the connection stays open and only that
+    window is skipped. Any other error closes the connection."""
+    return bool(window_in_progress and conn is not None)
+
+
 def frame_header_problem(header):
     """A short description of what is wrong with a frame header, or None."""
     magic, version, length = struct.unpack(config.FRAME_HEADER_FORMAT, header)
@@ -458,6 +465,8 @@ def run_ipc_receiver():
     # Stage 1 service account install.sh creates, rather than trusted
     # purely because the connection was accepted at all.
     rejected_windows = 0
+    skipped_windows = 0
+    window_in_progress = False
     expected_uids = {0}
     try:
         expected_uids.add(pwd.getpwnam("ddos-stage1").pw_uid)
@@ -488,19 +497,22 @@ def run_ipc_receiver():
         logging.error(f"[-] Failed to bind socket to {config.SOCKET_PATH}: {e}")
         return
 
+    conn = None
     while True:
-        conn = None
         try:
-            conn, _ = server.accept()
-            peer_uid = _peer_uid(conn)
-            if peer_uid not in expected_uids:
-                logging.warning(
-                    f"[!] Rejected an IPC connection from uid={peer_uid}, "
-                    f"expected one of {expected_uids}."
-                )
-                conn.close()
-                continue
+            if conn is None:
+                conn, _ = server.accept()
+                peer_uid = _peer_uid(conn)
+                if peer_uid not in expected_uids:
+                    logging.warning(
+                        f"[!] Rejected an IPC connection from uid={peer_uid}, "
+                        f"expected one of {expected_uids}."
+                    )
+                    conn.close()
+                    conn = None
+                    continue
             while True:
+                window_in_progress = False
                 header = read_exact(conn, config.FRAME_HEADER_SIZE)
                 if header is None:
                     break
@@ -511,6 +523,7 @@ def run_ipc_receiver():
                 data = read_exact(conn, config.PAYLOAD_SIZE)
                 if data is None:
                     break
+                window_in_progress = True
 
                 received_at = time.time()
                 step_secs.update(database=0.0, flows=0.0, enforcement=0.0)
@@ -965,8 +978,15 @@ def run_ipc_receiver():
                 _log_latency_if_due()
 
             conn.close()
+            conn = None
         except Exception as e:
+            if error_keeps_connection(window_in_progress, conn):
+                skipped_windows += 1
+                if skipped_windows == 1 or skipped_windows % 100 == 0:
+                    logging.error(f"[-] Skipped one window after an error ({skipped_windows} so far): {e}")
+                continue
             logging.error(f"[-] Socket read loop error: {e}")
             if conn is not None:
                 conn.close()
+            conn = None
             time.sleep(1)
