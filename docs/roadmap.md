@@ -114,9 +114,13 @@ open dependency is blocked until that dependency's row is done.
 | C | Lab capture campaign | Full labelled capture campaign across the lab VMs, varying every feature so the classifier can't shortcut on one | Core | Medium | A stable Stage 1 |
 | D | Dataset merge and retrain | Merge the campaign data, retrain all three models, rerun LOSO | Core | Easy | C |
 | F | Second lab baseline at a different traffic scale | A second, independent baseline draw for generalization | Stretch | Easy | D |
+| I | Confirm the TTL Flash Crowd fix | Repeat the `ttl` Flash Crowd phase until several runs agree it draws no false DDoS verdicts, then close the [known gap](known-gaps.md) | Core | Easy | D |
+| J | First attack phase misses | Find why run 2 of the 22 Dec benchmark drew 0 DDoS verdicts in `attacker` (12 anomaly windows, no drops), and fix it | Core | Medium | I |
+| K | Blocking never triggers | Find why no phase in the 22 Dec benchmark blocked an address, and fix it | Core | Medium | I |
 
 A, B, C, D, E, and G are done. F is skipped: it needs a second lab at a
 different traffic scale, there is none, and it was only a stretch stage.
+I, J and K come from the 22 Dec 2026 benchmark and are the next work, before V12.
 
 ## Planned
 
