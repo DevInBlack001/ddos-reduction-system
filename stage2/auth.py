@@ -11,6 +11,8 @@ with `app.middleware("http")(auth.auth_middleware)`.
 import time
 import secrets
 import logging
+import contextvars
+from urllib.parse import urlparse
 
 import bcrypt
 from fastapi import APIRouter, HTTPException, Request, Form, status
@@ -23,6 +25,36 @@ import state
 router = APIRouter()
 
 MAX_REQUEST_BODY_BYTES = 10 * 1024 * 1024  # 10 MB, comfortably above the largest legitimate body (a PDF export's two base64 chart images)
+
+
+STATE_CHANGING_METHODS = ("POST", "PUT", "DELETE", "PATCH")
+
+# The acting username for the request being handled, set by the middleware.
+current_actor = contextvars.ContextVar("current_actor", default="unknown")
+
+
+def audit(action: str, target: str):
+    """One audit line: who did what to what."""
+    logging.warning(f"[AUDIT] user={current_actor.get()} action={action} target={target}")
+
+
+def _host_of(value: str) -> str:
+    return urlparse(value).netloc.lower()
+
+
+def csrf_ok(request: Request) -> bool:
+    """A browser write must come from this origin or carry the custom header."""
+    headers = request.headers
+    if headers.get("x-flod-request"):
+        return True
+    host = (headers.get("host") or "").lower()
+    origin = headers.get("origin")
+    if origin:
+        return bool(host) and _host_of(origin) == host
+    referer = headers.get("referer")
+    if referer:
+        return bool(host) and _host_of(referer) == host
+    return False
 
 
 def _login_locked_out(client_ip: str) -> bool:
@@ -87,9 +119,12 @@ async def auth_middleware(request: Request, call_next):
         session_id = request.cookies.get("session_id")
         is_valid = False
         session = state.active_sessions.get(session_id)
+        now = time.time()
         if session is not None:
-            if time.time() - session["last_active"] <= state.SESSION_IDLE_TIMEOUT_SECS:
-                session["last_active"] = time.time()  # refresh
+            age = now - session.get("created", session["last_active"])
+            if (now - session["last_active"] <= state.SESSION_IDLE_TIMEOUT_SECS
+                    and age <= config.SESSION_MAX_AGE_SECS):
+                session["last_active"] = now  # refresh
                 is_valid = True
                 refresh_cookie = True
             else:
@@ -100,6 +135,11 @@ async def auth_middleware(request: Request, call_next):
                 return JSONResponse(status_code=401, content={"detail": "Session expired. Re-authenticate."})
             return RedirectResponse(url="/static/login.html")
 
+        current_actor.set(session["username"])
+        if getattr(request, "method", "GET") in STATE_CHANGING_METHODS and not csrf_ok(request):
+            logging.warning(f"[-] Rejected {request.method} {path} from {session['username']}: no same origin proof")
+            return JSONResponse(status_code=403, content={"detail": "Cross-origin request refused."})
+
     response = await call_next(request)
     if refresh_cookie:
         # The server-side session slides on activity; the cookie must too, or
@@ -108,7 +148,8 @@ async def auth_middleware(request: Request, call_next):
         response.set_cookie(
             key="session_id",
             value=session_id,
-            max_age=state.SESSION_IDLE_TIMEOUT_SECS,
+            max_age=max(1, min(state.SESSION_IDLE_TIMEOUT_SECS,
+                               int(config.SESSION_MAX_AGE_SECS - (time.time() - session.get("created", time.time()))))),
             httponly=True,
             samesite="lax",
             secure=config.tls_enabled(),
@@ -147,7 +188,7 @@ def login(request: Request, username: str = Form(...), password: str = Form(...)
 
         if password_ok:
             session_token = secrets.token_hex(24)
-            state.active_sessions[session_token] = {"username": username, "last_active": time.time()}
+            state.active_sessions[session_token] = {"username": username, "last_active": time.time(), "created": time.time()}
             state.failed_login_attempts.pop(client_ip, None)
             response = RedirectResponse(url="/static/index.html", status_code=status.HTTP_303_SEE_OTHER)
             # `secure` only when the server is actually serving HTTPS. A
@@ -169,7 +210,8 @@ def login(request: Request, username: str = Form(...), password: str = Form(...)
     except Exception as e:
         if isinstance(e, HTTPException):
             raise e
-        raise HTTPException(status_code=500, detail=str(e))
+        logging.error(f"[-] Login failed with an internal error: {e}")
+        raise HTTPException(status_code=500, detail="Internal error.")
 
 
 @router.post("/api/logout")

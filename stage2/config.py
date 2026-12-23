@@ -206,6 +206,30 @@ def tls_enabled():
     return os.path.exists(TLS_CERT_PATH) and os.path.exists(TLS_KEY_PATH)
 
 
+def _env_int(name, default):
+    try:
+        value = int(os.environ.get(name, default))
+    except (TypeError, ValueError):
+        return default
+    return value if value > 0 else default
+
+
+# Absolute session lifetime, on top of the sliding idle timeout. A starting
+# point, not a proven value.
+SESSION_MAX_AGE_SECS = _env_int("FLOD_SESSION_MAX_AGE_SECS", 12 * 3600)
+
+# Row cap for the CSV log export. A starting point, not a proven value.
+CSV_EXPORT_MAX_ROWS = _env_int("FLOD_CSV_EXPORT_MAX_ROWS", 100000)
+
+# Fraction of an ipset's maxelem at which a capacity warning is logged.
+IPSET_WARN_FRACTION = 0.80
+
+
+def allow_private_alert_targets():
+    """True when alert webhooks and SMTP may point at private addresses."""
+    return os.environ.get("FLOD_ALLOW_PRIVATE_ALERT_TARGETS", "").lower() in ("1", "true", "yes")
+
+
 TLS_CERT_PATH = os.environ.get("TLS_CERT_PATH", "/etc/ddos_stage2/tls/cert.pem")
 TLS_KEY_PATH = os.environ.get("TLS_KEY_PATH", "/etc/ddos_stage2/tls/key.pem")
 
