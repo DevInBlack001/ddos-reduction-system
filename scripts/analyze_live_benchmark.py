@@ -767,6 +767,9 @@ def analyze_run(run_dir, capture_pct=ZERO_LOSS_CAPTURE_PCT, probe_pct=ZERO_LOSS_
         m["anomaly_by_victim"] = anomaly_by_victim
         m["anomaly_windows"] = sum(anomaly_by_victim.values())
         m["class2_verdicts"] = len(class2_times)
+        bars = sorted(float(b) for _, line in s2 for b in re.findall(r"Per-source block bar ([0-9.]+) pps", line))
+        if bars:
+            m["block_bar_min"], m["block_bar_max"] = bars[0], bars[-1]
         m["enforcement_actions"] = sum(1 for _, line in s2 if "MITIGATION TRIGGERED" in line)
         m["blocks"] = sum(1 for _, line in s2 if "MITIGATION TRIGGERED: Blocked" in line)
         m["ratelimits"] = sum(1 for _, line in s2 if "MITIGATION TRIGGERED: Rate-limited" in line)
@@ -961,6 +964,8 @@ def print_run_report(result):
         for victim, count in sorted(m["anomaly_by_victim"].items()):
             print(f"    {victim}: {count}")
         print(f"  Class-2 (DDoS) verdicts (Stage 2): {m['class2_verdicts']}")
+        if "block_bar_min" in m:
+            print(f"  Per-source block bar: {m['block_bar_min']:.1f} to {m['block_bar_max']:.1f} pps")
         print(f"  Enforcement actions triggered: {m['enforcement_actions']} "
               f"({m['blocks']} blocks, {m['ratelimits']} rate limits)")
         if "class2_rate_pct" in m:
