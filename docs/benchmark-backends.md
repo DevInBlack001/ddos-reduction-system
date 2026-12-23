@@ -342,6 +342,45 @@ benchmark for recency purposes even when it tests a narrower question than
 an older session did; a run that returns real figures is read for whatever
 it shows, not skipped because its own write-up was scoped elsewhere.
 
+### 22 Dec 2026: models retrained with TTL diverse sessions
+
+The gateway's models were retrained on a 124,630 row set that adds 12 sessions
+of TTL diverse Normal and Flash Crowd traffic (RandomForest leave one session out
+accuracy 0.915, second model 0.919, Isolation Forest contamination 0.1), then the
+kernel backend ran twice (session `session_20261222T190459Z`, 19:05 to 20:34
+UTC) with every Normal, Flash Crowd and attack variant, in the simulated lab
+environment. DDoS verdicts per phase:
+
+| Phase | Run 1 | Run 2 |
+|-|-|-|
+| `normal` | 0 | 0 |
+| `flash_crowd` | 0 | 0 |
+| `attacker` | 77 | 0 |
+| `normal_flashcrowd` | 0 (`bursty` and `hot`) | 0 (`baseline_ttl` and `ttl`) |
+| `normal_attacker` | 213 | 37 |
+| `flashcrowd_attacker` | 13 | 4 |
+| `all_three` | 15 | 0 |
+| `attacker_mp_flood` | 85 | 30 |
+| `normal_attacker_mp_flood` | 5 | 0 |
+
+The `ttl` Flash Crowd with `baseline_ttl` Normal traffic in `normal_flashcrowd`
+drew 0 verdicts and no anomaly flags, against 308 and 352 on both earlier model
+sets. This is one phase in one run, and run 1 did not exercise the `ttl` variant
+in that phase.
+
+Run 2 used different variants from run 1 in most phases, and `ttl` Flash Crowd
+traffic ran only in `normal_flashcrowd` there (`flashcrowd_attacker` and
+`all_three` used `even`). Run 1 ran it in `flashcrowd_attacker` and `all_three`,
+alongside the attack.
+
+Two problems remain (see [Known Gaps](known-gaps.md)). No phase in either run
+blocked an address (0 blocks, only rate limits). In run 2 the first attack phase
+(`attacker`) flagged 12 anomaly windows, drew 0 DDoS verdicts and dropped no
+packets, so that attack went unanswered. `all_three` and
+`normal_attacker_mp_flood` also drew 0 verdicts (43 and 4 anomaly windows), but
+the firewall dropped 13.7 and 6.9 million packets in them, from rate limits that
+earlier phases left in place.
+
 ### 20 Dec 2026, follow-up: two runs on each model set
 
 The 20 Dec session showed no blocks in the multi port flood after the retrain.
