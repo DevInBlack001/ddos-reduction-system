@@ -167,6 +167,14 @@ class BenchmarkModeSwitchTests(unittest.TestCase):
         with open(self.tuning) as handle:
             self.assertEqual(handle.read(), "FLOD_TUNING=--k 2\n")
 
+    def test_the_rate_floor_ratio_that_calibrate_prints_is_accepted_with_the_other_floors(self):
+        self.run_helper("switch", "kernel", "/var/lib/x/flod_benchmark_kernel_run1.json", "s1.service", self.out())
+        flags = "--rate-sigma-floor 14.4 --entropy-sigma-floor 0.4617 --rate-sigma-floor-ratio 0.2509 --entropy-sigma-ceiling 0.9"
+        result = self.run_helper("apply-floors", flags, "s1.service", self.out("apply.txt"), "kernel")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        with open(self.tuning) as handle:
+            self.assertTrue(handle.read().strip().endswith(flags))
+
     def test_floors_with_extra_flags_are_refused_so_nothing_else_reaches_the_sensor(self):
         result = self.run_helper("apply-floors", "--rate-sigma-floor 7.8 --bpf-object /tmp/evil.o", "s1.service", self.out("a.txt"), "pcap")
         self.assertEqual(result.returncode, 2)
