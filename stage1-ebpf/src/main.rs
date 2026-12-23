@@ -26,10 +26,15 @@ use aya_ebpf::{
     programs::{TcContext, XdpContext},
 };
 use core::mem;
-use ddos_stage1_common::{v4_mapped, Addr, Counters, FingerprintKey, FlowKey, PortKey, SourceKey, TtlKey};
+use ddos_stage1_common::{
+    ipv4_carries_transport, ipv4_header_len, ipv6_ext_len, ipv6_fragment_carries_transport,
+    v4_mapped, Addr, Counters, FingerprintKey, FlowKey, PortKey, SourceKey, TtlKey, PROTO_AH,
+    PROTO_DSTOPTS, PROTO_ESP, PROTO_FRAGMENT, PROTO_GRE, PROTO_HOPOPTS, PROTO_ICMP,
+    PROTO_ICMPV6, PROTO_ROUTING, PROTO_SCTP, PROTO_TCP, PROTO_UDP,
+};
 use network_types::{
     eth::EthHdr,
-    ip::{IpProto, Ipv4Hdr, Ipv6Hdr},
+    ip::{Ipv4Hdr, Ipv6Hdr},
     tcp::TcpHdr,
     udp::UdpHdr,
 };
@@ -43,6 +48,11 @@ const ETH_P_IPV4: u16 = 0x0800;
 const ETH_P_IPV6: u16 = 0x86DD;
 const ETH_P_8021Q: u16 = 0x8100;
 const ETH_P_8021AD: u16 = 0x88A8;
+
+/// How many IPv6 extension headers to walk before giving up on finding the
+/// transport header. Bounded for the verifier; a packet nested deeper is
+/// counted with no ports.
+const MAX_IPV6_EXT_DEPTH: usize = 4;
 
 /// Bytes a VLAN tag adds: the ethertype that introduced it plus the tag.
 const VLAN_HDR_LEN: usize = 4;
@@ -189,9 +199,14 @@ unsafe fn ptr_at<T>(start: usize, end: usize, offset: usize) -> Option<*const T>
 struct Parsed {
     source: Addr,
     dest: Addr,
-    proto: IpProto,
+    /// The IP protocol number, kept as a raw byte: a wire value outside an enum's
+    /// variants is undefined behaviour to load into it.
+    proto: u8,
     /// Offset of the transport header, if the packet has one to read.
     l4_offset: usize,
+    /// False for a fragment, or when the extension headers could not be walked
+    /// to a transport header. Ports and fingerprints read as absent then.
+    has_l4: bool,
     /// V7: IPv4 TTL or IPv6 hop limit.
     ttl: u8,
 }
@@ -225,21 +240,62 @@ unsafe fn parse(start: usize, end: usize) -> Option<Parsed> {
     match ether_type {
         ETH_P_IPV4 => {
             let ip: *const Ipv4Hdr = ptr_at(start, end, offset)?;
+            // A header length below the minimum is malformed, as the pcap
+            // backend's parser also treats it.
+            let header_len = ipv4_header_len((*ip).ihl())?;
+            // Protocol number is the byte at offset 9 of the header.
+            let proto = *(ptr_at::<u8>(start, end, offset + 9)?);
             Some(Parsed {
                 source: v4_mapped((*ip).src_addr.to_ne_bytes()),
                 dest: v4_mapped((*ip).dst_addr.to_ne_bytes()),
-                proto: (*ip).proto,
-                l4_offset: offset + Ipv4Hdr::LEN,
+                proto,
+                l4_offset: offset + header_len,
+                has_l4: ipv4_carries_transport(u16::from_be((*ip).frag_off)),
                 ttl: (*ip).ttl,
             })
         }
         ETH_P_IPV6 => {
             let ip: *const Ipv6Hdr = ptr_at(start, end, offset)?;
+            // Next header is the byte at offset 6 of the fixed header.
+            let mut proto = *(ptr_at::<u8>(start, end, offset + 6)?);
+            let mut l4_offset = offset + Ipv6Hdr::LEN;
+            let mut has_l4 = true;
+            // Walk the extension headers to the transport header. A fragment
+            // header, a truncated header, or nesting beyond the bound leaves
+            // no transport header to read.
+            for _ in 0..MAX_IPV6_EXT_DEPTH {
+                if proto == PROTO_FRAGMENT {
+                    let Some(h) = ptr_at::<[u8; 4]>(start, end, l4_offset) else {
+                        has_l4 = false;
+                        break;
+                    };
+                    if !ipv6_fragment_carries_transport(u16::from_be_bytes([(*h)[2], (*h)[3]])) {
+                        has_l4 = false;
+                    }
+                    proto = (*h)[0];
+                    l4_offset += 8;
+                    continue;
+                }
+                if !matches!(proto, PROTO_HOPOPTS | PROTO_ROUTING | PROTO_DSTOPTS | PROTO_AH) {
+                    break;
+                }
+                let Some(h) = ptr_at::<[u8; 2]>(start, end, l4_offset) else {
+                    has_l4 = false;
+                    break;
+                };
+                let Some(len) = ipv6_ext_len(proto, (*h)[1]) else { break };
+                proto = (*h)[0];
+                l4_offset += len;
+            }
+            if matches!(proto, PROTO_FRAGMENT | PROTO_HOPOPTS | PROTO_ROUTING | PROTO_DSTOPTS | PROTO_AH) {
+                has_l4 = false;
+            }
             Some(Parsed {
                 source: (*ip).src_addr.in6_u.u6_addr8,
                 dest: (*ip).dst_addr.in6_u.u6_addr8,
-                proto: (*ip).next_hdr,
-                l4_offset: offset + Ipv6Hdr::LEN,
+                proto,
+                l4_offset,
+                has_l4,
                 ttl: (*ip).hop_limit,
             })
         }
@@ -250,12 +306,15 @@ unsafe fn parse(start: usize, end: usize) -> Option<Parsed> {
 /// Destination port, or 0 for protocols that have none.
 #[inline(always)]
 unsafe fn dest_port(start: usize, end: usize, p: &Parsed) -> u16 {
+    if !p.has_l4 {
+        return 0;
+    }
     match p.proto {
-        IpProto::Tcp => match ptr_at::<TcpHdr>(start, end, p.l4_offset) {
+        PROTO_TCP => match ptr_at::<TcpHdr>(start, end, p.l4_offset) {
             Some(h) => u16::from_be((*h).dest),
             None => 0,
         },
-        IpProto::Udp => match ptr_at::<UdpHdr>(start, end, p.l4_offset) {
+        PROTO_UDP => match ptr_at::<UdpHdr>(start, end, p.l4_offset) {
             Some(h) => u16::from_be((*h).dest),
             None => 0,
         },
@@ -268,12 +327,15 @@ unsafe fn dest_port(start: usize, end: usize, p: &Parsed) -> u16 {
 /// header.
 #[inline(always)]
 unsafe fn source_port(start: usize, end: usize, p: &Parsed) -> u16 {
+    if !p.has_l4 {
+        return 0;
+    }
     match p.proto {
-        IpProto::Tcp => match ptr_at::<TcpHdr>(start, end, p.l4_offset) {
+        PROTO_TCP => match ptr_at::<TcpHdr>(start, end, p.l4_offset) {
             Some(h) => u16::from_be((*h).source),
             None => 0,
         },
-        IpProto::Udp => match ptr_at::<UdpHdr>(start, end, p.l4_offset) {
+        PROTO_UDP => match ptr_at::<UdpHdr>(start, end, p.l4_offset) {
             Some(h) => u16::from_be((*h).source),
             None => 0,
         },
@@ -292,7 +354,7 @@ unsafe fn source_port(start: usize, end: usize, p: &Parsed) -> u16 {
 /// NOP is padding, not counted), 2 bits of window size range.
 #[inline(always)]
 unsafe fn fingerprint_bucket(start: usize, end: usize, p: &Parsed) -> Option<u8> {
-    if p.proto != IpProto::Tcp {
+    if !p.has_l4 || p.proto != PROTO_TCP {
         return None;
     }
     let tcp: *const TcpHdr = ptr_at(start, end, p.l4_offset)?;
@@ -373,7 +435,7 @@ fn is_protected(addr: &Addr) -> bool {
 }
 
 #[inline(always)]
-fn bump_counters(victim: &Addr, proto: IpProto, ingress_side: bool) {
+fn bump_counters(victim: &Addr, proto: u8, ingress_side: bool) {
     // Seed the entry on first sight. The zeroed value comes from a map the
     // kernel zero initialises, because building one on the stack compiles to
     // a memset and BPF has no implementation of it.
@@ -392,12 +454,12 @@ fn bump_counters(victim: &Addr, proto: IpProto, ingress_side: bool) {
     if ingress_side {
         c.ingress_packets += 1;
         match proto {
-            IpProto::Tcp => c.tcp += 1,
-            IpProto::Udp => c.udp += 1,
-            IpProto::Icmp | IpProto::Ipv6Icmp => c.icmp += 1,
-            IpProto::Sctp => c.sctp += 1,
-            IpProto::Gre => c.gre += 1,
-            IpProto::Esp => c.esp += 1,
+            PROTO_TCP => c.tcp += 1,
+            PROTO_UDP => c.udp += 1,
+            PROTO_ICMP | PROTO_ICMPV6 => c.icmp += 1,
+            PROTO_SCTP => c.sctp += 1,
+            PROTO_GRE => c.gre += 1,
+            PROTO_ESP => c.esp += 1,
             _ => c.other += 1,
         }
     } else {
@@ -475,7 +537,7 @@ fn observe_ingress(ctx: &XdpContext) -> Option<()> {
         source: parsed.source,
         victim: parsed.dest,
         dst_port: unsafe { dest_port(start, end, &parsed) },
-        proto: parsed.proto as u8,
+        proto: parsed.proto,
         _pad: 0,
     });
 
