@@ -72,9 +72,7 @@ def apply_safety_overrides(pred_class, ewma_rate, mean_r, sigma_r, mean_h, sigma
     the two can never drift apart from each other.
     """
     rate_anomaly_boundary = mean_r + k_multiplier * sigma_r
-    extreme_dominant_rate_boundary = max(
-        cfg["block_rate_floor_pps"], mean_r + cfg["block_sigma_multiplier"] * sigma_r
-    )
+    extreme_dominant_rate_boundary = block_rate_bar(cfg, mean_r, sigma_r)
     entropy_anomaly_boundary = mean_h - k_multiplier * sigma_h
 
     if pred_class in (0, 1) and ewma_rate > rate_anomaly_boundary:
@@ -325,12 +323,20 @@ def read_exact(conn, size):
     return data
 
 
-def class2_window_message(consecutive, hysteresis, victim_ip, block_ready):
+def block_rate_bar(cfg, mean_r, sigma_r):
+    """Per-source rate that earns a block: the learned bar, kept between the
+    configured floor and ceiling."""
+    bar = max(cfg["block_rate_floor_pps"], mean_r + cfg["block_sigma_multiplier"] * sigma_r)
+    return min(bar, max(cfg["block_rate_ceiling_pps"], cfg["block_rate_floor_pps"]))
+
+
+def class2_window_message(consecutive, hysteresis, victim_ip, block_ready, block_bar=None):
     """The log line for one DDoS window, written for every such window so the
     count of verdicts does not depend on whether blocks are held back."""
     held = ("block actions held pending hysteresis, rate-limiting only this window."
             if not block_ready else "block actions enabled.")
-    return f"[i] Class-2 window {consecutive}/{hysteresis} for victim {victim_ip}, {held}"
+    bar = "" if block_bar is None else f" Per-source block bar {block_bar:.1f} pps."
+    return f"[i] Class-2 window {consecutive}/{hysteresis} for victim {victim_ip}, {held}{bar}"
 
 
 def error_keeps_connection(window_in_progress, conn):
@@ -872,7 +878,7 @@ def run_ipc_receiver():
                         if per_source_rate:
                             logging.info(class2_window_message(
                                 state.consecutive_ddos_windows.get(victim_ip_str, 0),
-                                cfg["block_hysteresis_windows"], victim_ip_str, block_ready))
+                                cfg["block_hysteresis_windows"], victim_ip_str, block_ready, block_threshold))
 
                         # Tier 3, softer rate-limit for sources elevated but
                         # below the hard-block bar (the original Cluster Block
