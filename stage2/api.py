@@ -5,12 +5,14 @@ management, and the enforcement-config editor.
 
 import os
 import json
+import math
 import logging
 from typing import Optional
 
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import RedirectResponse
 
+import auth
 import config
 import db
 import state
@@ -67,7 +69,7 @@ def get_state(target: Optional[str] = None):
             pass
 
     # Load Whitelisted
-    whitelist = load_json_file(config.WHITELIST_PATH, [])
+    whitelist = enforcement.load_whitelist()
     # V5: shared/NAT egress points
     shared_ips = load_json_file(config.SHARED_IPS_PATH, [])
     # Load Victims
@@ -221,25 +223,28 @@ def get_history(target: Optional[str] = None):
             for r in rows
         ]
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        logging.error(f"[-] History query failed: {e}")
+        raise HTTPException(status_code=500, detail="Internal error.")
 
 
 # Whitelist endpoints
 @router.post("/api/whitelist")
 def add_whitelist(payload: IpPayload):
-    whitelist = load_json_file(config.WHITELIST_PATH, [])
+    whitelist = enforcement.load_whitelist()
     if payload.ip not in whitelist:
         whitelist.append(payload.ip)
         save_json_file(config.WHITELIST_PATH, whitelist)
+        auth.audit("whitelist_add", payload.ip)
     return {"status": "success"}
 
 @router.delete("/api/whitelist")
 def delete_whitelist(ip: str):
     ip = _validate_host_ip_or_400(ip)
-    whitelist = load_json_file(config.WHITELIST_PATH, [])
+    whitelist = enforcement.load_whitelist()
     if ip in whitelist:
         whitelist.remove(ip)
         save_json_file(config.WHITELIST_PATH, whitelist)
+        auth.audit("whitelist_remove", ip)
     return {"status": "success"}
 
 
@@ -251,7 +256,7 @@ def add_shared_ip(payload: IpPayload):
     if payload.ip not in shared:
         shared.append(payload.ip)
         save_json_file(config.SHARED_IPS_PATH, shared)
-        logging.warning(f"[+] Marked {payload.ip} as a shared/NAT egress point (never hard-blocked)")
+        auth.audit("shared_ip_add", payload.ip)
     return {"status": "success"}
 
 @router.delete("/api/shared-ips")
@@ -261,7 +266,7 @@ def delete_shared_ip(ip: str):
     if ip in shared:
         shared.remove(ip)
         save_json_file(config.SHARED_IPS_PATH, shared)
-        logging.warning(f"[+] {ip} is no longer marked as a shared/NAT egress point")
+        auth.audit("shared_ip_remove", ip)
     return {"status": "success"}
 
 
@@ -274,6 +279,7 @@ def add_victim(payload: VictimPayload):
             raise HTTPException(status_code=400, detail="Asset IP is already deployed.")
     victims.append({"ip": payload.ip, "description": payload.description, "active": True})
     save_json_file(config.VICTIMS_PATH, victims)
+    auth.audit("victim_add", payload.ip)
     return {"status": "success"}
 
 @router.delete("/api/victim")
@@ -282,6 +288,7 @@ def delete_victim(ip: str):
     victims = load_json_file(config.VICTIMS_PATH, [])
     victims = [v for v in victims if v["ip"] != ip]
     save_json_file(config.VICTIMS_PATH, victims)
+    auth.audit("victim_remove", ip)
     return {"status": "success"}
 
 @router.post("/api/victim/toggle")
@@ -292,17 +299,20 @@ def toggle_victim(ip: str):
         if v["ip"] == ip:
             v["active"] = not v["active"]
     save_json_file(config.VICTIMS_PATH, victims)
+    auth.audit("victim_toggle", ip)
     return {"status": "success"}
 
 
 # Firewall blocks endpoints
 @router.post("/api/firewall/block")
 def manual_block(payload: IpPayload):
+    auth.audit("block", payload.ip)
     enforcement.block_ip(payload.ip, duration=600, victim_ip=payload.victim_ip)
     return {"status": "success"}
 
 @router.post("/api/firewall/unblock")
 def manual_unblock(payload: IpPayload):
+    auth.audit("unblock", payload.ip)
     if enforcement.unblock_ip(payload.ip, victim_ip=payload.victim_ip):
         return {"status": "success"}
     raise HTTPException(status_code=500, detail="Failed to release firewall block.")
@@ -319,31 +329,21 @@ def update_enforcement_config(payload: EnforcementConfigPayload):
     current = config.get_enforcement_config()
     updates = {k: v for k, v in payload.dict().items() if v is not None}
 
-    # Sanity bounds, reject nonsensical values rather than silently
-    # accepting something that would lock the system into always/never
-    # blocking. Keeps this a "tune within reason" control, not a way to
-    # accidentally disable enforcement from a typo.
-    bounds = {
-        "dominant_ip_ratio_block_threshold": (0.0, 1.0),
-        "dominant_ip_ratio_extreme_threshold": (0.0, 1.0),
-        "block_rate_floor_pps": (0.0, None),
-        "ratelimit_rate_floor_pps": (0.0, None),
-        "block_sigma_multiplier": (0.0, None),
-        "block_hysteresis_windows": (0, None),
-        "block_duration_seconds": (1, None),
-        "ratelimit_duration_seconds": (1, None),
-        "ratelimit_hashlimit_pps": (1, None),
-    }
+    # Reject nonsensical values instead of accepting something that would
+    # lock the system into always or never blocking. Limits live in
+    # config.ENFORCEMENT_BOUNDS.
     for key, value in updates.items():
-        lo, hi = bounds.get(key, (None, None))
+        lo, hi = config.ENFORCEMENT_BOUNDS.get(key, (None, None))
+        if isinstance(value, float) and not math.isfinite(value):
+            raise HTTPException(status_code=400, detail=f"{key} must be a finite number")
         if lo is not None and value < lo:
-            raise HTTPException(status_code=422, detail=f"{key} must be >= {lo}")
+            raise HTTPException(status_code=400, detail=f"{key} must be >= {lo}")
         if hi is not None and value > hi:
-            raise HTTPException(status_code=422, detail=f"{key} must be <= {hi}")
+            raise HTTPException(status_code=400, detail=f"{key} must be <= {hi}")
 
     new_config = {**current, **updates}
     save_json_file(config.ENFORCEMENT_CONFIG_PATH, new_config)
-    logging.warning(f"[+] Enforcement config updated: {updates}")
+    auth.audit("enforcement_config_update", ",".join(sorted(updates.keys())))
 
     # Hashlimit pps requires live iptables rule surgery, every other key
     # is just a Python value read fresh on the next packet, no extra work.
@@ -352,7 +352,7 @@ def update_enforcement_config(payload: EnforcementConfigPayload):
             enforcement.update_ratelimit_hashlimit(current["ratelimit_hashlimit_pps"], updates["ratelimit_hashlimit_pps"])
         except Exception as e:
             logging.error(f"[-] Failed to apply new hashlimit cap to iptables: {e}")
-            raise HTTPException(status_code=500, detail=f"Config saved but iptables rule update failed: {e}")
+            raise HTTPException(status_code=500, detail="Config saved but the iptables rule update failed. See the server log.")
 
     return new_config
 
@@ -406,4 +406,5 @@ def get_logs(classification: str = "ALL", limit: int = 50, offset: int = 0):
             "offset": offset
         }
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        logging.error(f"[-] Logs query failed: {e}")
+        raise HTTPException(status_code=500, detail="Internal error.")
