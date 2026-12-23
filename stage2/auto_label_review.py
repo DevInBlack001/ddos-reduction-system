@@ -14,11 +14,12 @@ import logging
 import os
 import time
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 
 import config
 import db
 import training_ledger
+from auth import get_session_username
 import training_screens
 from auto_label import BASE_CSV_HEADER, _read_rows, _read_training_csv, _rewrite_csv
 from storage import _atomic_write
@@ -85,7 +86,13 @@ def review_staged_rows(offset: int = 0, limit: int = REVIEW_ROW_LIMIT):
 
 
 @router.post("/api/auto-label/merge")
-def merge_staged_rows(force: bool = False):
+def merge_staged_rows(request: Request, force: bool = False):
+    """The reviewer recorded for a merge is the signed in account, never a
+    value the client supplies."""
+    return merge_batch(force=force, reviewer=get_session_username(request))
+
+
+def merge_batch(force: bool = False, reviewer: str = ""):
     """Append every staged row into config.TRAINING_CSV_PATH, then clear
     the staged file and resolve every pending run. All or nothing: if the
     append fails, the staged file is left untouched rather than partially
@@ -112,6 +119,7 @@ def merge_staged_rows(force: bool = False):
     findings = training_screens.screen_batch(target_rows, staged_rows)
     rejected = [f for f in findings if f["severity"] == "reject"]
     if rejected and not force:
+        training_ledger.archive_batch(config.TRAINING_CSV_PATH, staged_rows, "rejected")
         raise HTTPException(
             status_code=409,
             detail="The staged batch was refused: "
@@ -133,7 +141,10 @@ def merge_staged_rows(force: bool = False):
     try:
         training_ledger.record_merge(
             config.TRAINING_CSV_PATH, staged_rows, training_ledger.take_operator_rows(),
-            forced=bool(rejected), findings=findings)
+            label_source="auto_label_review", reviewer=reviewer,
+            forced=bool(rejected), findings=findings,
+            archive=training_ledger.archive_batch(
+                config.TRAINING_CSV_PATH, staged_rows, "trusted"))
     except OSError as e:
         logging.error(f"[-] Could not write the merge ledger: {e}")
     for w in warnings:
