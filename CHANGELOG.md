@@ -6,6 +6,25 @@ Notable changes to the FLOD System, starting from this file's introduction at
 in this repository's own contribution conventions: a patch bump is a fix, a
 minor bump adds a feature, milestones are numbered separately from tags.
 
+## 1.15.2, 2026-12-23
+
+### Security
+
+- State changing requests on a session need a same origin `Origin` or
+  `Referer`, or the `X-FLOD-Request` header, otherwise 403.
+- Sessions have an absolute lifetime of 12 hours
+  (`FLOD_SESSION_MAX_AGE_SECS`) on top of the idle timeout.
+- Error responses no longer carry exception text; the detail is logged.
+- Alert webhooks must be https, and webhook and SMTP hosts must resolve to
+  public addresses unless `FLOD_ALLOW_PRIVATE_ALERT_TARGETS=1`. Checked at
+  save and at send.
+- Manual block, unblock, whitelist, shared address, protected host and
+  configuration changes log an `[AUDIT]` line with the acting user.
+- An unparsable whitelist file keeps the last good list and logs an error.
+- Enforcement and playbook numbers are bounded on save. The CSV export is
+  streamed and capped at 100000 rows (`FLOD_CSV_EXPORT_MAX_ROWS`). The
+  capacity monitor also warns on `ddos_ratelimit` above 80 percent.
+
 ## 1.15.1, 2026-12-22
 
 ### Added

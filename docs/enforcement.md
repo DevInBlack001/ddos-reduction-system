@@ -150,6 +150,11 @@ baseline that makes ten packets per second look like a flood.
 `block_sigma_multiplier` is shared between the Tier 2 threshold and the extreme
 rate override, kept as one value so the two cannot drift apart.
 
+Each setting is validated on save against a lower and an upper bound (see
+`ENFORCEMENT_BOUNDS` in `stage2/config.py`); a value outside it is a 400. The
+durations accept 1 second to 7 days, the floors up to 10 million packets per
+second, and the hashlimit cap up to 1 million.
+
 Changing `ratelimit_hashlimit_pps` rewrites the live iptables rule. The cap is
 part of the rule itself and cannot be edited in place, so the old rule is
 removed and a new one inserted.
@@ -183,6 +188,9 @@ source address could otherwise turn enforcement against them:
 
 A refused address is logged as a warning and produces no kernel call and no
 incident record.
+
+If the whitelist file cannot be parsed, the last good list stays in force and
+an error is logged, so a damaged file never reads as an empty whitelist.
 
 ## NAT and Shared Addresses
 
