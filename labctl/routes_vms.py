@@ -7,7 +7,7 @@ from fastapi import Depends, FastAPI, HTTPException
 from pydantic import BaseModel
 
 from labctl.vms.libvirt import discover
-from labctl.config import VmSpec, parse_lab_conf, vm_specs
+from labctl.config import LabConfError, VmSpec, parse_lab_conf, vm_specs
 from labctl.vms import driver_for
 from labctl.vms.base import ALL_ACTIONS
 
@@ -24,7 +24,10 @@ def load_specs(repo_root: Path) -> tuple[list[VmSpec], str]:
     path = conf_path(repo_root)
     if not path.is_file():
         return [], f"{path} does not exist yet; create it from lab/lab.conf.example"
-    values = parse_lab_conf(path)
+    try:
+        values = parse_lab_conf(path)
+    except LabConfError as exc:
+        return [], str(exc)
     specs = vm_specs(values)
     if not specs:
         specs = [VmSpec(name=n, driver="libvirt", vm_name=n, host=values.get(f"{n.upper()}_HOST", ""), key="") for n in discover()]

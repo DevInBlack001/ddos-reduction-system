@@ -1,0 +1,52 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+
+jobs:
+  stage2:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r stage2/requirements.txt httpx pytest
+      - name: Stage 2 tests
+        working-directory: stage2/tests
+        env:
+          PYTHONPATH: ..
+        run: pytest -q
+
+  labctl:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r labctl/requirements.txt
+      - name: labctl tests
+        working-directory: labctl
+        env:
+          PYTHONPATH: ..
+        run: pytest tests -q
+
+  rust:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install libpcap headers
+        run: sudo apt-get update && sudo apt-get install -y libpcap-dev
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Sensor tests
+        working-directory: stage1
+        run: cargo test
+      - name: Common crate tests
+        working-directory: stage1-common
+        run: cargo test

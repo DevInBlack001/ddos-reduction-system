@@ -9,6 +9,24 @@ _LINE = re.compile(r'^\s*([A-Za-z_][A-Za-z0-9_]*)=(.*)$')
 MAX_CONF_BYTES = 256 * 1024
 
 
+FIXED_KEYS = frozenset({
+    "VMS", "GW_INGRESS_IFACE", "GW_EGRESS_IFACE", "VICTIM_IP", "VICTIM_PORT",
+    "STAGE1_TUNING", "REMOTE_TRAIN_CSV",
+})
+_KEY_PATTERNS = (
+    re.compile(r"^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*_(HOST|KEY)$"),
+    re.compile(r"^VM_[A-Za-z0-9]+_(DRIVER|NAME|QEMU_CMD|QEMU_PIDFILE|QEMU_QMP)$"),
+)
+
+
+class LabConfError(ValueError):
+    pass
+
+
+def key_allowed(key: str) -> bool:
+    return key in FIXED_KEYS or any(p.match(key) for p in _KEY_PATTERNS)
+
+
 @dataclass
 class QemuSpec:
     cmd: str
@@ -44,6 +62,8 @@ def parse_lab_conf(path: Path) -> dict[str, str]:
             continue
         m = _LINE.match(line)
         if m:
+            if not key_allowed(m.group(1)):
+                raise LabConfError(f"{m.group(1)} is not a setting lab.conf accepts")
             values[m.group(1)] = _unquote(m.group(2)).replace("$HOME", home)
     return values
 
@@ -59,7 +79,9 @@ def vm_specs(values: dict[str, str]) -> list[VmSpec]:
             host=values.get(f"{name.upper()}_HOST", ""),
             key=values.get(f"{name.upper()}_KEY", ""),
         )
-        if driver not in DRIVERS:
+        if spec.host.startswith("-") or spec.key.startswith("-"):
+            spec.error = "the host or key value may not start with a dash"
+        elif driver not in DRIVERS:
             spec.error = f"unknown driver '{driver}' (expected one of {', '.join(DRIVERS)})"
         elif driver == "qemu":
             cmd = values.get(f"VM_{name}_QEMU_CMD", "")

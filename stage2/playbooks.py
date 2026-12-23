@@ -16,6 +16,7 @@ import json
 import logging
 import math
 import os
+import tempfile
 import time
 
 import alerts
@@ -262,8 +263,8 @@ def _atomic_write_bytes(path, data):
     the temp name), then an atomic rename over the target, so a reader
     never sees a partial PDF. Binary rather than storage.py's text mode,
     which is why this is its own small helper rather than a shared one."""
-    tmp = f"{path}.tmp{os.getpid()}"
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    fd, tmp = tempfile.mkstemp(
+        dir=os.path.dirname(os.path.abspath(path)), prefix=os.path.basename(path) + ".", suffix=".tmp")
     try:
         with os.fdopen(fd, "wb") as f:
             f.write(data)

@@ -1,7 +1,10 @@
 """Tests for db.py, the SQLite audit-log writers."""
 
+import os
 import sqlite3
+import time
 import unittest
+from unittest import mock
 
 import _support
 from _support import make_logs_db, reset_db_module, temp_path, unlink
@@ -231,6 +234,73 @@ class PurgeSchedulingTests(unittest.TestCase):
         db._last_purge -= db.PURGE_INTERVAL_SECONDS + 1
         self.write(1)
         self.assertLessEqual(self.count(), db.METRICS_RETENTION_ROWS + 1)
+
+
+class LogRetentionTests(unittest.TestCase):
+    DAY = 86400.0
+
+    def setUp(self):
+        self._db = config.DB_PATH
+        self.path = make_logs_db()
+        config.DB_PATH = self.path
+        reset_db_module()
+        self._env = os.environ.pop("FLOD_LOG_RETENTION_DAYS", None)
+
+    def tearDown(self):
+        os.environ.pop("FLOD_LOG_RETENTION_DAYS", None)
+        if self._env is not None:
+            os.environ["FLOD_LOG_RETENTION_DAYS"] = self._env
+        reset_db_module()
+        config.DB_PATH = self._db
+        unlink(self.path)
+
+    def add(self, age_days, n=1):
+        for _ in range(n):
+            db.log_incident(time.time() - age_days * self.DAY, "198.51.100.9", "Normal")
+
+    def count(self):
+        conn = sqlite3.connect(self.path)
+        n = conn.execute("SELECT COUNT(*) FROM logs").fetchone()[0]
+        conn.close()
+        return n
+
+    def test_rows_older_than_the_default_ninety_days_are_purged(self):
+        self.add(100, 3)
+        self.add(10, 2)
+        db.purge_metrics_history()
+        self.assertEqual(self.count(), 2)
+
+    def test_the_retention_period_follows_the_environment(self):
+        os.environ["FLOD_LOG_RETENTION_DAYS"] = "5"
+        self.add(10, 3)
+        self.add(1, 2)
+        db.purge_metrics_history()
+        self.assertEqual(self.count(), 2)
+
+    def test_zero_days_keeps_every_row(self):
+        os.environ["FLOD_LOG_RETENTION_DAYS"] = "0"
+        self.add(1000, 4)
+        db.purge_metrics_history()
+        self.assertEqual(self.count(), 4)
+
+    def test_an_invalid_value_falls_back_to_the_default(self):
+        os.environ["FLOD_LOG_RETENTION_DAYS"] = "soon"
+        self.add(100, 2)
+        db.purge_metrics_history()
+        self.assertEqual(self.count(), 0)
+
+    def test_a_large_backlog_is_deleted_in_batches(self):
+        self.add(100, 25)
+        with mock.patch.object(db, "LOG_PURGE_BATCH", 10):
+            db.purge_metrics_history()
+        self.assertEqual(self.count(), 0)
+
+    def test_one_purge_call_deletes_at_most_the_batch_limit(self):
+        self.add(100, 25)
+        with mock.patch.object(db, "LOG_PURGE_BATCH", 10), \
+                mock.patch.object(db, "LOG_PURGE_MAX_BATCHES", 2):
+            db.purge_metrics_history()
+        self.assertEqual(self.count(), 5)
 
 
 class ConnectionTests(unittest.TestCase):
