@@ -11,6 +11,7 @@ Usage: retrain_check.py <training.csv> <rf_model_path>
 import os
 import sys
 
+import csv_trust
 import model_registry
 
 DEFAULT_MIN_NEW_ROWS = 500
@@ -34,6 +35,10 @@ def should_retrain(csv_path, model_path, min_new_rows):
 def main():
     if len(sys.argv) < 3:
         return 0
+    problem = csv_trust.problem_with(sys.argv[1])
+    if problem:
+        print(f"retrain skipped: {problem}", file=sys.stderr)
+        return 1
     try:
         min_rows = int(os.environ.get("FLOD_RETRAIN_MIN_NEW_ROWS", DEFAULT_MIN_NEW_ROWS))
         go, reason = should_retrain(sys.argv[1], sys.argv[2], min_rows)

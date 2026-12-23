@@ -12,6 +12,7 @@ import os
 import json
 import logging
 import stat
+import tempfile
 
 
 def _atomic_write(path, write_fn):
@@ -23,8 +24,8 @@ def _atomic_write(path, write_fn):
     checking a path was missing and opening it: os.open with O_CREAT|O_EXCL
     fails outright if something already exists at the temp name instead of
     silently following it."""
-    tmp = f"{path}.tmp{os.getpid()}"
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    fd, tmp = tempfile.mkstemp(
+        dir=os.path.dirname(os.path.abspath(path)), prefix=os.path.basename(path) + ".", suffix=".tmp")
     try:
         with os.fdopen(fd, "w") as f:
             write_fn(f)
