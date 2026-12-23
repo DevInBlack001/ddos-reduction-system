@@ -1,7 +1,7 @@
 # Pinned to exact versions, matching stage2/requirements.txt where shared.
 fastapi==0.168.3
 uvicorn==0.58.0
-PyYAML==6.0.3
+PyYAML==6.0.5
 # Test only
 pytest==9.2.0
 httpx2==2.18.1
