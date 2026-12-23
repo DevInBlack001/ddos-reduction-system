@@ -143,21 +143,24 @@ static FLOWS: PerCpuHashMap<FlowKey, u64> = PerCpuHashMap::with_max_entries(8192
 /// port entropy from this, invariant under source address forgery unlike
 /// `SOURCES` above.
 ///
-/// Port space is 16 bit and fixed regardless of how many addresses or
-/// packets a flood uses, so unlike `SOURCES` this needs no operator
-/// configurable cap: 65,536 is the whole space, not a budget.
+/// Port space is 16 bit per host, so one host cannot use more than 65,536
+/// entries. The map is shared by every protected host, though, so a flood that
+/// randomizes source ports toward one host can fill entries the others need.
+/// User space sets the real size at load (`--max-port-entries`).
 #[map]
 static PORT_HIST: PerCpuHashMap<PortKey, u64> = PerCpuHashMap::with_max_entries(65_536, 0);
 
 /// V7: per host, per TTL / hop limit packet counts. User space computes TTL
-/// variance from this. TTL is 8 bit, so 256 is the whole space.
+/// variance from this. TTL is 8 bit, so one host uses at most 256 entries; user
+/// space sizes the map at 256 per protected host when it loads.
 #[map]
 static TTL_HIST: PerCpuHashMap<TtlKey, u64> = PerCpuHashMap::with_max_entries(256, 0);
 
 /// V7: per host, per TCP fingerprint bucket SYN counts. User space computes
 /// fingerprint diversity from this. The bucket is a small fixed table index
 /// (option ordering plus a window size range, p0f style), not a hash of
-/// arbitrary bytes, so it needs no larger a key space than `TTL_HIST`.
+/// arbitrary bytes, so one host uses at most 64 entries; user space sizes the
+/// map at 64 per protected host when it loads.
 #[map]
 static FINGERPRINT_HIST: PerCpuHashMap<FingerprintKey, u64> = PerCpuHashMap::with_max_entries(64, 0);
 

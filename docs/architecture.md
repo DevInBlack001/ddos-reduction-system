@@ -186,9 +186,15 @@ described in [detection.md](detection.md). The programs only accumulate:
 | `COUNTERS` | Per host packet and protocol counts | 256 | `--max-protected-hosts` |
 | `SOURCES` | Per host, per source counts, which entropy is computed from | 65536 | `--max-sources` |
 | `FLOWS` | The flow table behind the network map | 8192 | `--max-flows` |
-| `PORT_HIST` | V7: per host, per source port counts, source port entropy | 65536 | fixed, whole port space |
-| `TTL_HIST` | V7: per host, per TTL / hop limit counts, TTL variance | 256 | fixed, whole TTL space |
-| `FINGERPRINT_HIST` | V7: per host, per TCP SYN fingerprint bucket counts | 64 | fixed, small bucket table |
+| `PORT_HIST` | V7: per host, per source port counts, source port entropy | 262144 | `--max-port-entries` |
+| `TTL_HIST` | V7: per host, per TTL / hop limit counts, TTL variance | 256 per protected host | `--max-protected-hosts` |
+| `FINGERPRINT_HIST` | V7: per host, per TCP SYN fingerprint bucket counts | 64 per protected host | `--max-protected-hosts` |
+
+One host can use at most 65,536 port entries, 256 TTL entries and 64
+fingerprint entries, so these maps do not grow with the number of addresses a
+flood forges. They are shared by every protected host, though, so traffic aimed
+at one host can use entries the others need; the maps are sized from the host
+count and the status line warns when one is full.
 
 `PROTECTED` is a prefix trie so one lookup serves both an address list and a
 subnet, with a list stored as full length prefixes. Addresses are 16 bytes
