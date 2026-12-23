@@ -314,10 +314,19 @@ baselines are per victim but `--rate-sigma-floor` alone is global, so a set
 of protected hosts carrying very different volumes could not be fitted by
 one number. `--rate-sigma-floor-ratio` (V9) closes this the same way the
 ceiling already did, scaling against each target's own mean; see
-"Bounds on Sigma" above. This script still measures and recommends the
-absolute floor only, since a ratio needs several hosts' worth of relative
-spread to size sensibly rather than one session's own mean; deriving
-`--rate-sigma-floor-ratio` from observed per host spread is not built yet.
+"Bounds on Sigma" above. The script also recommends the ratio. For each target it computes the
+robust rate spread divided by the clean mean rate, takes the lowest of those
+across targets, and recommends a ratio `--ratio-margin` below it (default 0.25,
+or `FLOD_CALIBRATE_RATIO_MARGIN`; a starting point, not a proven value). The
+ratio is capped at 90% of `--ceiling-ratio` (default 0.40, the sensor's
+`--rate-sigma-ceiling-ratio`) so the floor stays below the ceiling. It needs at
+least 2 targets with enough clean windows; with fewer, or a zero spread, it
+prints why no ratio is recommended and leaves the sensor default in place.
+`--apply` writes it into `tuning.env` beside the absolute floor, and the
+tuning tag changes with it. Limits: the spread comes from one sample of
+peacetime traffic in the simulated lab environment, and the lowest spread
+among few hosts can be a chance value, so a low ratio there makes the floor
+lax and the boundary more sensitive on every host.
 
 ```bash
 sudo python3 scripts/calibrate.py --auto-debug              # measure, report
