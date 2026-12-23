@@ -844,6 +844,37 @@ All three are warnings and the merge still happens. The two numeric defaults
 are starting points. The Auto Label page shows the warnings under the merge
 buttons.
 
+#### Provenance and poisoning screens
+
+Each ledger entry also records a SHA-256 of the merged rows (`batch_sha256`),
+the sensor version, the label source, the reviewer (empty until the dashboard
+asks for one), whether the merge was forced, and the names of any screen
+findings.
+
+A staged batch is a candidate. Before it joins the trusted set it passes three
+screens (`stage2/training_screens.py`):
+
+- **Label conflict (reject):** more than `FLOD_SCREEN_MAX_CONFLICT_SHARE`
+  (default 0.05) of the batch repeats the feature values of a trusted row that
+  carries a different label.
+- **Label disagreement (reject):** a small forest trained on the trusted set
+  contradicts more than `FLOD_SCREEN_MAX_DISAGREEMENT` (default 0.5) of the
+  batch's labels. Skipped below 200 trusted rows or 20 batch rows. On the lab
+  set, held out sessions disagreed on 32 to 35 percent of labels, and a batch
+  with Normal and DDoS swapped on 72 to 77 percent, so the default sits between
+  them. It is a starting point, not a proven value.
+- **Duplicate concentration (warning):** more than
+  `FLOD_SCREEN_MAX_DUPLICATE_SHARE` (default 0.5) of a batch of 20 or more rows
+  copies feature values already in the batch.
+
+A rejected batch stays staged and the merge returns 409. The Auto Label page
+then offers to merge it anyway, and a forced merge is recorded as forced in the
+ledger. `scripts/validate_training_data_trust.sh <training.csv>` runs the
+screens against a real set: a clean batch passes, a label swapped batch is
+rejected, a repeated row draws the warning, and the ledger checksum matches.
+Distribution drift and the immutable raw capture tiers are not built yet; see
+the [roadmap](roadmap.md).
+
 ### Labelling a time range from log analysis
 
 The Auto Label page has a "Label a time range" panel for this: pick a start

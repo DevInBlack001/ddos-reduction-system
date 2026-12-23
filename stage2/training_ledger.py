@@ -6,6 +6,7 @@ sigma_r medians, and how many rows an operator labelled by hand). The ledger
 also feeds two merge time warnings: a batch captured under a different sigma
 floor regime than the existing set, and a class falling below a minimum share.
 """
+import hashlib
 import json
 import os
 import re
@@ -185,9 +186,25 @@ def take_operator_rows():
     return count
 
 
-def record_merge(training_csv, batch_rows, operator_rows=0):
+def batch_sha256(rows):
+    h = hashlib.sha256()
+    for r in rows:
+        h.update(",".join(str(v) for v in r).encode("utf-8", "replace"))
+        h.update(b"\n")
+    return h.hexdigest()
+
+
+def record_merge(training_csv, batch_rows, operator_rows=0,
+                 label_source="auto_label_review", reviewer="", forced=False,
+                 findings=()):
     entry = summarize_batch(batch_rows)
     entry["merged_at"] = time.time()
+    entry["batch_sha256"] = batch_sha256(batch_rows)
+    entry["sensor_version"] = config.VERSION
+    entry["label_source"] = label_source
+    entry["reviewer"] = reviewer
+    entry["forced"] = bool(forced)
+    entry["findings"] = [f["name"] for f in findings]
     entry["tuning_tag"] = current_tuning_tag()
     entry["operator_labelled_rows"] = min(int(operator_rows), len(batch_rows))
     path = ledger_path_for(training_csv)

@@ -169,6 +169,14 @@ entries:
     command: scripts/validate_model_lifecycle.sh
     params:
       - {name: training_csv, type: path, position: 1, required: true}
+  - id: validate-training-data-trust
+    title: Validate the training data screens
+    description: Check that a label swapped or copied batch is caught before a merge.
+    group: validate
+    kind: script
+    command: scripts/validate_training_data_trust.sh
+    params:
+      - {name: training_csv, type: path, position: 1, required: true}
   - id: validate-rate-mean-cap
     title: Validate the rate mean cap
     description: Check the rate baseline cap.

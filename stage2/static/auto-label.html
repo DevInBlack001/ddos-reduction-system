@@ -227,7 +227,10 @@
 
         async function mergeStaged() {
             if (!confirm('Merge every staged row into the configured training CSV? This cannot be undone from here.')) return;
-            await runAction('/api/auto-label/merge', 'merged');
+            const status = await runAction('/api/auto-label/merge', 'merged');
+            if (status === 409 && confirm('The batch was refused (see the message above). Merge it anyway? The merge is recorded as forced.')) {
+                await runAction('/api/auto-label/merge?force=true', 'merged');
+            }
         }
 
         async function discardStaged() {
@@ -295,7 +298,7 @@
                 if (!res.ok) {
                     resultEl.textContent = data.detail || 'Failed.';
                     resultEl.style.color = 'var(--status-danger)';
-                    return;
+                    return res.status;
                 }
                 resultEl.textContent = data[key] + ' row(s) ' + key + '.';
                 resultEl.style.color = 'var(--status-success)';
