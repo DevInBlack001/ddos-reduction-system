@@ -73,6 +73,19 @@ checksums, which catch a corrupt download and nothing else. Models trained on th
 host itself are not signed: they are written by a root process into a root
 owned directory, which the ownership checks on load already cover.
 
+Every promoted model also records its SHA-256 in `<model>.meta.json`, and
+Stage 2 checks the bytes it read against that checksum before unpickling them.
+The check reads the file once from the open descriptor and loads those same
+bytes, so the file cannot change between the check and the load. A mismatch
+raises `ModelIntegrityError` and the model is not loaded. `rollback` updates the
+recorded checksum to the restored file. A model with no recorded checksum (one
+saved before this check existed) still loads, with a warning in the log.
+`scripts/validate_model_integrity.sh` runs the cases. The metadata sits in the
+same root owned directory as the model, so this catches corruption and a swap
+by a process that cannot also rewrite the metadata, and it does not stand in for
+the ownership checks. The format still unpickles; a format that cannot run code
+on load stays on the [roadmap](roadmap.md).
+
 ## Transport and Authentication
 
 The console serves over HTTPS when a certificate is present, and the installer
