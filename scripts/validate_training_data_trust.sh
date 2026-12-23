@@ -12,6 +12,10 @@
 #   3. A batch of one row copied many times draws the duplicate warning.
 #   4. A merge ledger entry carries a SHA-256 of the batch that matches the
 #      batch's rows, the sensor version, and the label source.
+#   5. A batch with every feature shifted draws the distribution drift warning,
+#      and a clean batch does not.
+#   6. The archived batch is read only and holds exactly the rows merged, and a
+#      rejected batch is archived in its own tier.
 #
 # Everything runs on copies in a temporary directory. The CSV given is only
 # read.
@@ -67,6 +71,23 @@ for r in fresh[:50]:
 results.append(("The ledger records the batch checksum, version and label source",
                 entry["batch_sha256"] == want.hexdigest()
                 and entry["sensor_version"] and entry["label_source"]))
+shifted = [r[:11] and [str(float(v) * 50 + 100) for v in r[:11]] + r[11:] for r in fresh[:200]]
+results.append(("A batch with every feature shifted draws the drift warning",
+                any(f["name"] == "distribution_drift"
+                    for f in training_screens.screen_batch(trusted, shifted))))
+results.append(("A clean batch draws no drift warning",
+                not any(f["name"] == "distribution_drift"
+                        for f in training_screens.screen_batch(trusted, fresh[:200]))))
+
+name = training_ledger.archive_batch(target, fresh[:50], "trusted")
+path = os.path.join(target + ".batches", "trusted", name or "")
+with open(path, newline="") as f:
+    kept = list(csv.reader(f))
+results.append(("The archived batch is read only and holds exactly the rows merged",
+                bool(name) and os.stat(path).st_mode & 0o222 == 0 and kept == fresh[:50]))
+rname = training_ledger.archive_batch(target, poisoned[:50], "rejected")
+results.append(("A rejected batch is archived in its own tier",
+                bool(rname) and os.path.isfile(os.path.join(target + ".batches", "rejected", rname))))
 for name, ok in results:
     print(("PASS  " if ok else "FAIL  ") + name)
 EOF
@@ -75,4 +96,4 @@ echo "$OUT"
 FAIL=$(echo "$OUT" | grep -c '^FAIL')
 PASS=$(echo "$OUT" | grep -c '^PASS')
 echo "$PASS passed, $FAIL failed"
-[ "$FAIL" -eq 0 ] && [ "$PASS" -gt 0 ]
+[ "$FAIL" -eq 0 ] && [ "$PASS" -eq 8 ]

@@ -145,12 +145,12 @@ poisoning happens before the hash. Each milestone adds its own
   labelled sample never becomes trusted because two models agree. Then
   statistical screens for poisoning: distribution drift, label consistency,
   class balance and unusual concentrations of near identical samples.
-  Builds on the merge ledger and the staged capture files. Started: the
-  ledger records a batch checksum, sensor version and label source, and the
-  merge screens reject label conflicts and label disagreement and warn on
-  duplicate concentration (see [training.md](training.md#provenance-and-poisoning-screens)).
-  Still to build: reviewer capture, distribution drift, immutable raw captures
-  and the rejected tier.
+  Built on the merge ledger and the staged capture files: the ledger records
+  a batch checksum, sensor version, label source and reviewer, the merge screens
+  reject label conflicts and label disagreement and warn on distribution drift
+  and duplicate concentration, and every batch is archived read only in the
+  trusted or rejected tier (see
+  [training.md](training.md#provenance-and-poisoning-screens)). Done.
 - **Model integrity.** A signed manifest for published and deployed models,
   verified at load, and research into a serialization that cannot execute code
   on load (the models are joblib files today). Builds on the `models-*` release
