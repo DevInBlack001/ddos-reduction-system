@@ -25,6 +25,25 @@ class IntegrityStatusTests(unittest.TestCase):
         self.assertEqual(status["state"], "verified")
         self.assertEqual(len(status["sha256"]), 64)
 
+    def test_a_promoted_model_is_listed_in_the_manifest(self):
+        model_registry.promote_model({"v": 1}, self.path)
+        self.assertEqual(model_registry.integrity_status(self.path)["manifest"], "listed")
+
+    def test_a_missing_manifest_is_reported_as_absent(self):
+        model_registry.promote_model({"v": 1}, self.path)
+        os.remove(model_registry.manifest_path_for(self.path))
+        self.assertEqual(model_registry.integrity_status(self.path)["manifest"], "no manifest")
+
+    def test_a_model_left_out_of_the_manifest_is_reported(self):
+        other = os.path.join(self.dir, "other.joblib")
+        model_registry.promote_model({"v": 2}, other)
+        model_registry.promote_model({"v": 1}, self.path)
+        models = model_registry.read_manifest(self.path)
+        models.pop("m.joblib")
+        with open(model_registry.manifest_path_for(self.path), "w") as f:
+            json.dump({"models": models}, f)
+        self.assertEqual(model_registry.integrity_status(self.path)["manifest"], "not listed")
+
     def test_a_missing_model_is_reported_missing(self):
         self.assertEqual(model_registry.integrity_status(self.path)["state"], "missing")
 

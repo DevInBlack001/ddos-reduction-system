@@ -92,6 +92,16 @@
         </div>
 
         <div class="content-area">
+            <div id="limitsNote" style="font-size: 0.78rem; color: var(--text-secondary); margin: 0 0 14px;"></div>
+            <script>
+                fetch('/api/limits').then(function (r) { return r.json(); }).then(function (l) {
+                    const keep = l.logs_retention_days > 0
+                        ? 'Events older than ' + l.logs_retention_days + ' days are removed.'
+                        : 'Events are kept without a time limit.';
+                    document.getElementById('limitsNote').textContent =
+                        keep + ' A CSV export holds at most ' + l.csv_export_max_rows + ' of the newest rows.';
+                }).catch(function () {});
+            </script>
             <div class="hud-panel">
                 <div class="hud-panel-header">
                     <div class="hud-panel-title">System Event Log</div>

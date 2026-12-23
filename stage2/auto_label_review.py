@@ -71,6 +71,7 @@ def model_integrity():
             "state": status["state"],
             "sha256": (status["sha256"] or "")[:12],
             "trained_at": status["trained_at"],
+            "manifest": status["manifest"],
         })
     return {"models": out}
 

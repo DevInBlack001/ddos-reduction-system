@@ -96,6 +96,41 @@
                     </div>
                 </dl>
             </div>
+
+            <div class="hud-panel">
+                <div class="hud-panel-header">
+                    <div class="hud-panel-title">Settings and limits</div>
+                </div>
+                <div id="limitsList" style="font-size: 0.82rem; line-height: 1.7;"></div>
+                <div style="font-size: 0.78rem; color: var(--text-secondary); margin-top: 10px;">
+                    Sensor limits are set when it starts: <code>--max-targets</code> (protected
+                    hosts with their own baseline under a subnet or list, default 1024),
+                    <code>--max-port-entries</code> (source port pairs per window, default 262144),
+                    <code>--max-sources</code> and <code>--max-flows</code>. The classifier service runs
+                    sandboxed: no new privileges, a private temporary folder, read only system
+                    folders, and only network, local socket and netlink access.
+                </div>
+            </div>
+            <script>
+                fetch('/api/limits').then(function (r) { return r.json(); }).then(function (l) {
+                    const rows = [
+                        ['Dashboard listens on', l.bind_host + ' (set with FLOD_BIND_HOST)'],
+                        ['Sign in lasts at most', l.session_max_age_hours + ' hours'],
+                        ['Event log kept for', l.logs_retention_days > 0 ? l.logs_retention_days + ' days' : 'no time limit'],
+                        ['CSV export holds', l.csv_export_max_rows + ' rows'],
+                        ['Alerts to private addresses', l.private_alert_targets_allowed ? 'allowed' : 'refused']
+                    ];
+                    const list = document.getElementById('limitsList');
+                    rows.forEach(function (r) {
+                        const row = document.createElement('div');
+                        const label = document.createElement('strong');
+                        label.textContent = r[0] + ': ';
+                        row.appendChild(label);
+                        row.appendChild(document.createTextNode(String(r[1])));
+                        list.appendChild(row);
+                    });
+                }).catch(function () {});
+            </script>
         </div>
     </div>
 

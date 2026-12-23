@@ -89,6 +89,13 @@
         </div>
 
         <div class="content-area">
+            <div id="limitsNote" style="font-size: 0.78rem; color: var(--text-secondary); margin: 0 0 14px;"></div>
+            <script>
+                fetch('/api/limits').then(function (r) { return r.json(); }).then(function (l) {
+                    document.getElementById('limitsNote').textContent =
+                        'A CSV export holds at most ' + l.csv_export_max_rows + ' of the newest rows.';
+                }).catch(function () {});
+            </script>
             <!-- Export Cards Row -->
             <div class="export-actions">
                 <!-- CSV Card -->

@@ -132,11 +132,44 @@
                     <button type="submit" form="setPasswordForm" class="btn">Update Password</button>
                 </div>
             </div>
+
+            <div class="hud-panel">
+                <div class="hud-panel-header">
+                    <div class="hud-panel-title">Recent actions</div>
+                </div>
+                <div style="font-size: 0.78rem; color: var(--text-secondary); margin: 0 0 10px;">
+                    Blocks, whitelist, protected hosts and setting changes since Stage 2 last started.
+                </div>
+                <table class="flow-table">
+                    <thead><tr><th>Time</th><th>Account</th><th>Action</th><th>Target</th></tr></thead>
+                    <tbody id="auditBody"></tbody>
+                </table>
+            </div>
         </div>
     </div>
 
     <script src="/static/theme.js"></script>
     <script>
+        async function fetchAudit() {
+            const body = document.getElementById('auditBody');
+            try {
+                const res = await fetch('/api/audit');
+                const data = await res.json();
+                if (!data.entries.length) {
+                    body.innerHTML = '<tr><td colspan="4">Nothing yet.</td></tr>';
+                    return;
+                }
+                body.innerHTML = data.entries.map(function (e) {
+                    return '<tr><td>' + FlodSafe.escapeHtml(new Date(e.timestamp * 1000).toLocaleString())
+                        + '</td><td>' + FlodSafe.escapeHtml(e.user)
+                        + '</td><td>' + FlodSafe.escapeHtml(e.action)
+                        + '</td><td>' + FlodSafe.escapeHtml(e.target) + '</td></tr>';
+                }).join('');
+            } catch (err) {
+                body.innerHTML = '<tr><td colspan="4">Could not load recent actions.</td></tr>';
+            }
+        }
+
         async function fetchUsers() {
             try {
                 const res = await fetch('/api/users');
@@ -235,6 +268,7 @@
         });
 
         fetchUsers();
+        fetchAudit();
     </script>
 </body>
 </html>
