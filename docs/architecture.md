@@ -258,6 +258,18 @@ present. Parsing is therefore lax: it keeps the headers and reports the
 shortfall separately, rather than rejecting the frame. Strict parsing here
 discarded a significant fraction of traffic before it ever reached detection.
 
+**Malformed and fragmented packets.** Both backends read the transport header
+only where one exists. IPv4 options move it by the header length field, and a
+header length below 20 bytes is malformed and skipped. A packet that is a
+fragment (more fragments set, or a nonzero offset) has no transport header, so
+its ports and fingerprint read as absent and the packet is still counted by
+protocol, source and TTL. The kernel backend also walks IPv6 hop by hop,
+routing, destination options, authentication and fragment headers (up to four)
+to reach the transport header, and treats a deeper or truncated chain as having
+none. The protocol number is read as a raw byte, since a wire value outside an
+enum's variants is undefined behaviour to load into it. The pcap filter is
+IPv4 only, so the IPv6 walk applies to the kernel backend.
+
 **Immediate mode.** Packets are flushed to the socket buffer as they arrive
 instead of waiting for the kernel's buffering window to retire.
 
