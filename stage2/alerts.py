@@ -23,8 +23,10 @@ without this codebase taking on a named integration for each one.
 import re
 import ipaddress
 import socket
+import threading
 from urllib.parse import urlparse
 import smtplib
+import urllib3.util.connection as _urllib3_connection
 import ssl
 import logging
 import queue
@@ -85,6 +87,56 @@ def host_error(host: str):
     if any(_address_is_blocked(a) for a in addresses):
         return "The host resolves to a loopback, link local, private or reserved address."
     return None
+
+
+_guard = threading.local()
+_real_create_connection = _urllib3_connection.create_connection
+
+
+def _pinned_address(host: str):
+    """The one address to connect to for host, resolved and checked now.
+    Raises OSError when the host resolves to nothing or to any blocked
+    address, so a name that changed its answer after the save time check
+    still cannot reach a private address. None when private targets are
+    allowed."""
+    if config.allow_private_alert_targets():
+        return None
+    addresses = _resolve_host(host)
+    if not addresses or any(_address_is_blocked(a) for a in addresses):
+        raise OSError("The host resolves to a loopback, link local, private or reserved address.")
+    return addresses[0]
+
+
+def _guarded_create_connection(address, *args, **kwargs):
+    if getattr(_guard, "active", False):
+        host, port = address
+        ip = _pinned_address(host)
+        if ip:
+            address = (ip, port)
+    return _real_create_connection(address, *args, **kwargs)
+
+
+_urllib3_connection.create_connection = _guarded_create_connection
+
+
+def _guarded_post(url: str, **kwargs):
+    """requests.post with the destination address checked and pinned at
+    connect time, redirects included. Skipped when a proxy applies, since the
+    connection then goes to the proxy."""
+    _guard.active = not requests.utils.get_environ_proxies(url)
+    try:
+        return requests.post(url, **kwargs)
+    finally:
+        _guard.active = False
+
+
+class _GuardedSMTP(smtplib.SMTP):
+    """SMTP that connects to the address it just checked. The host name is
+    kept for the TLS certificate check."""
+
+    def _get_socket(self, host, port, timeout):
+        ip = _pinned_address(host)
+        return socket.create_connection((ip or host, port), timeout, self.source_address)
 
 
 def webhook_url_error(url: str):
@@ -158,7 +210,7 @@ def send_discord_alert(message: str):
         logging.error("[-] Discord webhook target refused: not https or not a public address.")
         return False, "Discord webhook target is not allowed."
     try:
-        resp = requests.post(cfg["discord_webhook_url"], json={"content": message}, timeout=10)
+        resp = _guarded_post(cfg["discord_webhook_url"], json={"content": message}, timeout=10)
         if resp.status_code >= 300:
             body = _redact_secrets(resp.text[:200], cfg)
             err = f"Discord webhook returned HTTP {resp.status_code}"
@@ -185,7 +237,7 @@ def send_email_alert(subject: str, body: str):
         msg["Subject"] = subject
         msg["From"] = cfg["smtp_username"]
         msg["To"] = ", ".join(cfg["email_recipients"])
-        with smtplib.SMTP(cfg["smtp_host"], cfg["smtp_port"], timeout=10) as server:
+        with _GuardedSMTP(cfg["smtp_host"], cfg["smtp_port"], timeout=10) as server:
             server.starttls(context=ssl.create_default_context())
             server.login(cfg["smtp_username"], cfg["smtp_app_password"])
             server.sendmail(cfg["smtp_username"], cfg["email_recipients"], msg.as_string())
@@ -213,7 +265,7 @@ def send_telegram_alert(message: str):
         return False, "Telegram alerts are not enabled/configured."
     url = f"https://api.telegram.org/bot{token}/sendMessage"
     try:
-        resp = requests.post(url, json={"chat_id": chat_id, "text": message}, timeout=10)
+        resp = _guarded_post(url, json={"chat_id": chat_id, "text": message}, timeout=10)
         if resp.status_code >= 300:
             body = _redact_secrets(resp.text[:200], cfg)
             err = f"Telegram API returned HTTP {resp.status_code}"
@@ -245,7 +297,7 @@ def send_webhook_alert(subject: str, message: str):
         return False, "Webhook target is not allowed."
     body = {"subject": subject, "message": message, "text": f"{subject}: {message}", "title": subject}
     try:
-        resp = requests.post(url, json=body, headers=cfg.get("webhook_headers") or {}, timeout=10)
+        resp = _guarded_post(url, json=body, headers=cfg.get("webhook_headers") or {}, timeout=10)
         if resp.status_code >= 300:
             resp_body = _redact_secrets(resp.text[:200], cfg)
             err = f"Webhook returned HTTP {resp.status_code}"

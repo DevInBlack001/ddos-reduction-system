@@ -524,6 +524,17 @@ class WindowSanityTests(unittest.TestCase):
 
 
 
+class WindowErrorTests(unittest.TestCase):
+    def test_an_error_after_a_full_frame_keeps_the_connection(self):
+        self.assertTrue(ipc_receiver.error_keeps_connection(True, object()))
+
+    def test_an_error_while_reading_a_frame_closes_the_connection(self):
+        self.assertFalse(ipc_receiver.error_keeps_connection(False, object()))
+
+    def test_an_error_with_no_connection_has_nothing_to_keep(self):
+        self.assertFalse(ipc_receiver.error_keeps_connection(True, None))
+
+
 class FrameHeaderTests(unittest.TestCase):
     def header(self, magic=b"FLOD", version=2, length=216):
         import struct

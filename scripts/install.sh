@@ -658,13 +658,39 @@ fi
 TLS_DIR="/etc/ddos_stage2/tls"
 if command -v openssl &>/dev/null; then
     install -d -m 750 "$TLS_DIR"
+    # Browsers match the address in the URL against the certificate's
+    # subjectAltName, so the certificate lists this machine's host name and
+    # every IPv4 address it holds.
+    tls_san="DNS:ddos-mitigation-gateway,DNS:localhost,IP:127.0.0.1,IP:::1"
+    host_short="$(hostname 2>/dev/null || true)"
+    if [[ "$host_short" =~ ^[A-Za-z0-9.-]{1,253}$ ]]; then
+        tls_san+=",DNS:${host_short}"
+    fi
+    while read -r tls_addr; do
+        if [[ "$tls_addr" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]]; then
+            tls_san+=",IP:${tls_addr}"
+        fi
+    done < <(ip -4 -o addr show scope global 2>/dev/null | awk '{print $4}' | cut -d/ -f1)
+
     if [[ -f "$TLS_DIR/cert.pem" && -f "$TLS_DIR/key.pem" ]]; then
-        info "TLS certificate already present at $TLS_DIR, leaving it in place."
+        if [[ "${FLOD_REGENERATE_CERT:-0}" = "1" ]]; then
+            rm -f "$TLS_DIR/cert.pem" "$TLS_DIR/key.pem"
+        elif ! openssl x509 -in "$TLS_DIR/cert.pem" -noout -ext subjectAltName 2>/dev/null | grep -q "IP Address"; then
+            warn "The TLS certificate at $TLS_DIR has no subjectAltName, so browsers" \
+                 "show a name mismatch for it. Run again with FLOD_REGENERATE_CERT=1 to" \
+                 "replace it (browsers will ask you to trust the new one)."
+        else
+            info "TLS certificate already present at $TLS_DIR, leaving it in place."
+        fi
+    fi
+    if [[ -f "$TLS_DIR/cert.pem" && -f "$TLS_DIR/key.pem" ]]; then
+        :
     else
         info "Generating self-signed TLS certificate for the management console..."
         openssl req -x509 -nodes -newkey rsa:2048 \
             -keyout "$TLS_DIR/key.pem" -out "$TLS_DIR/cert.pem" \
             -days 825 -subj "/CN=ddos-mitigation-gateway" \
+            -addext "subjectAltName=${tls_san}" \
             >/dev/null 2>&1
         chmod 600 "$TLS_DIR/key.pem"
         chmod 644 "$TLS_DIR/cert.pem"

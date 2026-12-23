@@ -8,6 +8,24 @@ minor bump adds a feature, milestones are numbered separately from tags.
 
 ## Unreleased
 
+### Security
+
+- Alert targets are checked on the connection itself: the name is resolved
+  again, every address must be public, and the connection goes to the address
+  that was checked. A name that changes its answer after the save check can no
+  longer reach a private address. Redirects are checked the same way.
+- The dashboard certificate made by `scripts/install.sh` carries a
+  `subjectAltName` (host name, `localhost` and every IPv4 address). An older
+  certificate without one draws a warning, and `FLOD_REGENERATE_CERT=1`
+  replaces it.
+
+### Fixed
+
+- An error while handling one window no longer ends the sensor connection.
+  Stage 2 skips that window, logs it and keeps reading.
+- The benchmark script accepts `--rate-sigma-floor-ratio` in the calibration
+  result, so calibrated floors are no longer reported as failed.
+
 ### Added
 
 - `scripts/prepare_benchmark_lab.sh` and the OpenRC service

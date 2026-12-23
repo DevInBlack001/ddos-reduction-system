@@ -175,13 +175,67 @@ class SendEmailAlertTests(unittest.TestCase):
             "smtp_app_password": "pw", "email_recipients": ["noc@example.org"],
             "smtp_host": "mail.example.org", "smtp_port": 587,
         }
-        with mock.patch("alerts.smtplib.SMTP") as smtp:
+        with mock.patch("alerts._GuardedSMTP") as smtp:
             server = smtp.return_value.__enter__.return_value
             ok, err = alerts.send_email_alert("subject", "body")
         self.assertTrue(ok, err)
         context = server.starttls.call_args.kwargs["context"]
         self.assertEqual(context.verify_mode, ssl.CERT_REQUIRED)
         self.assertTrue(context.check_hostname)
+
+
+class ConnectTimeAddressCheckTests(unittest.TestCase):
+    def setUp(self):
+        self._allow = alerts.config.allow_private_alert_targets
+        alerts.config.allow_private_alert_targets = lambda: False
+        self._resolve = alerts._resolve_host
+        self._real_connect = alerts._real_create_connection
+        self._blocked = alerts._address_is_blocked
+        # The documentation ranges are never public, so only 192.0.2.x counts
+        # as blocked here and 198.51.100.x stands in for a public address.
+        alerts._address_is_blocked = lambda text: text.startswith("192.0.2.")
+
+    def tearDown(self):
+        alerts.config.allow_private_alert_targets = self._allow
+        alerts._address_is_blocked = self._blocked
+        alerts._resolve_host = self._resolve
+        alerts._real_create_connection = self._real_connect
+        alerts._guard.active = False
+
+    def test_a_name_that_now_resolves_to_a_private_address_is_refused_at_connect_time(self):
+        alerts._resolve_host = lambda host: ["198.51.100.7"]
+        self.assertIsNone(alerts.host_error("hooks.example.org"))
+        alerts._resolve_host = lambda host: ["192.0.2.10"]
+        alerts._guard.active = True
+        with self.assertRaises(OSError):
+            alerts._guarded_create_connection(("hooks.example.org", 443))
+
+    def test_the_connection_goes_to_the_address_that_was_checked(self):
+        seen = []
+        alerts._real_create_connection = lambda address, *a, **k: seen.append(address) or "sock"
+        alerts._resolve_host = lambda host: ["198.51.100.7"]
+        alerts._guard.active = True
+        alerts._guarded_create_connection(("hooks.example.org", 443))
+        self.assertEqual(seen, [("198.51.100.7", 443)])
+
+    def test_one_blocked_address_among_several_refuses_the_connection(self):
+        alerts._resolve_host = lambda host: ["198.51.100.7", "192.0.2.10"]
+        alerts._guard.active = True
+        with self.assertRaises(OSError):
+            alerts._guarded_create_connection(("hooks.example.org", 443))
+
+    def test_connections_outside_an_alert_are_left_alone(self):
+        seen = []
+        alerts._real_create_connection = lambda address, *a, **k: seen.append(address) or "sock"
+        alerts._guard.active = False
+        alerts._guarded_create_connection(("anything.example.org", 443))
+        self.assertEqual(seen, [("anything.example.org", 443)])
+
+    def test_the_guard_is_cleared_after_a_post_even_when_it_fails(self):
+        with mock.patch("alerts.requests.post", side_effect=Exception("boom")):
+            with self.assertRaises(Exception):
+                alerts._guarded_post("https://hooks.example.org/x", json={})
+        self.assertFalse(alerts._guard.active)
 
 
 class SendWebhookAlertTests(unittest.TestCase):
