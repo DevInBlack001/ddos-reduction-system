@@ -105,11 +105,30 @@ def load_trusted_model(path):
             logging.warning(f"[!] {path} has no recorded checksum, loading it unverified.")
         elif hashlib.sha256(data).hexdigest() != recorded:
             raise ModelIntegrityError(f"{path} does not match the checksum recorded when it was saved")
+        _check_manifest(path, hashlib.sha256(data).hexdigest())
         return joblib.load(io.BytesIO(data))
 
 
 class ModelIntegrityError(PermissionError):
     """The model file differs from the checksum recorded beside it."""
+
+
+def _check_manifest(path, digest):
+    """Compares the model's hash with its entry in `models.manifest.json`
+    beside it. An absent manifest or entry only warns."""
+    try:
+        fd = os.open(os.path.join(os.path.dirname(os.path.abspath(path)), "models.manifest.json"),
+                     os.O_RDONLY | os.O_NOFOLLOW)
+        with os.fdopen(fd, "rb") as f:
+            models = json.loads(f.read(META_MAX_BYTES)).get("models")
+    except (OSError, ValueError, AttributeError):
+        models = None
+    entry = models.get(os.path.basename(path)) if isinstance(models, dict) else None
+    expected = entry.get("sha256") if isinstance(entry, dict) else None
+    if not isinstance(expected, str):
+        logging.warning(f"[!] {path} has no entry in the model manifest, loading it unverified.")
+    elif expected != digest:
+        raise ModelIntegrityError(f"{path} does not match the model manifest")
 
 
 MODEL_MAX_BYTES = 256 * 1024 * 1024

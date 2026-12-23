@@ -117,6 +117,8 @@ open dependency is blocked until that dependency's row is done.
 | I | Confirm the TTL Flash Crowd fix | Repeat the `ttl` Flash Crowd phase until several runs agree it draws no false DDoS verdicts, then close the [known gap](known-gaps.md) | Core | Easy | D |
 | J | First attack phase misses | Find why run 2 of the 22 Dec benchmark drew 0 DDoS verdicts in `attacker` (12 anomaly windows, no drops), and fix it | Core | Medium | I |
 | K | Blocking never triggers | Find why no phase in the 22 Dec benchmark blocked an address, and fix it | Core | Medium | I |
+| L | IPv6 capture in the pcap backend | Accept IPv6 in the pcap filter and parse it the way the kernel backend does, so both backends see the same traffic | Core | Medium | Parser hardening merged |
+| M | Parser validation on the gateway | A `scripts/validate_parser_hardening.sh` that sends options, fragments, extension headers and malformed headers and checks both backends count them the same way | Core | Medium | The eBPF change loaded on the gateway |
 
 A, B, C, D, E, and G are done. F is skipped: it needs a second lab at a
 different traffic scale, there is none, and it was only a stretch stage.
@@ -145,22 +147,28 @@ poisoning happens before the hash. Each milestone adds its own
   labelled sample never becomes trusted because two models agree. Then
   statistical screens for poisoning: distribution drift, label consistency,
   class balance and unusual concentrations of near identical samples.
-  Builds on the merge ledger and the staged capture files. Started: the
-  ledger records a batch checksum, sensor version and label source, and the
-  merge screens reject label conflicts and label disagreement and warn on
-  duplicate concentration (see [training.md](training.md#provenance-and-poisoning-screens)).
-  Still to build: reviewer capture, distribution drift, immutable raw captures
-  and the rejected tier.
+  Built on the merge ledger and the staged capture files: the ledger records
+  a batch checksum, sensor version, label source and reviewer, the merge screens
+  reject label conflicts and label disagreement and warn on distribution drift
+  and duplicate concentration, and every batch is archived read only in the
+  trusted or rejected tier (see
+  [training.md](training.md#provenance-and-poisoning-screens)). Done.
 - **Model integrity.** A signed manifest for published and deployed models,
   verified at load, and research into a serialization that cannot execute code
   on load (the models are joblib files today). Builds on the `models-*` release
   assets and the promotion gate. Started: released models are signed (1.15.0),
   and every promoted model records a SHA-256 that Stage 2 checks at load (see
-  [security.md](security.md)). Still to build: a manifest that covers the
-  deployed set as a whole, and a format that cannot execute code on load.
+  [security.md](security.md)), and a `models.manifest.json` covers the
+  deployed set, checked at load and by `verify_models.sh --manifest`. Still to
+  build: a format that cannot execute code on load.
 - **Parser hardening.** Safe handling of IPv4 fragments, IPv6 extension
   headers and unsupported packets in both capture backends, with malformed
-  header tests. Touches the same capture code as V13 and V16. Not started.
+  header tests. Touches the same capture code as V13 and V16. Built: IPv4
+  options and fragments, IPv6 extension headers and raw protocol bytes in the
+  kernel backend, with host tests for the offset rules and the pcap parser (see
+  [architecture.md](architecture.md)). The eBPF change is compiled and loaded on
+  the gateway before release, since this repository's CI has no eBPF toolchain.
+  The remaining work is stages L and M in the table above.
 - **Datapath integrity.** Access control on the BPF maps and pinned objects,
   restrictions on who can load or attach programs, validation of user space
   updates to enforcement maps, and logging of every enforcement change. Placed

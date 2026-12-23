@@ -184,19 +184,19 @@ class MergeStagedRowsTests(AutoLabelReviewTestCase):
     def test_refuses_when_no_training_csv_is_configured(self):
         self._stage_rows([self._row()])
         with self.assertRaises(HTTPException) as ctx:
-            auto_label_review.merge_staged_rows()
+            auto_label_review.merge_batch()
         self.assertEqual(ctx.exception.status_code, 400)
 
     def test_refuses_when_nothing_is_staged(self):
         config.TRAINING_CSV_PATH = self.training_path
         with self.assertRaises(HTTPException) as ctx:
-            auto_label_review.merge_staged_rows()
+            auto_label_review.merge_batch()
         self.assertEqual(ctx.exception.status_code, 400)
 
     def test_appends_staged_rows_into_a_new_training_csv(self):
         config.TRAINING_CSV_PATH = self.training_path
         self._stage_rows([self._row(), self._row(timestamp="2000000.0")])
-        result = auto_label_review.merge_staged_rows()
+        result = auto_label_review.merge_batch()
         self.assertEqual(result["merged"], 2)
         header, rows = _read_csv(self.training_path)
         self.assertEqual(header, auto_label.BASE_CSV_HEADER)
@@ -206,7 +206,7 @@ class MergeStagedRowsTests(AutoLabelReviewTestCase):
         config.TRAINING_CSV_PATH = self.training_path
         _write_csv(self.training_path, auto_label.BASE_CSV_HEADER, [self._row(timestamp="1.0")])
         self._stage_rows([self._row(timestamp="2000000.0")])
-        auto_label_review.merge_staged_rows()
+        auto_label_review.merge_batch()
         header, rows = _read_csv(self.training_path)
         self.assertEqual(len(rows), 2)
         self.assertEqual(rows[0][auto_label.TIMESTAMP_COL], "1.0")
@@ -215,7 +215,7 @@ class MergeStagedRowsTests(AutoLabelReviewTestCase):
     def test_clears_the_staged_file_after_a_merge(self):
         config.TRAINING_CSV_PATH = self.training_path
         self._stage_rows([self._row()])
-        auto_label_review.merge_staged_rows()
+        auto_label_review.merge_batch()
         header, rows = _read_csv(self.staged_path)
         self.assertEqual(rows, [])
 
@@ -223,7 +223,7 @@ class MergeStagedRowsTests(AutoLabelReviewTestCase):
         config.TRAINING_CSV_PATH = self.training_path
         self._stage_rows([self._row()])
         db.record_auto_label_run(1000.0, 1)
-        auto_label_review.merge_staged_rows()
+        auto_label_review.merge_batch()
         self.assertEqual(auto_label_review.list_pending_runs()["runs"], [])
 
 

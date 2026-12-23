@@ -11,6 +11,8 @@
 #   4. A model with no recorded checksum still loads (older models).
 #   5. A model whose metadata is replaced by a symlink is treated as unverified,
 #      not followed.
+#   6. The deployed set matches models.manifest.json (verify_models.sh --manifest).
+#   7. A model swapped together with its own metadata is refused by the manifest.
 #
 # Everything runs in a temporary directory. Nothing under /var/lib/flod is
 # read or written.
@@ -77,6 +79,31 @@ with open(target, "w") as f:
 os.symlink(target, model_registry.meta_path_for(path))
 results.append(("A symlinked metadata file is not followed",
                 storage.load_trusted_model(path) == {"v": 1}))
+
+import json, subprocess
+md = tempfile.mkdtemp()
+os.chmod(md, 0o755)
+rf = os.path.join(md, "ddos_rf_model.joblib")
+gb = os.path.join(md, "ddos_gb_model.joblib")
+model_registry.promote_model({"v": 1}, rf)
+model_registry.promote_model({"v": 2}, gb)
+os.chmod(rf, 0o644)
+os.chmod(gb, 0o644)
+script = os.path.join(os.path.dirname(sys.argv[1]), "scripts", "verify_models.sh")
+rc = subprocess.run(["bash", script, "--manifest", md], capture_output=True).returncode
+results.append(("The deployed set matches its manifest and verify_models.sh passes", rc == 0))
+
+shutil.copy(gb, rf)
+shutil.copy(model_registry.meta_path_for(gb), model_registry.meta_path_for(rf))
+try:
+    storage.load_trusted_model(rf)
+    swapped = False
+except storage.ModelIntegrityError:
+    swapped = True
+rc = subprocess.run(["bash", script, "--manifest", md], capture_output=True).returncode
+results.append(("A model swapped together with its metadata is refused by the manifest",
+                swapped and rc != 0))
+shutil.rmtree(md, ignore_errors=True)
 shutil.rmtree(d, ignore_errors=True)
 
 for name, ok in results:
@@ -87,4 +114,4 @@ echo "$OUT"
 FAIL=$(echo "$OUT" | grep -c '^FAIL')
 PASS=$(echo "$OUT" | grep -c '^PASS')
 echo "$PASS passed, $FAIL failed"
-[ "$FAIL" -eq 0 ] && [ "$PASS" -eq 5 ]
+[ "$FAIL" -eq 0 ] && [ "$PASS" -eq 7 ]

@@ -18,6 +18,8 @@ DEFAULT_MAX_CONFLICT_SHARE = 0.05
 DEFAULT_MAX_DUPLICATE_SHARE = 0.5
 MIN_ROWS_FOR_DUPLICATE_CHECK = 20
 DEFAULT_MAX_DISAGREEMENT = 0.5
+DEFAULT_DRIFT_Z = 3.0
+DEFAULT_DRIFT_MIN_COLUMNS = 5
 MIN_TRUSTED_FOR_MODEL = 200
 MODEL_SAMPLE_ROWS = 20000
 
@@ -142,8 +144,47 @@ def disagreement_finding(trusted_rows, batch_rows):
     }
 
 
+def drift_columns(trusted_rows, batch_rows):
+    """Feature columns whose batch median sits more than FLOD_SCREEN_DRIFT_Z
+    robust deviations from the trusted median. The deviation is the
+    interquartile range over 1.349, floored at a tenth of the median so a
+    feature that is constant in the trusted set does not flag any change."""
+    import statistics
+    z_limit = _env_float("FLOD_SCREEN_DRIFT_Z", DEFAULT_DRIFT_Z)
+    x_t, _ = _matrix(trusted_rows)
+    x_b, _ = _matrix(batch_rows)
+    if not x_t or not x_b:
+        return []
+    flagged = []
+    for c in range(len(x_t[0])):
+        col_t = [r[c] for r in x_t]
+        col_b = [r[c] for r in x_b]
+        q = statistics.quantiles(col_t, n=4)
+        med_t = statistics.median(col_t)
+        scale = max((q[2] - q[0]) / 1.349, 0.1 * abs(med_t), 1e-3)
+        if abs(statistics.median(col_b) - med_t) / scale > z_limit:
+            flagged.append(c)
+    return flagged
+
+
+def drift_finding(trusted_rows, batch_rows):
+    if len(trusted_rows) < MIN_TRUSTED_FOR_MODEL or len(batch_rows) < MIN_ROWS_FOR_DUPLICATE_CHECK:
+        return None
+    need = int(_env_float("FLOD_SCREEN_DRIFT_MIN_COLUMNS", DEFAULT_DRIFT_MIN_COLUMNS))
+    flagged = drift_columns(trusted_rows, batch_rows)
+    if len(flagged) < need:
+        return None
+    return {
+        "name": "distribution_drift",
+        "severity": "warn",
+        "message": f"{len(flagged)} of 11 features in the batch sit far from the trusted "
+                   f"set's typical values (columns {flagged}). Check the capture conditions.",
+    }
+
+
 def screen_batch(trusted_rows, batch_rows):
     findings = [f for f in (conflict_finding(trusted_rows, batch_rows),
                             disagreement_finding(trusted_rows, batch_rows),
+                            drift_finding(trusted_rows, batch_rows),
                             duplicate_finding(batch_rows)) if f]
     return findings

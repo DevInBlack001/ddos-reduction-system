@@ -42,7 +42,44 @@ def promote_model(model, model_path, meta=None):
     record.update(meta or {})
     record["sha256"] = digest
     _write_meta(model_path, record)
+    update_manifest(model_path, record)
     return record
+
+
+MANIFEST_NAME = "models.manifest.json"
+MANIFEST_MAX_BYTES = 65536
+
+
+def manifest_path_for(model_path):
+    return os.path.join(os.path.dirname(os.path.abspath(model_path)), MANIFEST_NAME)
+
+
+def read_manifest(model_path):
+    """The manifest's model entries as a dict keyed by file name, or None when
+    absent or unreadable. Opened without following a symlink."""
+    try:
+        fd = os.open(manifest_path_for(model_path), os.O_RDONLY | os.O_NOFOLLOW)
+        with os.fdopen(fd, "rb") as f:
+            models = json.loads(f.read(MANIFEST_MAX_BYTES)).get("models")
+    except (OSError, ValueError, AttributeError):
+        return None
+    return models if isinstance(models, dict) else None
+
+
+def update_manifest(model_path, record):
+    """Sets this model's entry in the directory's manifest and rewrites the
+    file atomically."""
+    models = read_manifest(model_path) or {}
+    models[os.path.basename(model_path)] = {
+        "sha256": record.get("sha256"),
+        "feature_set": record.get("feature_set"),
+        "trained_at": record.get("trained_at"),
+    }
+    path = manifest_path_for(model_path)
+    tmp = f"{path}.tmp"
+    with open(tmp, "w") as f:
+        json.dump({"models": models}, f, indent=2, sort_keys=True)
+    os.replace(tmp, path)
 
 
 def file_sha256(path):
@@ -91,6 +128,7 @@ def rollback(model_path):
     if record is not None:
         record["sha256"] = file_sha256(model_path)
         _write_meta(model_path, record)
+        update_manifest(model_path, record)
     return True
 
 
