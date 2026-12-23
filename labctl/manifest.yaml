@@ -175,6 +175,12 @@ entries:
     group: validate
     kind: script
     command: scripts/validate_model_integrity.sh
+  - id: validate-datapath-integrity
+    title: Validate the sensor path and Stage 2 sandbox
+    description: Needs root. Start labctl with sudo to run this. Stops the sensor for a few seconds.
+    group: validate
+    kind: script
+    command: scripts/validate_datapath_integrity.sh
   - id: validate-training-data-trust
     title: Validate the training data screens
     description: Check that a label swapped or copied batch is caught before a merge.
