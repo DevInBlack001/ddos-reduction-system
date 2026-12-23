@@ -6,6 +6,8 @@ every other module can use it without risking an import cycle: it just
 takes a path and does file I/O, it doesn't know or care what's stored.
 """
 
+import hashlib
+import io
 import os
 import json
 import logging
@@ -95,4 +97,33 @@ def load_trusted_model(path):
         _check_model_owner_and_mode(st, path)
         directory = os.path.dirname(os.path.abspath(path))
         _check_model_owner_and_mode(os.stat(directory), directory)
-        return joblib.load(handle)
+        data = handle.read(MODEL_MAX_BYTES + 1)
+        if len(data) > MODEL_MAX_BYTES:
+            raise PermissionError(f"{path} is larger than {MODEL_MAX_BYTES} bytes")
+        recorded = _recorded_checksum(path)
+        if recorded is None:
+            logging.warning(f"[!] {path} has no recorded checksum, loading it unverified.")
+        elif hashlib.sha256(data).hexdigest() != recorded:
+            raise ModelIntegrityError(f"{path} does not match the checksum recorded when it was saved")
+        return joblib.load(io.BytesIO(data))
+
+
+class ModelIntegrityError(PermissionError):
+    """The model file differs from the checksum recorded beside it."""
+
+
+MODEL_MAX_BYTES = 256 * 1024 * 1024
+META_MAX_BYTES = 65536
+
+
+def _recorded_checksum(path):
+    """The sha256 in `<path>.meta.json`, or None when the sidecar is absent,
+    unreadable or carries none. The sidecar sits in the directory already
+    checked for ownership, and is opened without following a symlink."""
+    try:
+        fd = os.open(f"{path}.meta.json", os.O_RDONLY | os.O_NOFOLLOW)
+        with os.fdopen(fd, "rb") as f:
+            value = json.loads(f.read(META_MAX_BYTES)).get("sha256")
+    except (OSError, ValueError, AttributeError):
+        return None
+    return value if isinstance(value, str) and len(value) == 64 else None
