@@ -295,11 +295,12 @@ impl KernelCapture {
 
         // Driver mode is tried explicitly rather than letting the kernel
         // choose, so the log says which one is actually in use.
-        match program.attach(ingress, XdpMode::Driver) {
+        let ingress_c = iface_cstring(ingress)?;
+        match program.attach(ingress_c.as_c_str(), XdpMode::Driver) {
             Ok(_) => info!("Kernel: XDP attached to '{ingress}' in driver mode"),
             Err(_) => {
                 program
-                    .attach(ingress, XdpMode::Skb)
+                    .attach(ingress_c.as_c_str(), XdpMode::Skb)
                     .map_err(|e| {
                         format!("could not attach XDP to '{ingress}': {}", error_chain(&e))
                     })?;
@@ -314,7 +315,8 @@ impl KernelCapture {
         if let Some(iface) = egress {
             // TC needs a clsact qdisc. Adding one that already exists is an
             // error worth ignoring, not a failure.
-            let _ = tc::qdisc_add_clsact(iface);
+            let iface_c = iface_cstring(iface)?;
+            let _ = tc::qdisc_add_clsact(iface_c.as_c_str());
 
             let program: &mut SchedClassifier = ebpf
                 .program_mut("egress")
@@ -325,7 +327,7 @@ impl KernelCapture {
                 .load()
                 .map_err(|e| format!("verifier rejected 'egress': {}", error_chain(&e)))?;
             program
-                .attach(iface, TcAttachType::Egress)
+                .attach(iface_c.as_c_str(), TcAttachType::Egress)
                 .map_err(|e| format!("could not attach TC to '{iface}': {}", error_chain(&e)))?;
 
             info!("Kernel: TC attached to '{iface}' for drop measurement");
@@ -417,7 +419,7 @@ impl KernelCapture {
 
         for (addr, prefix_len) in &entries {
             let key = aya::maps::lpm_trie::Key::new(*prefix_len, *addr);
-            trie.insert(&key, 1u8, 0)
+            trie.insert(&key, &1u8, 0)
                 .map_err(|e| format!("could not add a protected host: {}", error_chain(&e)))?;
         }
         info!("Kernel: {} protected host entries loaded", entries.len());
@@ -443,7 +445,7 @@ impl KernelCapture {
             // Always a full length match: an address stored in its mapped
             // 16 byte form, the same way VictimTargets::List's entries are.
             let key = aya::maps::lpm_trie::Key::new(128, to_addr(*ip));
-            trie.insert(&key, 1u8, 0)
+            trie.insert(&key, &1u8, 0)
                 .map_err(|e| format!("could not add an excluded host: {}", error_chain(&e)))?;
         }
         info!("Kernel: {} excluded host entries loaded", exclude_ips.len());
@@ -640,9 +642,16 @@ impl Drop for KernelCapture {
         // The programs detach when `ebpf` drops. The qdisc does not, so a
         // restart would otherwise accumulate one per run.
         if let Some(iface) = &self.egress_interface {
-            let _ = tc::qdisc_detach_program(iface, TcAttachType::Egress, "egress");
+            if let Ok(iface_c) = iface_cstring(iface) {
+                let _ = tc::qdisc_detach_program(iface_c.as_c_str(), TcAttachType::Egress.into(), "egress");
+            }
         }
     }
+}
+
+/// An interface name as the C string aya takes.
+fn iface_cstring(name: &str) -> Result<std::ffi::CString, String> {
+    std::ffi::CString::new(name).map_err(|_| format!("interface name '{name}' contains a NUL byte"))
 }
 
 /// Flatten an error and everything that caused it into one line.

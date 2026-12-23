@@ -1,0 +1,3 @@
+# Test dependencies. The service itself does not need these.
+-r requirements.txt
+httpx==0.29.0
