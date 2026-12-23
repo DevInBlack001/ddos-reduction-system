@@ -12,6 +12,7 @@ behind the busy timeout.
 
 import sqlite3
 import logging
+import os
 import threading
 import time
 
@@ -23,6 +24,9 @@ import config
 # lock for long enough to starve incident writes.
 METRICS_RETENTION_ROWS = 1000
 PURGE_INTERVAL_SECONDS = 60.0
+DEFAULT_LOG_RETENTION_DAYS = 90.0
+LOG_PURGE_BATCH = 3000
+LOG_PURGE_MAX_BATCHES = 20
 
 _lock = threading.Lock()
 _conn = None
@@ -167,6 +171,36 @@ def _purge_metrics_history(conn, force=False):
         "DELETE FROM metrics_history WHERE id <= (SELECT MAX(id) FROM metrics_history) - ?",
         (METRICS_RETENTION_ROWS,)
     )
+    _purge_old_logs(conn)
+
+
+def log_retention_days():
+    """Days of logs to keep; 0 disables the purge. FLOD_LOG_RETENTION_DAYS overrides."""
+    try:
+        days = float(os.environ.get("FLOD_LOG_RETENTION_DAYS", DEFAULT_LOG_RETENTION_DAYS))
+    except ValueError:
+        return DEFAULT_LOG_RETENTION_DAYS
+    return days if days >= 0 else DEFAULT_LOG_RETENTION_DAYS
+
+
+def _purge_old_logs(conn):
+    """Delete logs older than the retention period in small batches.
+
+    Each batch commits so the write lock is held briefly, and one call stops
+    after LOG_PURGE_MAX_BATCHES so a large backlog drains over several runs.
+    """
+    days = log_retention_days()
+    if days == 0:
+        return
+    cutoff = time.time() - days * 86400.0
+    for _ in range(LOG_PURGE_MAX_BATCHES):
+        cur = conn.execute(
+            "DELETE FROM logs WHERE id IN (SELECT id FROM logs WHERE timestamp < ? LIMIT ?)",
+            (cutoff, LOG_PURGE_BATCH),
+        )
+        conn.commit()
+        if cur.rowcount < LOG_PURGE_BATCH:
+            break
 
 
 def purge_metrics_history():
