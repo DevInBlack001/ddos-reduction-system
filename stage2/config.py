@@ -266,6 +266,30 @@ DEFAULT_ENFORCEMENT_CONFIG = {
 }
 
 
+# (low, high) accepted on save, both inclusive. Starting points chosen to
+# reject typos and absurd values, not proven limits for every network.
+ENFORCEMENT_BOUNDS = {
+    "dominant_ip_ratio_block_threshold": (0.0, 1.0),
+    "dominant_ip_ratio_extreme_threshold": (0.0, 1.0),
+    "block_rate_floor_pps": (0.0, 10_000_000.0),
+    "ratelimit_rate_floor_pps": (0.0, 10_000_000.0),
+    "block_sigma_multiplier": (0.0, 1000.0),
+    "block_hysteresis_windows": (0, 1000),
+    "block_duration_seconds": (1, 7 * 86400),
+    "ratelimit_duration_seconds": (1, 7 * 86400),
+    "ratelimit_hashlimit_pps": (1, 1_000_000),
+}
+
+# Same idea for the numeric fields of a playbook definition.
+PLAYBOOK_BOUNDS = {
+    "min_tier": (1, 4),
+    "target_tier": (1, 4),
+    "consecutive_windows": (1, 10000),
+    "min_hosts_simultaneously": (1, 1000),
+    "delay_seconds": (0, 7 * 86400),
+}
+
+
 def get_enforcement_config():
     """Load enforcement config, merged over defaults so a partially-old
     saved file (missing newer keys) still works."""

@@ -436,10 +436,16 @@ def unblock_ip(ip, victim_ip="Unknown"):
 
 
 def check_ipset_capacity():
-    """Check ipset entries count vs maxelem and log alert if > 80% capacity."""
+    """Check both sets' entry counts against maxelem and log an alert above
+    config.IPSET_WARN_FRACTION."""
+    for set_name in ("ddos_blocklist", "ddos_ratelimit"):
+        _check_one_set_capacity(set_name)
+
+
+def _check_one_set_capacity(set_name):
     try:
         res = subprocess.run(
-            ["ipset", "list", "ddos_blocklist"],
+            ["ipset", "list", set_name],
             capture_output=True,
             text=True
         )
@@ -466,13 +472,13 @@ def check_ipset_capacity():
 
             if maxelem > 0:
                 usage = entries / maxelem
-                if usage > 0.80:
+                if usage > config.IPSET_WARN_FRACTION:
                     logging.critical(
-                        f"[!!!] IPSET CAPACITY ALERT: ddos_blocklist is at {usage:.1%} capacity "
-                        f"({entries}/{maxelem} entries). New attackers may fail to block."
+                        f"[!!!] IPSET CAPACITY ALERT: {set_name} is at {usage:.1%} capacity "
+                        f"({entries}/{maxelem} entries). New attackers may fail to be enforced."
                     )
                 else:
-                    logging.info(f"[+] ipset capacity status: {entries}/{maxelem} entries ({usage:.1%})")
+                    logging.info(f"[+] ipset {set_name} capacity: {entries}/{maxelem} entries ({usage:.1%})")
         else:
             logging.error(f"[-] Failed to query ipset list: {res.stderr.strip()}")
     except Exception as e:

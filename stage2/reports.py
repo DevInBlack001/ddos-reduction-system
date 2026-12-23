@@ -10,21 +10,31 @@ from io import StringIO
 from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import StreamingResponse
 
+import config
 import db
 import report_data
 import report_pdf
 
 router = APIRouter()
 
+CSV_BATCH_ROWS = 1000
+
 
 @router.get("/api/logs/export/csv")
 def export_csv():
     try:
-        conn = db.connect()
-        cursor = conn.cursor()
-        cursor.execute("SELECT timestamp, src_ip, dst_ip, proto, rate, entropy, classification FROM logs ORDER BY id DESC")
-        rows = cursor.fetchall()
-        conn.close()
+        def fetch_batch(before_id, size):
+            # One short connection per batch: the response is iterated from
+            # worker threads, and a SQLite connection cannot move between them.
+            conn = db.connect()
+            try:
+                return conn.cursor().execute(
+                    "SELECT id, timestamp, src_ip, dst_ip, proto, rate, entropy, classification "
+                    "FROM logs WHERE id < ? ORDER BY id DESC LIMIT ?",
+                    (before_id, size),
+                ).fetchall()
+            finally:
+                conn.close()
 
         def _csv_safe(value):
             if isinstance(value, str) and value and value[0] in ("=", "+", "-", "@", "\t", "\r"):
@@ -37,20 +47,28 @@ def export_csv():
             writer.writerow(["Timestamp (UTC)", "Source IP", "Destination IP", "Protocol",
                               "Packet Rate (PPS)", "Shannon Entropy (bits)", "Classification"])
             yield buf.getvalue()
-            for r in rows:
-                buf.seek(0)
-                buf.truncate(0)
-                date_str = time.strftime('%Y-%m-%d %H:%M:%S', time.gmtime(r[0]))
-                writer.writerow([
-                    date_str,
-                    _csv_safe(r[1]),
-                    _csv_safe(r[2] or ""),
-                    _csv_safe(r[3] or ""),
-                    f"{r[4]:.2f}" if r[4] is not None else "",
-                    f"{r[5]:.4f}",
-                    r[6],
-                ])
-                yield buf.getvalue()
+            remaining = config.CSV_EXPORT_MAX_ROWS
+            before_id = 2 ** 62
+            while remaining > 0:
+                rows = fetch_batch(before_id, min(CSV_BATCH_ROWS, remaining))
+                if not rows:
+                    break
+                for r in rows:
+                    buf.seek(0)
+                    buf.truncate(0)
+                    date_str = time.strftime('%Y-%m-%d %H:%M:%S', time.gmtime(r[1]))
+                    writer.writerow([
+                        date_str,
+                        _csv_safe(r[2]),
+                        _csv_safe(r[3] or ""),
+                        _csv_safe(r[4] or ""),
+                        f"{r[5]:.2f}" if r[5] is not None else "",
+                        f"{r[6]:.4f}" if r[6] is not None else "",
+                        r[7],
+                    ])
+                    yield buf.getvalue()
+                remaining -= len(rows)
+                before_id = rows[-1][0]
 
         return StreamingResponse(
             iter_csv(),
@@ -58,7 +76,8 @@ def export_csv():
             headers={"Content-Disposition": "attachment; filename=flod_system_logs.csv"}
         )
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        logging.error(f"[-] CSV export failed: {e}")
+        raise HTTPException(status_code=500, detail="Internal error.")
 
 
 @router.get("/api/logs/export/pdf")

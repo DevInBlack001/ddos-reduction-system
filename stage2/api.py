@@ -5,6 +5,7 @@ management, and the enforcement-config editor.
 
 import os
 import json
+import math
 import logging
 from typing import Optional
 
@@ -328,27 +329,17 @@ def update_enforcement_config(payload: EnforcementConfigPayload):
     current = config.get_enforcement_config()
     updates = {k: v for k, v in payload.dict().items() if v is not None}
 
-    # Sanity bounds, reject nonsensical values rather than silently
-    # accepting something that would lock the system into always/never
-    # blocking. Keeps this a "tune within reason" control, not a way to
-    # accidentally disable enforcement from a typo.
-    bounds = {
-        "dominant_ip_ratio_block_threshold": (0.0, 1.0),
-        "dominant_ip_ratio_extreme_threshold": (0.0, 1.0),
-        "block_rate_floor_pps": (0.0, None),
-        "ratelimit_rate_floor_pps": (0.0, None),
-        "block_sigma_multiplier": (0.0, None),
-        "block_hysteresis_windows": (0, None),
-        "block_duration_seconds": (1, None),
-        "ratelimit_duration_seconds": (1, None),
-        "ratelimit_hashlimit_pps": (1, None),
-    }
+    # Reject nonsensical values instead of accepting something that would
+    # lock the system into always or never blocking. Limits live in
+    # config.ENFORCEMENT_BOUNDS.
     for key, value in updates.items():
-        lo, hi = bounds.get(key, (None, None))
+        lo, hi = config.ENFORCEMENT_BOUNDS.get(key, (None, None))
+        if isinstance(value, float) and not math.isfinite(value):
+            raise HTTPException(status_code=400, detail=f"{key} must be a finite number")
         if lo is not None and value < lo:
-            raise HTTPException(status_code=422, detail=f"{key} must be >= {lo}")
+            raise HTTPException(status_code=400, detail=f"{key} must be >= {lo}")
         if hi is not None and value > hi:
-            raise HTTPException(status_code=422, detail=f"{key} must be <= {hi}")
+            raise HTTPException(status_code=400, detail=f"{key} must be <= {hi}")
 
     new_config = {**current, **updates}
     save_json_file(config.ENFORCEMENT_CONFIG_PATH, new_config)
