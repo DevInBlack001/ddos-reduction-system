@@ -8,6 +8,21 @@ minor bump adds a feature, milestones are numbered separately from tags.
 
 ## Unreleased
 
+## 2.0.0, 2026-12-23
+
+### Changed (breaking)
+
+- The sensor to Stage 2 socket now carries an 8 byte frame header (the marker
+  `FLOD`, a protocol version and the payload length) before each 216 byte
+  window. Stage 2 refuses a frame with a wrong marker, version or length and
+  logs the cause. A sensor and Stage 2 from different releases no longer
+  exchange windows, so update both together. This is why this release is
+  2.0.0.
+
+### Added
+
+- Dashboard: the sensor protocol version on the Interfaces page.
+
 ## 1.16.0, 2026-12-23
 
 ### Security

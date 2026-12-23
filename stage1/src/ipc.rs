@@ -1,6 +1,7 @@
 //! The feature vector sent to Stage 2 over a Unix domain socket.
 //!
-//! 216 bytes, little endian, unpacked in Python with `<23d16s16s`. The full
+//! An 8 byte frame header (magic, version, length) then 216 bytes, little
+//! endian, unpacked in Python with `<23d16s16s`. The full
 //! field table is in docs/ipc.md, and any change to it is a change to both
 //! stages in the same commit.
 //!
@@ -33,6 +34,25 @@ pub const SOCKET_PATH: &str = "/run/ddos_stage1/stage1.sock";
 /// 23 fields × 8 bytes (f64) = 184 bytes + 16 bytes for dominant IP + 16 bytes for victim IP = 216 bytes.
 /// Python format: `struct.unpack('<23d16s16s', data)`
 pub const FEATURE_VECTOR_BYTES: usize = 216;
+
+/// Every message starts with a frame header: the magic `FLOD`, a `u16`
+/// protocol version and a `u16` payload length, little endian, 8 bytes.
+pub const FRAME_MAGIC: [u8; 4] = *b"FLOD";
+
+/// Version of the payload layout. Raise it with any change to the field table.
+pub const WIRE_VERSION: u16 = 2;
+
+/// Size of the frame header in bytes.
+pub const FRAME_HEADER_BYTES: usize = 8;
+
+/// The header that precedes each payload.
+pub fn frame_header() -> [u8; FRAME_HEADER_BYTES] {
+    let mut h = [0u8; FRAME_HEADER_BYTES];
+    h[..4].copy_from_slice(&FRAME_MAGIC);
+    h[4..6].copy_from_slice(&WIRE_VERSION.to_le_bytes());
+    h[6..8].copy_from_slice(&(FEATURE_VECTOR_BYTES as u16).to_le_bytes());
+    h
+}
 
 /// Anomaly flag: EWMA rate exceeded upper boundary (volume flood).
 /// Kept for logging. Not sent on the wire.
@@ -297,10 +317,12 @@ impl IpcSocket {
             return false;
         }
 
-        let bytes = fv.to_bytes();
+        let mut frame = Vec::with_capacity(FRAME_HEADER_BYTES + FEATURE_VECTOR_BYTES);
+        frame.extend_from_slice(&frame_header());
+        frame.extend_from_slice(&fv.to_bytes());
 
         if let Some(ref mut stream) = self.stream {
-            if let Err(e) = stream.write_all(&bytes) {
+            if let Err(e) = stream.write_all(&frame) {
                 warn!("IPC: write failed: {e}. Dropping connection to reconnect");
                 self.stream = None;
                 return false;
@@ -364,6 +386,16 @@ mod tests {
         let bytes = sample_fv().to_bytes();
         assert_eq!(bytes.len(), FEATURE_VECTOR_BYTES);
         assert_eq!(FEATURE_VECTOR_BYTES, 216);
+    }
+
+    /// The frame header carries the magic, the version and the payload length.
+    #[test]
+    fn frame_header_has_magic_version_and_length() {
+        let h = frame_header();
+        assert_eq!(&h[..4], b"FLOD");
+        assert_eq!(u16::from_le_bytes([h[4], h[5]]), WIRE_VERSION);
+        assert_eq!(u16::from_le_bytes([h[6], h[7]]) as usize, FEATURE_VECTOR_BYTES);
+        assert_eq!(h.len(), FRAME_HEADER_BYTES);
     }
 
     /// Round-trip: serialise then re-parse with byteorder.

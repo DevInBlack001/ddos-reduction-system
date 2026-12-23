@@ -25,6 +25,7 @@ def limits():
         "session_max_age_hours": config.SESSION_MAX_AGE_SECS // 3600,
         "bind_host": config.BIND_HOST,
         "private_alert_targets_allowed": config.allow_private_alert_targets(),
+        "sensor_protocol_version": config.WIRE_VERSION,
     }
 
 
