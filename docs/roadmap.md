@@ -173,8 +173,16 @@ poisoning happens before the hash. Each milestone adds its own
   restrictions on who can load or attach programs, validation of user space
   updates to enforcement maps, and logging of every enforcement change. Placed
   just before V14, because V14's XDP block path makes that map enforcement
-  critical, and V17 raises the stakes again. Starts with checking how Stage 1
-  pins its maps today. Not started.
+  critical, and V17 raises the stakes again. Stage 1 pins no maps, so they are
+  reachable only by the sensor process and holders of `CAP_BPF`. Built on the
+  `security-datapath-integrity` branch: the V7 histogram maps are sized from
+  the host count, per target state is capped under a victim subnet
+  (`--max-targets`), the IPC socket is created private from the start, windows
+  with a non finite value are dropped, the Stage 2 unit is sandboxed, and the
+  dashboard bind address is configurable (`FLOD_BIND_HOST`). Still to do:
+  `scripts/validate_datapath_integrity.sh` on the gateway, and a per window
+  guard around the Stage 2 window handler (an error in one window still ends
+  its connection, which the sensor re-opens).
 
 - **V12, loss-aware rate and entropy correction.** Measures receive-path
   packet loss (free from libpcap's `pcap_stats()`, a small new per-CPU
