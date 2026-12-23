@@ -6,6 +6,14 @@ Notable changes to the FLOD System, starting from this file's introduction at
 in this repository's own contribution conventions: a patch bump is a fix, a
 minor bump adds a feature, milestones are numbered separately from tags.
 
+## Unreleased
+
+### Fixed
+
+- Stage 2 writes a "Class-2 window" line for every DDoS window. It used to
+  write it only while blocks were held back by hysteresis, so a benchmark
+  counted 0 verdicts for phases that were being rate limited at full effect.
+
 ## 2.0.1, 2026-12-23
 
 ### Fixed

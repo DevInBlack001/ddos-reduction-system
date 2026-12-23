@@ -325,6 +325,14 @@ def read_exact(conn, size):
     return data
 
 
+def class2_window_message(consecutive, hysteresis, victim_ip, block_ready):
+    """The log line for one DDoS window, written for every such window so the
+    count of verdicts does not depend on whether blocks are held back."""
+    held = ("block actions held pending hysteresis, rate-limiting only this window."
+            if not block_ready else "block actions enabled.")
+    return f"[i] Class-2 window {consecutive}/{hysteresis} for victim {victim_ip}, {held}"
+
+
 def error_keeps_connection(window_in_progress, conn):
     """An error raised while handling a window whose frame was fully read
     leaves the stream in step, so the connection stays open and only that
@@ -859,12 +867,10 @@ def run_ipc_receiver():
                                     acted_on.add(f_ip)
                                     state.last_tier_reached[victim_ip_str] = max(state.last_tier_reached[victim_ip_str], 2)
 
-                        if not block_ready and per_source_rate:
-                            logging.info(
-                                f"[i] Class-2 window {state.consecutive_ddos_windows.get(victim_ip_str, 0)}/"
-                                f"{cfg['block_hysteresis_windows']} for victim {victim_ip_str}, "
-                                f"block actions held pending hysteresis, rate-limiting only this window."
-                            )
+                        if per_source_rate:
+                            logging.info(class2_window_message(
+                                state.consecutive_ddos_windows.get(victim_ip_str, 0),
+                                cfg["block_hysteresis_windows"], victim_ip_str, block_ready))
 
                         # Tier 3, softer rate-limit for sources elevated but
                         # below the hard-block bar (the original Cluster Block
