@@ -82,6 +82,23 @@ def update_manifest(model_path, record):
     os.replace(tmp, path)
 
 
+_load_results = {}
+
+
+def record_load(model_path, error=None):
+    """Remember whether Stage 2 loaded this model, and why not if it did not."""
+    _load_results[model_path] = None if error is None else str(error)[:200]
+
+
+def load_result(model_path):
+    """`None` when Stage 2 has not tried this model, otherwise a dict with
+    `loaded` and `error`."""
+    if model_path not in _load_results:
+        return None
+    error = _load_results[model_path]
+    return {"loaded": error is None, "error": error}
+
+
 def file_sha256(path):
     h = hashlib.sha256()
     with open(path, "rb") as f:

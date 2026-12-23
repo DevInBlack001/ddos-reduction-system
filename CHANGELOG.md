@@ -8,6 +8,14 @@ minor bump adds a feature, milestones are numbered separately from tags.
 
 ## Unreleased
 
+### Fixed
+
+- A model that cannot be loaded (for example after a scikit-learn upgrade) is
+  now reported. The Auto Label page shows "NOT LOADED" with the reason, the
+  log line says Stage 2 is running on the safety rules only, and `update.sh`
+  warns after restarting Stage 2. Models saved under an older scikit-learn
+  must be retrained.
+
 ### Security
 
 - Alert targets are checked on the connection itself: the name is resolved

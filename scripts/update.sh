@@ -553,6 +553,15 @@ if $RESTART_SERVICE; then
         fi
         if $SERVICE2_WAS_ACTIVE && ! systemctl is-active --quiet "$SERVICE2_NAME"; then
             warn "$SERVICE2_NAME failed to start. Check: journalctl -u $SERVICE2_NAME -n 20"
+        elif $SERVICE2_WAS_ACTIVE && command -v journalctl &>/dev/null; then
+            sleep 5
+            load_failures="$(journalctl -u "$SERVICE2_NAME" --since "-60s" --no-pager -o cat 2>/dev/null \
+                | grep -c "Failed to load" || true)"
+            if [[ "${load_failures:-0}" -gt 0 ]]; then
+                warn "Stage 2 could not load $load_failures of its models, so it is running on the safety rules"
+                warn "alone. A scikit-learn upgrade makes saved models unreadable: retrain them with"
+                warn "python3 train.py, train_isolation_forest.py and train_second_model.py."
+            fi
         fi
     fi
 fi
