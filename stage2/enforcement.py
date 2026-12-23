@@ -231,6 +231,38 @@ _LOCAL_ADDR_TTL = 60.0
 _local_addr_cache = (0.0, frozenset())
 
 
+_whitelist_last_good = []
+_whitelist_failure_logged = False
+
+
+def load_whitelist():
+    """The whitelist, or the last good copy when the file cannot be parsed.
+
+    A broken file must not turn into an empty whitelist, which would let
+    enforcement act against addresses the operator protected.
+    """
+    global _whitelist_last_good, _whitelist_failure_logged
+    path = config.WHITELIST_PATH
+    if not os.path.lexists(path):
+        _whitelist_last_good = list(load_json_file(path, []))
+        return list(_whitelist_last_good)
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+        with os.fdopen(fd, "r") as handle:
+            data = json.load(handle)
+        if not isinstance(data, list):
+            raise ValueError("whitelist is not a JSON list")
+    except Exception as e:
+        if not _whitelist_failure_logged:
+            logging.error(f"[-] Whitelist file {path} is unreadable ({e}); keeping the last good list "
+                          f"of {len(_whitelist_last_good)} entries.")
+            _whitelist_failure_logged = True
+        return list(_whitelist_last_good)
+    _whitelist_failure_logged = False
+    _whitelist_last_good = data
+    return list(data)
+
+
 def _local_addresses():
     """Addresses configured on this machine, cached for a minute."""
     global _local_addr_cache
@@ -288,7 +320,7 @@ def never_enforce_reason(ip):
     victims = load_json_file(config.VICTIMS_PATH, [])
     if _in_networks(addr, [v.get("ip", "") for v in victims if isinstance(v, dict)]):
         return "a protected host"
-    if _in_networks(addr, load_json_file(config.WHITELIST_PATH, [])):
+    if _in_networks(addr, load_whitelist()):
         return "whitelisted"
     return None
 

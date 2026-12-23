@@ -11,6 +11,7 @@ from typing import Optional
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import RedirectResponse
 
+import auth
 import config
 import db
 import state
@@ -67,7 +68,7 @@ def get_state(target: Optional[str] = None):
             pass
 
     # Load Whitelisted
-    whitelist = load_json_file(config.WHITELIST_PATH, [])
+    whitelist = enforcement.load_whitelist()
     # V5: shared/NAT egress points
     shared_ips = load_json_file(config.SHARED_IPS_PATH, [])
     # Load Victims
@@ -228,19 +229,21 @@ def get_history(target: Optional[str] = None):
 # Whitelist endpoints
 @router.post("/api/whitelist")
 def add_whitelist(payload: IpPayload):
-    whitelist = load_json_file(config.WHITELIST_PATH, [])
+    whitelist = enforcement.load_whitelist()
     if payload.ip not in whitelist:
         whitelist.append(payload.ip)
         save_json_file(config.WHITELIST_PATH, whitelist)
+        auth.audit("whitelist_add", payload.ip)
     return {"status": "success"}
 
 @router.delete("/api/whitelist")
 def delete_whitelist(ip: str):
     ip = _validate_host_ip_or_400(ip)
-    whitelist = load_json_file(config.WHITELIST_PATH, [])
+    whitelist = enforcement.load_whitelist()
     if ip in whitelist:
         whitelist.remove(ip)
         save_json_file(config.WHITELIST_PATH, whitelist)
+        auth.audit("whitelist_remove", ip)
     return {"status": "success"}
 
 
@@ -252,7 +255,7 @@ def add_shared_ip(payload: IpPayload):
     if payload.ip not in shared:
         shared.append(payload.ip)
         save_json_file(config.SHARED_IPS_PATH, shared)
-        logging.warning(f"[+] Marked {payload.ip} as a shared/NAT egress point (never hard-blocked)")
+        auth.audit("shared_ip_add", payload.ip)
     return {"status": "success"}
 
 @router.delete("/api/shared-ips")
@@ -262,7 +265,7 @@ def delete_shared_ip(ip: str):
     if ip in shared:
         shared.remove(ip)
         save_json_file(config.SHARED_IPS_PATH, shared)
-        logging.warning(f"[+] {ip} is no longer marked as a shared/NAT egress point")
+        auth.audit("shared_ip_remove", ip)
     return {"status": "success"}
 
 
@@ -275,6 +278,7 @@ def add_victim(payload: VictimPayload):
             raise HTTPException(status_code=400, detail="Asset IP is already deployed.")
     victims.append({"ip": payload.ip, "description": payload.description, "active": True})
     save_json_file(config.VICTIMS_PATH, victims)
+    auth.audit("victim_add", payload.ip)
     return {"status": "success"}
 
 @router.delete("/api/victim")
@@ -283,6 +287,7 @@ def delete_victim(ip: str):
     victims = load_json_file(config.VICTIMS_PATH, [])
     victims = [v for v in victims if v["ip"] != ip]
     save_json_file(config.VICTIMS_PATH, victims)
+    auth.audit("victim_remove", ip)
     return {"status": "success"}
 
 @router.post("/api/victim/toggle")
@@ -293,17 +298,20 @@ def toggle_victim(ip: str):
         if v["ip"] == ip:
             v["active"] = not v["active"]
     save_json_file(config.VICTIMS_PATH, victims)
+    auth.audit("victim_toggle", ip)
     return {"status": "success"}
 
 
 # Firewall blocks endpoints
 @router.post("/api/firewall/block")
 def manual_block(payload: IpPayload):
+    auth.audit("block", payload.ip)
     enforcement.block_ip(payload.ip, duration=600, victim_ip=payload.victim_ip)
     return {"status": "success"}
 
 @router.post("/api/firewall/unblock")
 def manual_unblock(payload: IpPayload):
+    auth.audit("unblock", payload.ip)
     if enforcement.unblock_ip(payload.ip, victim_ip=payload.victim_ip):
         return {"status": "success"}
     raise HTTPException(status_code=500, detail="Failed to release firewall block.")
@@ -344,7 +352,7 @@ def update_enforcement_config(payload: EnforcementConfigPayload):
 
     new_config = {**current, **updates}
     save_json_file(config.ENFORCEMENT_CONFIG_PATH, new_config)
-    logging.warning(f"[+] Enforcement config updated: {updates}")
+    auth.audit("enforcement_config_update", ",".join(sorted(updates.keys())))
 
     # Hashlimit pps requires live iptables rule surgery, every other key
     # is just a Python value read fresh on the next packet, no extra work.
