@@ -249,7 +249,7 @@ pub fn log_effective_tuning(cfg: &AnalysisConfig) {
     info!(
         "Analysis: tuning | entropy sigma {}..{} | rate sigma floor {} (or {} of mean) | \
          entropy min packets {} | distributed dominance {} | emergency {}σ | \
-         cooldown {} windows | max tracked flows {}",
+         cooldown {} windows | max tracked flows {} | loss correction up to {}x, quarantine above {}",
         cfg.entropy_sigma_floor,
         cfg.entropy_sigma_ceiling,
         cfg.rate_sigma_floor,
@@ -259,6 +259,8 @@ pub fn log_effective_tuning(cfg: &AnalysisConfig) {
         cfg.emergency_volume_sigma,
         cfg.cooldown_windows,
         cfg.max_tracked_flows,
+        cfg.loss_max_correction,
+        cfg.loss_quarantine_ratio,
     );
 
     // Bounds are advisory. An operator who means it can still pass anything;
@@ -434,6 +436,8 @@ pub fn run_analysis_thread(cfg: AnalysisConfig, mut source: PacketSource) {
                             for (bucket, count) in &sample.fingerprints {
                                 target_state.fingerprint_entropy.add_packets(*bucket, *count as u32);
                             }
+                            target_state.kernel_counted += sample.ingress_packets;
+                            target_state.kernel_seen += sample.sources.values().sum::<u64>();
                             target_state.window_packet_count += sample.ingress_packets as usize;
                             target_state.egress_packet_count += sample.egress_packets;
                             target_state.tcp_count += sample.tcp as u32;
@@ -585,6 +589,21 @@ pub fn run_analysis_thread(cfg: AnalysisConfig, mut source: PacketSource) {
             };
             target_state.egress_packet_count = 0;
 
+            // Packets lost on the receive path this window. The kernel backend
+            // counts every packet but can miss a source when its histogram is
+            // full; libpcap reports the kernel's own drops.
+            let loss = if target_state.kernel_counted > 0 {
+                crate::loss::shortfall_ratio(target_state.kernel_counted, target_state.kernel_seen)
+            } else {
+                let now_totals = cfg.loss_monitor.snapshot();
+                crate::loss::loss_ratio(target_state.loss_snapshot, now_totals)
+            };
+            target_state.kernel_counted = 0;
+            target_state.kernel_seen = 0;
+            target_state.loss_snapshot = cfg.loss_monitor.snapshot();
+            let lossy = crate::loss::is_lossy(loss, cfg.loss_quarantine_ratio);
+            let window_rate = crate::loss::corrected_rate(window_rate, loss, cfg.loss_max_correction);
+
 
             // Asymmetric decay: 
             // 1. Cliff-drop decay: If we detect a precipitous drop in raw rate (<10% of EWMA)
@@ -729,6 +748,7 @@ pub fn run_analysis_thread(cfg: AnalysisConfig, mut source: PacketSource) {
                     source_port_entropy,
                     ttl_variance,
                     fingerprint_diversity,
+                    loss_ratio: loss,
                     is_warmup: 1.0,
                     dominant_ip: IpAddr::V4(std::net::Ipv4Addr::new(0, 0, 0, 0)), // No dominant IP during warmup
                     victim_ip,
@@ -795,7 +815,7 @@ pub fn run_analysis_thread(cfg: AnalysisConfig, mut source: PacketSource) {
             if r > rate_boundary {
                 anomaly_flags |= FLAG_RATE_ANOMALY;
             }
-            if entropy_anomaly_fires(h, entropy_boundary, packet_count, cfg.entropy_min_packets) {
+            if !lossy && entropy_anomaly_fires(h, entropy_boundary, packet_count, cfg.entropy_min_packets) {
                 anomaly_flags |= FLAG_ENTROPY_ANOMALY;
             }
 
@@ -805,7 +825,7 @@ pub fn run_analysis_thread(cfg: AnalysisConfig, mut source: PacketSource) {
             let real_rate_k = scaled_rate_k(&cfg, cfg.k, r, target_state.welford_rate.mean, sigma_r, h, mean_h);
             let real_rate_boundary = target_state.welford_rate.mean + real_rate_k * sigma_r;
             let real_entropy_boundary = target_state.welford_entropy.mean - cfg.k * sigma_h;
-            let is_real_anomaly = r > real_rate_boundary || h < real_entropy_boundary;
+            let is_real_anomaly = r > real_rate_boundary || (!lossy && h < real_entropy_boundary);
 
             // Named because the baseline snapshot below reuses the same
             // condition. A save must never capture mid attack state.
@@ -852,7 +872,7 @@ pub fn run_analysis_thread(cfg: AnalysisConfig, mut source: PacketSource) {
                 );
             }
 
-            let is_clean_window = is_clean_from_freeze_escape || drift_confirmed;
+            let is_clean_window = (is_clean_from_freeze_escape || drift_confirmed) && !lossy;
 
             // A window that is clean only because it just escaped a freeze,
             // not because it looked ordinary on its own merits, is exactly
@@ -941,7 +961,7 @@ pub fn run_analysis_thread(cfg: AnalysisConfig, mut source: PacketSource) {
 
             // Log the current window summary at debug level.
             log::debug!(
-                "Window #{}[victim={}]: r={r:.2} pps | h={h:.4} bits | \
+                "Window #{}[victim={}]: r={r:.2} pps | h={h:.4} bits | loss={loss:.3} | \
                  μ_r={:.2} σ_r={:.2} (active={:.2}) | μ_h={:.4} σ_h={:.4} (active={:.4}) | cooldown={}",
                 target_state.window_id, victim_ip,
                 target_state.welford_rate.mean, raw_sigma_r, sigma_r,
@@ -987,6 +1007,7 @@ pub fn run_analysis_thread(cfg: AnalysisConfig, mut source: PacketSource) {
                     source_port_entropy,
                     ttl_variance,
                     fingerprint_diversity,
+                    loss_ratio: loss,
                     is_warmup: 0.0,
                     dominant_ip,
                     victim_ip,

@@ -544,7 +544,7 @@ def run_ipc_receiver():
                 received_at = time.time()
                 step_secs.update(database=0.0, flows=0.0, enforcement=0.0)
                 unpacked = struct.unpack(config.FEATURE_VECTOR_FORMAT, data)
-                if not window_is_sane(unpacked[:23]):
+                if not window_is_sane(unpacked[:24]):
                     rejected_windows += 1
                     if rejected_windows == 1 or rejected_windows % 100 == 0:
                         logging.warning(
@@ -596,8 +596,9 @@ def run_ipc_receiver():
                 # values like that, so they read "unfamiliar" as "anomalous"
                 # rather than "still warming up". See docs/detection.md.
                 is_warmup = unpacked[22] != 0.0
-                ip_str = decode_ip(unpacked[23])
-                victim_ip_str = decode_ip(unpacked[24])
+                loss_ratio = min(max(unpacked[23], 0.0), 1.0)
+                ip_str = decode_ip(unpacked[24])
+                victim_ip_str = decode_ip(unpacked[25])
                 victim_ip_str = enforcement.resolve_victim_ip(victim_ip_str)
 
                 # Calculate delta features
@@ -785,7 +786,8 @@ def run_ipc_receiver():
                     "proto_esp": proto_esp,
                     "source_port_entropy": source_port_entropy,
                     "ttl_variance": ttl_variance,
-                    "fingerprint_diversity": fingerprint_diversity
+                    "fingerprint_diversity": fingerprint_diversity,
+                    "loss_ratio": loss_ratio,
                 }
                 state.last_metrics_by_target[victim_ip_str] = state.last_metrics.copy()
 

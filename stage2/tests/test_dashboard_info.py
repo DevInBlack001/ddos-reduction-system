@@ -49,7 +49,7 @@ class LimitsTests(unittest.TestCase):
         self.assertEqual(limits["bind_host"], config.BIND_HOST)
         self.assertIn("logs_retention_days", limits)
         self.assertIn("private_alert_targets_allowed", limits)
-        self.assertEqual(limits["sensor_protocol_version"], 2)
+        self.assertEqual(limits["sensor_protocol_version"], 3)
 
 
 if __name__ == "__main__":

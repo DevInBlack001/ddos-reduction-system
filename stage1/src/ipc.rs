@@ -1,7 +1,7 @@
 //! The feature vector sent to Stage 2 over a Unix domain socket.
 //!
-//! An 8 byte frame header (magic, version, length) then 216 bytes, little
-//! endian, unpacked in Python with `<23d16s16s`. The full
+//! An 8 byte frame header (magic, version, length) then 224 bytes, little
+//! endian, unpacked in Python with `<24d16s16s`. The full
 //! field table is in docs/ipc.md, and any change to it is a change to both
 //! stages in the same commit.
 //!
@@ -31,16 +31,16 @@ use std::{
 pub const SOCKET_PATH: &str = "/run/ddos_stage1/stage1.sock";
 
 /// Wire size of one serialised `FeatureVector` in bytes.
-/// 23 fields × 8 bytes (f64) = 184 bytes + 16 bytes for dominant IP + 16 bytes for victim IP = 216 bytes.
-/// Python format: `struct.unpack('<23d16s16s', data)`
-pub const FEATURE_VECTOR_BYTES: usize = 216;
+/// 24 fields × 8 bytes (f64) = 192 bytes + 16 bytes for dominant IP + 16 bytes for victim IP = 224 bytes.
+/// Python format: `struct.unpack('<24d16s16s', data)`
+pub const FEATURE_VECTOR_BYTES: usize = 224;
 
 /// Every message starts with a frame header: the magic `FLOD`, a `u16`
 /// protocol version and a `u16` payload length, little endian, 8 bytes.
 pub const FRAME_MAGIC: [u8; 4] = *b"FLOD";
 
 /// Version of the payload layout. Raise it with any change to the field table.
-pub const WIRE_VERSION: u16 = 2;
+pub const WIRE_VERSION: u16 = 3;
 
 /// Size of the frame header in bytes.
 pub const FRAME_HEADER_BYTES: usize = 8;
@@ -66,8 +66,8 @@ pub const FLAG_ENTROPY_ANOMALY: u8 = 0x02;
 
 /// The data payload handed to Stage 2 after every anomalous window.
 ///
-/// Wire format: 23 × f64 (little-endian) + 16 bytes dominant IP + 16 bytes victim IP = 216 bytes total.
-/// Python unpacks with: `struct.unpack('<23d16s16s', data)`
+/// Wire format: 24 × f64 (little-endian) + 16 bytes dominant IP + 16 bytes victim IP = 224 bytes total.
+/// Python unpacks with: `struct.unpack('<24d16s16s', data)`
 ///
 /// Field order matches the Python unpack string. Do not reorder.
 #[derive(Debug, Clone)]
@@ -141,6 +141,9 @@ pub struct FeatureVector {
     /// just Stage 1: a classifier trained on converged baselines has never
     /// seen values like this and reads unfamiliar as anomalous.
     pub is_warmup: f64,
+    /// Share of this window's packets lost on the receive path, 0.0 to 1.0.
+    /// `ewma_rate` is already scaled up for it; Stage 2 reports it.
+    pub loss_ratio: f64,
     /// The dominant IP address in this window (used for mitigation blocks).
     pub dominant_ip: std::net::IpAddr,
     /// The victim destination IP address.
@@ -151,10 +154,10 @@ impl FeatureVector {
     /// Serialise the feature vector into a fixed-size byte buffer.
     ///
     /// All numeric fields are written as **little-endian f64** to match
-    /// Python's `struct.unpack('<23d16s16s', data)` format string exactly.
+    /// Python's `struct.unpack('<24d16s16s', data)` format string exactly.
     ///
     /// # Returns
-    /// Exactly 216 bytes, no padding.
+    /// Exactly 224 bytes, no padding.
     pub fn to_bytes(&self) -> [u8; FEATURE_VECTOR_BYTES] {
         let mut buf = Vec::with_capacity(FEATURE_VECTOR_BYTES);
 
@@ -205,6 +208,8 @@ impl FeatureVector {
             .expect("write fingerprint_diversity");
         buf.write_f64::<LittleEndian>(self.is_warmup)
             .expect("write is_warmup");
+        buf.write_f64::<LittleEndian>(self.loss_ratio)
+            .expect("write loss_ratio");
 
         // Serialize dominant_ip as 16 bytes (IPv6 or IPv6-mapped IPv4 address)
         let ip_v6 = match self.dominant_ip {
@@ -375,6 +380,7 @@ mod tests {
             ttl_variance: 3.7,
             fingerprint_diversity: 0.44,
             is_warmup: 0.0,
+            loss_ratio: 0.07,
             dominant_ip: std::net::IpAddr::V4(std::net::Ipv4Addr::new(192, 168, 1, 4)),
             victim_ip:   std::net::IpAddr::V4(std::net::Ipv4Addr::new(10, 0, 0, 3)),
         }
@@ -385,7 +391,7 @@ mod tests {
     fn serialised_size_is_correct() {
         let bytes = sample_fv().to_bytes();
         assert_eq!(bytes.len(), FEATURE_VECTOR_BYTES);
-        assert_eq!(FEATURE_VECTOR_BYTES, 216);
+        assert_eq!(FEATURE_VECTOR_BYTES, 224);
     }
 
     /// The frame header carries the magic, the version and the payload length.
@@ -432,6 +438,7 @@ mod tests {
         let ttl_variance          = cur.read_f64::<LittleEndian>().unwrap();
         let fingerprint_diversity = cur.read_f64::<LittleEndian>().unwrap();
         let is_warmup             = cur.read_f64::<LittleEndian>().unwrap();
+        let loss_ratio            = cur.read_f64::<LittleEndian>().unwrap();
 
         let mut ip_bytes = [0u8; 16];
         std::io::Read::read_exact(&mut cur, &mut ip_bytes).unwrap();
@@ -464,6 +471,7 @@ mod tests {
         assert!((ttl_variance          - 3.7 ).abs() < 1e-9);
         assert!((fingerprint_diversity - 0.44).abs() < 1e-9);
         assert!((is_warmup             - 0.0 ).abs() < 1e-9);
+        assert!((loss_ratio            - 0.07).abs() < 1e-9);
         assert_eq!(dominant_ip, std::net::IpAddr::V6(std::net::Ipv4Addr::new(192, 168, 1, 4).to_ipv6_mapped()));
         assert_eq!(victim_ip, std::net::IpAddr::V6(std::net::Ipv4Addr::new(10, 0, 0, 3).to_ipv6_mapped()));
     }

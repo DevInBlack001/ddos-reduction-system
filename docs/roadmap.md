@@ -186,7 +186,12 @@ poisoning happens before the hash. Each milestone adds its own
 - **V12, loss-aware rate and entropy correction.** Measures receive-path
   packet loss (free from libpcap's `pcap_stats()`, a small new per-CPU
   counter for the kernel backend) and uses it to down-weight lossy windows
-  and correct the measured rate upward. Not started.
+  and correct the measured rate upward. Built: the libpcap backend reads
+  `pcap_stats()`, the kernel backend measures the share of packets missing from
+  its source histogram, the rate is scaled up (`--loss-max-correction`), and a
+  window over `--loss-quarantine-ratio` skips the entropy check and the baseline
+  update. The loss ratio is on the wire (version 3) and the dashboard. See
+  [detection.md](detection.md#receive-path-loss).
 - **V13, attacker-resistant source counting.** Replaces `SOURCES`'s exact
   hash map with a Count-Min Sketch plus a heavy-hitter structure, so a
   randomized-source flood degrades gracefully instead of hitting a hard

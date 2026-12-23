@@ -9,8 +9,8 @@ Stage 1 serialises a feature vector and sends it over a Unix domain socket at
 `/run/ddos_stage1/stage1.sock`. It reports when a window is flagged, and on a
 heartbeat otherwise so a quiet target keeps updating.
 
-Each message is an 8 byte frame header followed by a 216 byte payload, little
-endian. The header carries the marker `FLOD`, the protocol version (2) and the
+Each message is an 8 byte frame header followed by a 224 byte payload, little
+endian. The header carries the marker `FLOD`, the protocol version (3) and the
 payload length, so Stage 2 can tell a sensor from another release or another
 program apart from a valid one. A frame with a wrong marker, version or length
 is refused and the connection is closed with a log line naming the cause. Any
@@ -19,8 +19,8 @@ change to the field table raises the version.
 | Offset | Size | Field | Description |
 |-|-|-|-|
 | 0 | 4 | `magic` | The bytes `FLOD` |
-| 4 | 2 | `version` | Protocol version, `u16` (2 in this release) |
-| 6 | 2 | `length` | Payload length in bytes, `u16` (216) |
+| 4 | 2 | `version` | Protocol version, `u16` (3 in this release) |
+| 6 | 2 | `length` | Payload length in bytes, `u16` (224) |
 
 The payload offsets below start at the first byte after this header.
 
@@ -49,10 +49,11 @@ The payload offsets below start at the first byte after this header.
 | 160 | 8 | `ttl_variance` | Variance of TTL / hop limit values, V7 |
 | 168 | 8 | `fingerprint_diversity` | Shannon entropy of TCP SYN fingerprint buckets, V7 |
 | 176 | 8 | `is_warmup` | `1.0` if this window's mean/sigma are still from Stage 1's warm-up period, `0.0` otherwise, V7 |
-| 184 | 16 | `dominant_ip` | Busiest source, IPv6 or mapped IPv4 |
-| 200 | 16 | `victim_ip` | The protected host this window describes |
+| 184 | 8 | `loss_ratio` | Share of the window's packets lost on the receive path, 0.0 to 1.0. `ewma_rate` is already scaled up for it, V12 |
+| 192 | 16 | `dominant_ip` | Busiest source, IPv6 or mapped IPv4 |
+| 208 | 16 | `victim_ip` | The protected host this window describes |
 
-Python unpacks it with `struct.unpack('<23d16s16s', data)`.
+Python unpacks it with `struct.unpack('<24d16s16s', data)`.
 
 ## V7: The Warm-up Flag
 

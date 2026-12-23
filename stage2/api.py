@@ -151,6 +151,7 @@ def get_state(target: Optional[str] = None):
             "victim_ip": target,
             "egress_rate": None,
             "drop_ratio": None,
+            "loss_ratio": 0.0,
             "proto_tcp": 1.0,
             "proto_udp": 0.0,
             "proto_icmp": 0.0,

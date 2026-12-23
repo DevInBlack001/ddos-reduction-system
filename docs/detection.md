@@ -466,6 +466,27 @@ never triggering the drift path, while a separate, much smaller
 deviation on another protected host converged and was accepted as drift
 within 20 windows.
 
+## Receive Path Loss
+
+A window measured while the sensor was missing packets reads low. Stage 1
+measures the loss and uses it in two ways.
+
+The libpcap backend reads `pcap_stats()` about once a second and takes the
+packets the kernel dropped before user space read them. The kernel backend
+sees every packet at XDP, so its loss is the share of a window's packets
+whose source never reached the source histogram (the histogram was full).
+
+- The window rate is scaled up by `1 / (1 - loss)`, capped by
+  `--loss-max-correction` (default 4.0; 1.0 turns the correction off).
+- A window losing more than `--loss-quarantine-ratio` (default 0.10; 1.0 turns
+  it off) skips the entropy check and does not update the baseline, because a
+  thinned sample gives an unreliable entropy and would pull the baseline.
+
+Both defaults are starting points, not measured optima. The loss share travels
+to Stage 2 as `loss_ratio` (wire version 3), appears on the dashboard as
+Receive Loss, and is logged per window at debug level as `loss=`. It is not a
+classifier feature.
+
 ## Baseline Persistence
 
 **File:** `stage1/src/persistence.rs`

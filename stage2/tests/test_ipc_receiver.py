@@ -548,7 +548,7 @@ class WindowErrorTests(unittest.TestCase):
 
 
 class FrameHeaderTests(unittest.TestCase):
-    def header(self, magic=b"FLOD", version=2, length=216):
+    def header(self, magic=b"FLOD", version=3, length=224):
         import struct
         return struct.pack(config.FRAME_HEADER_FORMAT, magic, version, length)
 
@@ -570,7 +570,7 @@ class FrameHeaderTests(unittest.TestCase):
 
     def test_the_header_is_eight_bytes_and_the_payload_unchanged(self):
         self.assertEqual(config.FRAME_HEADER_SIZE, 8)
-        self.assertEqual(config.PAYLOAD_SIZE, 216)
+        self.assertEqual(config.PAYLOAD_SIZE, 224)
 
     def test_reading_exactly_waits_for_split_chunks(self):
         class Chunky:

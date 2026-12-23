@@ -6,6 +6,20 @@ Notable changes to the FLOD System, starting from this file's introduction at
 in this repository's own contribution conventions: a patch bump is a fix, a
 minor bump adds a feature, milestones are numbered separately from tags.
 
+## Unreleased
+
+### Added
+
+- V12, loss-aware rate and entropy correction. Stage 1 measures receive path
+  loss and scales the window rate up for it (`--loss-max-correction`). A window
+  losing more than `--loss-quarantine-ratio` of its packets skips the entropy
+  check and the baseline update. The dashboard shows Receive Loss.
+
+### Changed
+
+- The sensor wire protocol is version 3: the payload is 224 bytes with a
+  `loss_ratio` field after `is_warmup`. Update Stage 1 and Stage 2 together.
+
 ## 2.0.2, 2026-12-23
 
 ### Fixed
