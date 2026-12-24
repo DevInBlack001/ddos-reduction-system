@@ -28,9 +28,11 @@ import enforcement
 import alerts
 import playbooks
 from latency import LatencyStats
-from portable_features import PORTABLE_COLS, rate_z_floor_fraction_from_env
+from portable_features import (PORTABLE_COLS, portable_values, rate_floor_pps_from_env,
+                               rate_z_floor_fraction_from_env)
 
 PORTABLE_RATE_Z_FLOOR_FRACTION = rate_z_floor_fraction_from_env()
+PORTABLE_RATE_FLOOR_PPS = rate_floor_pps_from_env()
 
 
 # Track which capture files have already logged the size-cap warning, so we
@@ -672,13 +674,13 @@ def run_ipc_receiver():
                         # skip is: a bad divisor here must skip
                         # classification for this window, not crash the
                         # receiver loop.
-                        if mean_r > 0 and sigma_r > 0 and sigma_h > 0:
-                            sigma_eff = max(sigma_r, PORTABLE_RATE_Z_FLOOR_FRACTION * mean_r)
+                        derived = portable_values(
+                            ewma_rate, mean_r, sigma_r, entropy, mean_h, sigma_h,
+                            PORTABLE_RATE_Z_FLOOR_FRACTION, PORTABLE_RATE_FLOOR_PPS)
+                        if derived is not None:
                             features_df = pd.DataFrame([[
                                 proto_ratio, dominant_ip_ratio, source_port_entropy,
-                                ttl_variance, fingerprint_diversity,
-                                (ewma_rate - mean_r) / sigma_eff, ewma_rate / mean_r,
-                                (entropy - mean_h) / sigma_h,
+                                ttl_variance, fingerprint_diversity, *derived,
                             ]], columns=PORTABLE_COLS)
                     else:
                         features_df = pd.DataFrame([[

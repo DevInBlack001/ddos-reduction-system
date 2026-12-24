@@ -6,6 +6,7 @@ import csv
 import os
 import time
 import unittest
+from unittest import mock
 import fcntl
 
 import numpy as np
@@ -184,6 +185,58 @@ class ProcessCaptureFileSkipsDegenerateRowsTests(unittest.TestCase):
         with open(self.labeled_path, newline="") as f:
             labeled_rows = list(csv.reader(f))
         self.assertEqual(len(labeled_rows), 2)  # header + the one genuine labeled row
+
+
+class ScoringUsesTheFeatureSetTheModelsWereTrainedOnTests(unittest.TestCase):
+    """Models trained on the portable set were rejected for the 14 column local
+    frame, so nothing was ever labeled (24 Dec 2026, gateway)."""
+
+    class _StrictModel:
+        classes_ = np.array([0, 1, 2])
+
+        def __init__(self, expected_columns):
+            self.expected = expected_columns
+            self.seen = None
+
+        def predict_proba(self, features_df):
+            if list(features_df.columns) != list(self.expected):
+                raise ValueError(f"expected {self.expected}, got {list(features_df.columns)}")
+            self.seen = features_df
+            return np.array([[0.01, 0.02, 0.97]] * len(features_df))
+
+    HEADER = auto_label.BASE_CSV_HEADER
+    ROW = ["0.9", "20.0", "0.9", "20.0", "0.1", "7.1", "1.0", "0.1", "0.9", "0.1", "0.1", "1000000.0", ""]
+
+    def score(self, feature_set, rows):
+        from portable_features import PORTABLE_COLS
+        columns = PORTABLE_COLS if feature_set == "portable" else auto_label.FEATURE_COLS
+        model = self._StrictModel(columns)
+        with mock.patch.object(config, "FEATURE_SET", feature_set):
+            result = auto_label._score_rows(rows, self.HEADER, model, model, [time.time(), time.time()])
+        return result, model
+
+    def test_a_portable_model_is_scored_on_the_portable_columns(self):
+        (kept, labeled, corrupt), model = self.score("portable", [list(self.ROW)])
+        self.assertEqual(len(labeled), 1)
+        self.assertEqual(len(kept), 0)
+
+    def test_a_local_model_is_scored_on_the_local_columns(self):
+        (kept, labeled, corrupt), model = self.score("local", [list(self.ROW)])
+        self.assertEqual(len(labeled), 1)
+
+    def test_a_row_with_no_portable_features_stays_where_it_is(self):
+        flat = list(self.ROW)
+        flat[self.HEADER.index("sigma_r")] = "0.0"
+        (kept, labeled, corrupt), model = self.score("portable", [flat])
+        self.assertEqual(len(labeled), 0)
+        self.assertEqual(len(kept), 1)
+
+    def test_a_quiet_target_gets_the_same_rate_ratio_as_in_training(self):
+        quiet = list(self.ROW)
+        quiet[self.HEADER.index("mean_r")] = "0.2"
+        quiet[self.HEADER.index("ewma_rate")] = "3.0"
+        _, model = self.score("portable", [quiet])
+        self.assertAlmostEqual(float(model.seen["rate_ratio"][0]), 3.0 / 1.0)
 
 
 class TrimCsvRowsTests(unittest.TestCase):
