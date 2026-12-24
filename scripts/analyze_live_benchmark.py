@@ -76,6 +76,10 @@ def phase_info(name):
     """
     if name in PHASE_ORDER:
         return True, name in ATTACK_PHASES, name in FRESH_ATTACK_PHASES, None
+    if name == "pathshift_normal_flashcrowd":
+        return True, False, False, None
+    if name == "pathshift_attacker":
+        return True, True, True, "pathshift"
     if LIMIT_RE.match(name):
         return True, True, False, None
     m = SWEEP_RE.match(name)

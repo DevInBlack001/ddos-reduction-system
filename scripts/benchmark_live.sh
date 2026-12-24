@@ -103,6 +103,10 @@ source "$CONFIG"
 : "${REMOTE_DIR:=/root/.flod_benchmark}"
 : "${ATTACK_SWEEP_SECS:=0}"
 : "${TYPE_GAP_SECS:=30}"
+: "${PATH_SHIFT_SECS:=0}"
+PATH_SHIFT_APPLIED=0
+: "${PATH_SHIFT_NETEM:=delay 40ms 10ms loss 0.5%}"
+: "${PATH_SHIFT_IFACE:=eth0}"
 : "${ATTACK_SOURCE_FILE:=}"
 : "${ATTACK_SOURCES_MIN:=30}"
 : "${ATTACK_SOURCES_MAX:=40}"
@@ -177,6 +181,9 @@ validate_config() {
         check_value "$name" "${!name}" '^[0-9]{1,6}$'
     done
     [ "$CALIBRATE_WINDOWS" -ge 2 ] || config_error "CALIBRATE_WINDOWS must be at least 2"
+    check_value PATH_SHIFT_SECS "$PATH_SHIFT_SECS" '^[0-9]{1,6}$'
+    check_value PATH_SHIFT_NETEM "$PATH_SHIFT_NETEM" '^[a-z0-9 .%]{1,80}$'
+    check_value PATH_SHIFT_IFACE "$PATH_SHIFT_IFACE" '^[a-z0-9]{1,15}$'
     for name in ATTACK_SWEEP_SECS TYPE_GAP_SECS ATTACK_SOURCES_MIN ATTACK_SOURCES_MAX; do
         check_value "$name" "${!name}" '^[0-9]{1,6}$'
     done
@@ -745,6 +752,7 @@ cleanup() {
         stop_normal >/dev/null 2>&1
         stop_flashcrowd >/dev/null 2>&1
         stop_attack >/dev/null 2>&1
+        path_shift_remove
         [ -z "$LIMIT_STEPS_PPS" ] || stop_limit_generators >/dev/null 2>&1
         stop_latency_probe >/dev/null 2>&1
         stop_client_probe >/dev/null 2>&1
@@ -798,6 +806,55 @@ stop_all_generators() {
     if [ "$attack_on" -eq 1 ]; then stop_attack; fi
     normal_on=0; flashcrowd_on=0; attack_on=0
     RUNNING_NORMAL=""; RUNNING_FLASHCROWD=""; RUNNING_ATTACK=""
+}
+
+# Network path shift: delay, jitter and loss applied to the generator hosts' own
+# interfaces (never the gateway's capture interface, where tc breaks the
+# sensor's packet counting). Normal with Flash Crowd, then an attack, each
+# measured under the shift. The shaping is always removed afterwards.
+path_shift_hosts() {
+    local seen="" h k
+    for class in NORMAL FLASHCROWD ATTACK; do
+        h=$(get_var "${class}_HOST"); k=$(get_var "${class}_SSH_KEY")
+        case " $seen " in *" $h "*) continue ;; esac
+        seen="$seen $h"
+        printf '%s %s\n' "$h" "$k"
+    done
+}
+
+path_shift_apply() {
+    local h k
+    while read -r h k; do
+        run_remote "$h" "$k" "tc qdisc replace dev $PATH_SHIFT_IFACE root netem $PATH_SHIFT_NETEM" \
+            || { log "netem failed on $h"; return 1; }
+        PATH_SHIFT_APPLIED=1
+    done < <(path_shift_hosts)
+}
+
+path_shift_remove() {
+    local h k
+    [ "$PATH_SHIFT_APPLIED" -eq 1 ] || return 0
+    while read -r h k; do
+        run_remote "$h" "$k" "tc qdisc del dev $PATH_SHIFT_IFACE root 2>/dev/null; true" >/dev/null 2>&1
+    done < <(path_shift_hosts)
+    PATH_SHIFT_APPLIED=0
+}
+
+run_path_shift() {
+    log "--- Network path shift: netem $PATH_SHIFT_NETEM on $PATH_SHIFT_IFACE of the generator hosts ---"
+    stop_all_generators
+    mark_phase "gap_path_shift"
+    $GW_SSH "$HELPER_REMOTE reset-enforcement $STAGE2_UNIT $BLOCKLIST_SET $RATELIMIT_SET" >/dev/null 2>&1
+    sleep "$TYPE_GAP_SECS"
+    if ! path_shift_apply; then path_shift_remove; return 0; fi
+    goto_phase "pathshift_normal_flashcrowd" 1 1 0
+    log "Observing Normal and Flash Crowd under the shift for ${PATH_SHIFT_SECS}s..."
+    sleep "$PATH_SHIFT_SECS"
+    goto_phase "pathshift_attacker" 0 0 1
+    log "Observing the attack under the shift for ${PATH_SHIFT_SECS}s..."
+    sleep "$PATH_SHIFT_SECS"
+    stop_all_generators
+    path_shift_remove
 }
 
 # One pair of phases per attack type, so every type is measured on every run
@@ -966,6 +1023,8 @@ run_session() {
         echo "flashcrowd_variants=$(get_var FLASHCROWD_VARIANTS default)"
         echo "attack_variants=$(get_var ATTACK_VARIANTS default)"
         echo "attack_sweep_secs=$ATTACK_SWEEP_SECS"
+        echo "path_shift_secs=$PATH_SHIFT_SECS"
+        echo "path_shift_netem=$PATH_SHIFT_NETEM"
         echo "calibrate=$CALIBRATE"
         echo "probe_target=$LATENCY_PROBE_TARGET"
         echo "probe_clock_offset_secs=$PROBE_CLOCK_OFFSET"
@@ -1013,6 +1072,10 @@ run_session() {
 
     if [ "$ATTACK_SWEEP_SECS" -gt 0 ] && [ -n "$(get_var ATTACK_SWEEP_VARIANTS "$(get_var ATTACK_VARIANTS)")" ]; then
         run_attack_sweep
+    fi
+
+    if [ "$PATH_SHIFT_SECS" -gt 0 ]; then
+        run_path_shift
     fi
 
     run_limit_ladder

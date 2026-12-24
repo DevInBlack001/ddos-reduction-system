@@ -571,3 +571,12 @@ class CalibrationSpreadTests(unittest.TestCase):
         self.assertEqual(spread["10.0.0.5"]["runs"], 2)
         self.assertEqual(spread["10.0.0.5"]["flagged"], (0.0, 40.0))
         self.assertEqual(spread["10.0.0.5"]["rate_floor"], (3.9, 6.0))
+
+
+class PathShiftPhaseTests(unittest.TestCase):
+    def test_the_benign_path_shift_phase_is_known_and_not_an_attack(self):
+        self.assertEqual(bench.phase_info("pathshift_normal_flashcrowd"), (True, False, False, None))
+
+    def test_the_attack_path_shift_phase_starts_from_off(self):
+        known, is_attack, fresh, _ = bench.phase_info("pathshift_attacker")
+        self.assertTrue(known and is_attack and fresh)
