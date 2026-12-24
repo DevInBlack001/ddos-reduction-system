@@ -277,14 +277,14 @@ def main():
 
         CANDIDATE_MAX_LEAF_NODES = resolve_candidate_max_leaf_nodes(model_out)
         # One candidate means no sweep is running, so the score only feeds the
-        # promotion gate and uses a capped sample of held out sessions.
+        # promotion gate and uses a random sample of held out sessions.
         scored_sessions = eligible_sessions
         if len(CANDIDATE_MAX_LEAF_NODES) == 1:
             scored_sessions = hyperparam_cache.sample_sessions(df, eligible_sessions, LABEL_COL)
             if len(scored_sessions) < len(eligible_sessions):
                 sampled_folds = len(scored_sessions)
                 print(f"[+] Scoring {len(scored_sessions)} of {len(eligible_sessions)} held out "
-                      "sessions (FLOD_LOSO_MAX_FOLDS=0 scores all).")
+                      "sessions (FLOD_LOSO_FOLD_FRACTION=1 scores all).")
 
         candidates = []  # (max_leaf_nodes, overall_acc, fold_true, fold_pred)
         for max_leaf_nodes in CANDIDATE_MAX_LEAF_NODES:

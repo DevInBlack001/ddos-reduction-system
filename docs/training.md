@@ -800,11 +800,13 @@ sessions, a RandomForest retrain took 6h26m for the full 11 depth sweep and
 sweep and 13 minutes with a cached leaf count of 7. The Isolation Forest
 sweep took seconds both ways.
 
-Since 1.13.0 that scoring uses at most `FLOD_LOSO_MAX_FOLDS` held out
-sessions (default 100, 0 for all, or `scripts/train.sh --max-folds`), which
+Since 1.13.0 that scoring uses a sample of the held out sessions, which
 brought the RandomForest run to 6 minutes 30 seconds on the same 771
-sessions. The sample is proportional per label and stable as captures are
-added. Its accuracy differs from the full evaluation by a few points (on the
+sessions with a 100 session cap. The sample is now a share of each label's
+sessions, `FLOD_LOSO_FOLD_FRACTION` (default 0.5, 1 for all, or
+`scripts/train.sh --fold-fraction`), drawn at random on every run. The run
+prints its seed, and `FLOD_LOSO_SEED` repeats a draw. `FLOD_LOSO_MAX_FOLDS`
+stays as an optional ceiling (0, the default, means none). Its accuracy differs from the full evaluation by a few points (on the
 lab set one sample gave 0.937 and another 0.888 against 0.916 for all 771
 sessions), so the gate does not decide on a sampled figure that lies within
 `FLOD_GATE_SAMPLE_MARGIN` (default 0.04, a starting point) of the floor or of

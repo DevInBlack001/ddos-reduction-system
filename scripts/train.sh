@@ -43,8 +43,11 @@ Options:
   -c, --csv <PATH>          Training CSV                 [default: $CSV_PATH]
   -w, --which <rf|if|sm|both|all>  Which model(s) to train [default: $WHICH]
   -y, --defaults            Accept every default, ask nothing
-  -m, --max-folds <N>       Held out sessions a cached retrain scores, 0 for all
-                            [default: 100, sets FLOD_LOSO_MAX_FOLDS]
+  -f, --fold-fraction <F>   Share of held out sessions a cached retrain scores,
+                            drawn at random each run, 1 for all
+                            [default: 0.5, sets FLOD_LOSO_FOLD_FRACTION]
+  -m, --max-folds <N>       Optional ceiling on those sessions, 0 for none
+                            [default: 0, sets FLOD_LOSO_MAX_FOLDS]
   -h, --help                Show this message
 
 EOF
@@ -54,6 +57,7 @@ while [[ $# -gt 0 ]]; do
     case "$1" in
         -c|--csv)       CSV_PATH="$2"; shift 2 ;;
         -w|--which)     WHICH="$2"; shift 2 ;;
+        -f|--fold-fraction) export FLOD_LOSO_FOLD_FRACTION="$2"; shift 2 ;;
         -m|--max-folds) export FLOD_LOSO_MAX_FOLDS="$2"; shift 2 ;;
         -y|--defaults)  ASSUME_DEFAULTS=true; shift ;;
         -h|--help)      usage; exit 0 ;;

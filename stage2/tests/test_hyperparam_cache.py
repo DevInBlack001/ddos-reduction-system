@@ -63,51 +63,61 @@ class SampleFoldsTests(unittest.TestCase):
                 sid += 1
         return out
 
-    def test_fewer_sessions_than_the_cap_are_all_kept(self):
-        labels = self.labels(5, 5, 5)
-        self.assertEqual(hyperparam_cache.sample_folds(labels, 100), sorted(labels))
-
-    def test_zero_cap_keeps_every_session(self):
+    def test_a_fraction_of_one_keeps_every_session(self):
         labels = self.labels(50, 50, 50)
-        self.assertEqual(hyperparam_cache.sample_folds(labels, 0), sorted(labels))
+        self.assertEqual(hyperparam_cache.sample_folds(labels, 1.0), sorted(labels))
 
-    def test_a_capped_sample_stays_near_the_cap(self):
-        picked = hyperparam_cache.sample_folds(self.labels(300, 300, 171), 100)
-        self.assertLessEqual(len(picked), 103)
-        self.assertGreaterEqual(len(picked), 97)
+    def test_the_sample_is_the_requested_share_of_the_sessions(self):
+        picked = hyperparam_cache.sample_folds(self.labels(300, 300, 171), 0.25, seed=1)
+        self.assertGreaterEqual(len(picked), 191)
+        self.assertLessEqual(len(picked), 194)
 
     def test_each_label_keeps_its_share_and_at_least_one_fold(self):
         labels = self.labels(2, 700, 69)
-        picked = hyperparam_cache.sample_folds(labels, 50)
+        picked = hyperparam_cache.sample_folds(labels, 0.1, seed=2)
         counts = {l: sum(1 for s in picked if labels[s] == l) for l in (0, 1, 2)}
         self.assertGreaterEqual(counts[0], 1)
         self.assertGreater(counts[1], counts[2])
 
-    def test_a_chosen_session_stays_chosen_when_more_sessions_arrive(self):
-        labels = {float(i): i % 3 for i in range(600)}
-        before = set(hyperparam_cache.sample_folds(labels, 60))
-        grown = dict(labels)
-        grown.update({float(i): i % 3 for i in range(600, 660)})
-        after = set(hyperparam_cache.sample_folds(grown, 60))
-        self.assertGreaterEqual(len(before & after), 50)
+    def test_a_ceiling_limits_the_sample_after_the_fraction(self):
+        picked = hyperparam_cache.sample_folds(self.labels(300, 300, 171), 0.5, max_folds=100, seed=3)
+        self.assertLessEqual(len(picked), 103)
 
-    def test_the_same_sessions_give_the_same_sample(self):
+    def test_the_same_seed_repeats_the_draw(self):
         labels = self.labels(40, 80, 40)
-        self.assertEqual(hyperparam_cache.sample_folds(labels, 30),
-                         hyperparam_cache.sample_folds(dict(labels), 30))
+        self.assertEqual(hyperparam_cache.sample_folds(labels, 0.5, seed=7),
+                         hyperparam_cache.sample_folds(dict(labels), 0.5, seed=7))
 
-    def test_the_cap_comes_from_the_environment_with_a_default(self):
-        old = os.environ.pop("FLOD_LOSO_MAX_FOLDS", None)
+    def test_different_seeds_draw_different_sessions(self):
+        labels = self.labels(100, 100, 100)
+        self.assertNotEqual(hyperparam_cache.sample_folds(labels, 0.5, seed=1),
+                            hyperparam_cache.sample_folds(labels, 0.5, seed=2))
+
+    def test_the_draw_is_not_the_first_sessions(self):
+        labels = self.labels(100, 100, 100)
+        picked = hyperparam_cache.sample_folds(labels, 0.5, seed=4)
+        self.assertNotEqual(picked, sorted(labels)[:len(picked)])
+
+    def test_the_settings_come_from_the_environment_with_defaults(self):
+        names = ("FLOD_LOSO_FOLD_FRACTION", "FLOD_LOSO_MAX_FOLDS", "FLOD_LOSO_SEED")
+        old = {n: os.environ.pop(n, None) for n in names}
         try:
-            self.assertEqual(hyperparam_cache.resolve_max_folds(), hyperparam_cache.DEFAULT_MAX_FOLDS)
+            self.assertEqual(hyperparam_cache.resolve_fold_fraction(), hyperparam_cache.DEFAULT_FOLD_FRACTION)
+            self.assertEqual(hyperparam_cache.resolve_max_folds(), 0)
+            os.environ["FLOD_LOSO_FOLD_FRACTION"] = "0.25"
             os.environ["FLOD_LOSO_MAX_FOLDS"] = "40"
+            os.environ["FLOD_LOSO_SEED"] = "9"
+            self.assertEqual(hyperparam_cache.resolve_fold_fraction(), 0.25)
             self.assertEqual(hyperparam_cache.resolve_max_folds(), 40)
-            os.environ["FLOD_LOSO_MAX_FOLDS"] = "junk"
-            self.assertEqual(hyperparam_cache.resolve_max_folds(), hyperparam_cache.DEFAULT_MAX_FOLDS)
+            self.assertEqual(hyperparam_cache.resolve_seed(), 9)
+            os.environ["FLOD_LOSO_FOLD_FRACTION"] = "junk"
+            self.assertEqual(hyperparam_cache.resolve_fold_fraction(), hyperparam_cache.DEFAULT_FOLD_FRACTION)
         finally:
-            os.environ.pop("FLOD_LOSO_MAX_FOLDS", None)
-            if old is not None:
-                os.environ["FLOD_LOSO_MAX_FOLDS"] = old
+            for n, v in old.items():
+                os.environ.pop(n, None)
+                if v is not None:
+                    os.environ[n] = v
+
 
 
 if __name__ == "__main__":
