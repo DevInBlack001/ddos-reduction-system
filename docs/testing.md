@@ -28,7 +28,7 @@ cd stage1
 cargo test
 ```
 
-78 tests across the online variance accumulator, the smoothed rate, entropy,
+105 tests across the online variance accumulator, receive path loss, the smoothed rate, entropy,
 IPC serialisation, baseline persistence, victim target and exclusion
 matching, the kernel backend's address
 handling, the analysis loop, and the relative rate sigma floor
@@ -56,7 +56,7 @@ cd stage2
 python3 -m unittest discover -s tests -t tests -q
 ```
 
-702 tests across the model registry, retrain trigger and training merge ledger
+921 tests across the model registry, retrain trigger and training merge ledger
 (`test_model_registry.py`, `test_training_ledger.py`), storage, configuration, request models, the database schema,
 the audit writers, enforcement, authentication, the three capture CSV writers
 (Anomalous, cold start, and DDoS), the Auto Label review queue and its paging,
