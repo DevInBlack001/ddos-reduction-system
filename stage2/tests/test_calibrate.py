@@ -59,3 +59,17 @@ class BuildFlagsTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class WindowLineFormatTests(unittest.TestCase):
+    TAIL = "μ_r=16736.76 σ_r=1922.18 (active=4016.82) | μ_h=0.9373 σ_h=0.0171 (active=0.3263) | cooldown=0"
+
+    def test_a_window_line_with_a_loss_field_is_read(self):
+        line = "Window #60[victim=192.0.2.20]: r=35997.08 pps | h=0.9640 bits | loss=0.016 | " + self.TAIL
+        by_ip = calibrate.parse_windows(line)[0]
+        self.assertEqual(len(by_ip["192.0.2.20"]), 1)
+
+    def test_a_window_line_without_a_loss_field_is_still_read(self):
+        line = "Window #60[victim=192.0.2.20]: r=35997.08 pps | h=0.9640 bits | " + self.TAIL
+        by_ip = calibrate.parse_windows(line)[0]
+        self.assertEqual(len(by_ip["192.0.2.20"]), 1)
