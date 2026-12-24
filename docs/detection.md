@@ -482,6 +482,14 @@ whose source never reached the source histogram (the histogram was full).
   it off) skips the entropy check and does not update the baseline, because a
   thinned sample gives an unreliable entropy and would pull the baseline.
 
+The libpcap loss is read for the whole interface, because a dropped packet is
+never parsed and has no source to attribute it to. Every target on that
+interface therefore gets the same loss figure, which is an unbiased estimate
+of the loss each one saw (the capture filter selects only protected traffic).
+`--pcap-buffer-kib` (default 131072) sets the libpcap buffer; a small value
+such as 64 forces drops, which is how `scripts/validate_v12_loss.sh` exercises
+the libpcap path.
+
 Both defaults are starting points, not measured optima. The loss share travels
 to Stage 2 as `loss_ratio` (wire version 3), appears on the dashboard as
 Receive Loss, and is logged per window at debug level as `loss=`. It is not a

@@ -211,6 +211,7 @@ entries:
     group: validate
     kind: script
     command: scripts/validate_v12_loss.sh
+    outputs: [benchmark-live-results/v12_loss_windows.csv]
     needs: [gateway, attacker]
     dangerous: true
   - id: validate-training-data-trust

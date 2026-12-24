@@ -15,8 +15,10 @@
 #   2. Kernel backend with --max-sources 8: the histogram fills, so windows
 #      must report loss above the quarantine ratio.
 #   3. Kernel backend with --max-sources 8 and the correction off.
-#   4. libpcap backend: the status line must carry the kernel's received and
-#      dropped counters, and received must grow while the flood runs.
+#   4. libpcap backend with the default buffer: the status line must carry the
+#      kernel's received and dropped counters, and received must grow while
+#      the flood runs.
+#   5. libpcap backend with --pcap-buffer-kib 64, to force real drops.
 #
 # Checks, each PASS or FAIL:
 #   1. No window reaches the quarantine ratio (0.10) with the default map sizes.
@@ -29,7 +31,9 @@
 #   5. The mean rate of lossy windows is more than 1.3 times what the same
 #      flood reads with --loss-max-correction 1.0 (correction off).
 #   6. The libpcap status line reports received packets, and they grow.
-#   7. Stage 2 accepts the version 3 frames (no refused frame in its log).
+#   7. A 64 KiB libpcap buffer makes the kernel drop packets, the dropped
+#      counter grows, and the windows report that loss.
+#   8. Stage 2 accepts the version 3 frames (no refused frame in its log).
 #
 # The service is started again when the script ends.
 #
@@ -82,6 +86,7 @@ run default kernel ""
 run small kernel "--max-sources 8"
 run nocorr kernel "--max-sources 8 --loss-max-correction 1.0"
 run pcap pcap ""
+run pcapdrop pcap "--pcap-buffer-kib 64"
 
 ANALYSIS=$(cat <<'EOF'
 import re, sys, json
@@ -117,17 +122,43 @@ res["lossy_mean_rate"] = (sum(w["r"] for w in lossy.values()) / len(lossy)) if l
 n, _ = windows(sys.argv[1] + "/nocorr.log")
 nl = [w["r"] for w in n.values() if w["loss"] > quarantine]
 res["uncorrected_mean_rate"] = (sum(nl) / len(nl)) if nl else None
-status = [l for l in open(sys.argv[1] + "/pcap.log", errors="replace") if "Capture: status" in l and "kernel_received=" in l]
-recv = [int(re.search(r"kernel_received=(\d+)", l).group(1)) for l in status]
-res["pcap_status_lines"] = len(status)
+def counters(name):
+    status = [l for l in open(sys.argv[1] + "/" + name + ".log", errors="replace") if "Capture: status" in l and "kernel_received=" in l]
+    recv = [int(re.search(r"kernel_received=(\d+)", l).group(1)) for l in status]
+    drop = [int(re.search(r"kernel_dropped=(\d+)", l).group(1)) for l in status if "kernel_dropped=" in l]
+    return recv, drop
+recv, drop = counters("pcap")
+res["pcap_status_lines"] = len(recv)
 res["pcap_received_first"] = recv[0] if recv else None
 res["pcap_received_last"] = recv[-1] if recv else None
+res["pcap_dropped_last"] = drop[-1] if drop else None
+recv2, drop2 = counters("pcapdrop")
+pd, _ = windows(sys.argv[1] + "/pcapdrop.log")
+res["pcapdrop_dropped_last"] = drop2[-1] if drop2 else None
+res["pcapdrop_max_loss"] = max([w["loss"] for w in pd.values()] or [0.0])
+rows = []
+for name in ("default", "small", "nocorr", "pcap", "pcapdrop"):
+    ws, _ = windows(sys.argv[1] + "/" + name + ".log")
+    for (num, victim), w in sorted(ws.items()):
+        rows.append([name, num, victim, w["loss"], w["r"]])
+res["rows"] = rows
 print(json.dumps(res))
 EOF
 )
 
 OUT="$(gw "python3 -I - $WORK" <<<"$ANALYSIS")"
 echo "$OUT"
+
+mkdir -p "$REPO/benchmark-live-results"
+python3 -I -c '
+import csv, json, sys
+rows = json.loads(sys.argv[1]).get("rows", [])
+with open(sys.argv[2], "w", newline="") as fh:
+    w = csv.writer(fh)
+    w.writerow(["run", "window", "victim", "loss", "rate_pps"])
+    w.writerows(rows)
+' "$OUT" "$REPO/benchmark-live-results/v12_loss_windows.csv"
+echo "Per window results written to benchmark-live-results/v12_loss_windows.csv"
 
 field() { python3 -I -c 'import json,sys; v=json.loads(sys.argv[1]).get(sys.argv[2]); print("" if v is None else v)' "$OUT" "$1"; }
 
@@ -155,6 +186,10 @@ pfirst="$(field pcap_received_first)"; plast="$(field pcap_received_last)"
 python3 -I -c 'import sys; sys.exit(0 if sys.argv[1] != "" and int(sys.argv[2]) > int(sys.argv[1]) else 1)' "$pfirst" "$plast"
 result "The libpcap status line reports received packets, and they grow ($pfirst to $plast)" "$?"
 
+pdrop="$(field pcapdrop_dropped_last)"; pmax="$(field pcapdrop_max_loss)"
+python3 -I -c 'import sys; sys.exit(0 if sys.argv[1] != "" and int(sys.argv[1]) > 0 and float(sys.argv[2]) > 0 else 1)' "$pdrop" "$pmax"
+result "A small libpcap buffer drops packets and the windows report the loss ($pdrop dropped, max loss $pmax)" "$?"
+
 restore
 sleep 8
 refused="$(gw "journalctl -u ddos-stage2 --since '$MARK' --no-pager 2>/dev/null | grep -ci 'refus\|wrong protocol\|unexpected version'" || true)"
@@ -162,4 +197,4 @@ refused="$(gw "journalctl -u ddos-stage2 --since '$MARK' --no-pager 2>/dev/null 
 result "Stage 2 accepts the version 3 frames (refused frames in its log: ${refused:-0})" "$?"
 
 echo "$PASS passed, $FAIL failed"
-[ "$FAIL" -eq 0 ] && [ "$PASS" -eq 7 ]
+[ "$FAIL" -eq 0 ] && [ "$PASS" -eq 8 ]

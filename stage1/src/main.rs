@@ -148,6 +148,7 @@ struct CliArgs {
     drift_confirm_windows: u64,
     loss_max_correction:  f64,
     loss_quarantine_ratio: f64,
+    pcap_buffer_kib:      u32,
     /// Kernel map capacities. See `kernel::MapSizes`.
     max_sources:          u32,
     max_flows:            u32,
@@ -202,6 +203,7 @@ impl CliArgs {
         let mut drift_confirm_windows = state::DEFAULT_DRIFT_CONFIRM_WINDOWS;
         let mut loss_max_correction = state::DEFAULT_LOSS_MAX_CORRECTION;
         let mut loss_quarantine_ratio = state::DEFAULT_LOSS_QUARANTINE_RATIO;
+        let mut pcap_buffer_kib = capture::DEFAULT_PCAP_BUFFER_KIB;
         let mut victim_ips: Option<String> = None;
         let mut victim_subnet: Option<String> = None;
         let mut exclude_ips_str: Option<String> = None;
@@ -355,6 +357,11 @@ impl CliArgs {
                     i += 1;
                     loss_quarantine_ratio = parse_positive(args.get(i), "--loss-quarantine-ratio");
                 }
+                "--pcap-buffer-kib" => {
+                    i += 1;
+                    pcap_buffer_kib = u32::try_from(parse_positive_u64(args.get(i), "--pcap-buffer-kib"))
+                        .unwrap_or(u32::MAX);
+                }
                 "--victim-ip" | "--victim-ips" => {
                     i += 1;
                     victim_ips = args.get(i).cloned();
@@ -502,7 +509,7 @@ impl CliArgs {
                emergency_volume_sigma, entropy_k_fallback, rate_sigma_ceiling_ratio, rate_sigma_ceiling_floor,
                outlier_sigma, rate_mean_cap_ratio, rate_mean_cap_floor, cooldown_windows, cooldown_k_factor, peacetime_ewma_weight,
                max_baseline_freeze_windows, welford_max_n, slow_welford_max_n, drift_gap_tolerance, drift_confirm_windows,
-               loss_max_correction, loss_quarantine_ratio,
+               loss_max_correction, loss_quarantine_ratio, pcap_buffer_kib,
                max_targets }
     }
 }
@@ -600,6 +607,9 @@ fn print_usage(bin: &str) {
     eprintln!("                               [default: {}]", crate::welford::MAX_N);
     eprintln!("  --slow-welford-max-n <N>    Recency cap for the slow, always-updating rate/");
     eprintln!("                               entropy accumulator [default: {}]", state::DEFAULT_SLOW_WELFORD_MAX_N);
+    eprintln!("  --pcap-buffer-kib <N>        libpcap capture buffer in KiB; a small value forces");
+    eprintln!("                               kernel drops, which exercises the loss path");
+    eprintln!("                               [default: {}]", capture::DEFAULT_PCAP_BUFFER_KIB);
     eprintln!("  --loss-max-correction <F>    Most the rate is scaled up for packets lost on the");
     eprintln!("                               receive path; 1.0 turns it off");
     eprintln!("                               [default: {}]", state::DEFAULT_LOSS_MAX_CORRECTION);
@@ -763,7 +773,7 @@ fn main() {
 
     // Capture config: BPF filter applied only when --no-filter is not set
     // and victim targets were provided.
-    let cap_cfg = if !args.no_filter
+    let mut cap_cfg = if !args.no_filter
         && let Some(targets) = args.victim_targets.as_ref()
     {
         info!("main: BPF filter enabled for targets: {:?}", targets);
@@ -772,11 +782,12 @@ fn main() {
         log::warn!("main: BPF filter disabled, all traffic will be processed (dev mode only)");
         CaptureConfig::for_test(&args.interface)
     };
+    cap_cfg.buffer_kib = args.pcap_buffer_kib;
 
     // The egress side is optional, and uses the same filter as ingress:
     // what matters is traffic headed to a protected host on either side.
     let egress_cap_cfg = args.egress_interface.as_ref().map(|iface| {
-        if !args.no_filter
+        let mut c = if !args.no_filter
             && let Some(targets) = args.victim_targets.as_ref()
         {
             CaptureConfig::for_targets(iface, targets, capture::Direction::Egress)
@@ -784,7 +795,9 @@ fn main() {
             let mut c = CaptureConfig::for_test(iface);
             c.direction = capture::Direction::Egress;
             c
-        }
+        };
+        c.buffer_kib = args.pcap_buffer_kib;
+        c
     });
 
     let analysis_cfg = AnalysisConfig {
