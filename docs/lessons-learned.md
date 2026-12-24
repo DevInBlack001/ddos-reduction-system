@@ -483,3 +483,18 @@ function on the same inputs.
 
 A model that loads is not proof that every path using it works. Each consumer of
 a feature set needs a test with a model that rejects the wrong columns.
+
+## A run whose phase boundaries stopped being recorded
+
+In the v1.3.0 live benchmark, `phase_boundaries.tsv` stopped recording four
+phases before the run ended, so for most of it nobody can say which phase
+produced which verdict. The totals are intact, but the run cannot serve as a
+detection accuracy result and its phase by phase breakdown cannot be rebuilt
+from what was kept. Every run from 19 Dec 2026 records every phase boundary, and
+the per phase figures are in [benchmark-backends.md](benchmark-backends.md). The
+v1.3.0 write-up stays as a record of what that run measured; see
+[benchmark-live-v1.3.0.md](benchmark-live-v1.3.0.md#system-health-recording-first-run).
+
+A benchmark's own bookkeeping is part of its result. A run that loses its phase
+boundaries part way has lost the thing that made its numbers interpretable, and
+no later analysis can restore it.

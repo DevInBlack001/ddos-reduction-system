@@ -46,15 +46,6 @@ features, so it cannot be replayed; see
 [benchmark-results.md](benchmark-results.md#mendeley-flash-crowd-dataset-assessment).
 Flash Crowd behaviour is measured on the simulated lab environment only.
 
-**The v1.3.0 live benchmark run's phase-by-phase breakdown cannot be
-reconstructed, and is superseded.** `phase_boundaries.tsv` stopped recording
-four phases early in that run, so which phase produced which verdict is not
-known for most of it. The totals stand but that run is not a detection accuracy
-result. Every run from 19 Dec 2026 onward records every phase boundary and
-carries the per phase figures in [benchmark-backends.md](benchmark-backends.md);
-use those. See
-[benchmark-live-v1.3.0.md](benchmark-live-v1.3.0.md#system-health-recording-first-run).
-
 **Network-path-level distribution shift is untested.** The v1.3.0 live
 benchmark's generalization check covers traffic-shape shift (request
 timing, protocol weighting) but not the network path itself: latency,
@@ -136,10 +127,6 @@ reports the Isolation Forest flag rate per phase on the deployed model.
 ## Two benchmark report figures need a different reading
 
 Resolved; see [Lessons Learned](lessons-learned.md#a-verdict-share-above-100-percent). Runs analysed before 24 Dec 2026 (benchmark-backends.md) keep the old counting; rerun the analysis for corrected figures.
-
-## A UDP flood could not degrade even an unprotected victim fixture
-
-Resolved; see [Lessons Learned](lessons-learned.md#a-pure-flood-saturated-ingress-and-still-never-touched-the-victims-own-content).
 
 ## Flash Crowd traffic with per-source TTL diversity is called an attack
 
