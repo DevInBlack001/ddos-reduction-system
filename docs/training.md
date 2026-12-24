@@ -1015,6 +1015,36 @@ removes the setting, and the dashboard then reports "No training CSV is
 configured" and disables Merge. That is the intended behavior for an
 unset path, and it also happens by accident after a plain `update.sh`.
 
+## The first days on a new network
+
+A network with no earlier logs starts with models trained elsewhere and builds its own
+data in place. The steps, in order:
+
+1. **Install.** `scripts/install.sh` downloads and verifies the published portable models
+   (see "Starting models for a fresh install" below). They were trained in the simulated lab
+   environment, so treat their verdicts as a starting point.
+2. **Warm up.** Stage 1 learns each target's own rate and entropy from its live traffic.
+   No dataset is needed, and the first 200 windows of each target take no enforcement action
+   from the models.
+3. **Calibrate.** Run `scripts/calibrate.py --apply --auto-debug` once warm-up has finished
+   on a period of ordinary traffic. It derives the sigma floors from the site's own spread
+   and writes `tuning.env`.
+4. **Review.** Windows the models doubt or call DDoS are appended to `anomalous_capture.csv`
+   and `ddos_capture.csv`. The Auto Label page lists them for a person to label, and rows the
+   two models agree on with confidence are labeled automatically.
+5. **Seed the attack classes, with authorization.** A site that never sees an attack or a
+   surge cannot label either. With the owner's written approval, `lab/campaign` holds the
+   generators this project used (a Locust Normal profile, a Flash Crowd generator, and
+   attack scripts) and `scripts/label_from_benchmark.py` labels the capture from the phase
+   schedule. Run them from a host on the site's network, in a maintenance window, against
+   hosts the site owns.
+6. **Retrain.** The retrain timer fits all three models on the merged set. The first model
+   built on the site's own data replaces the published one only if it passes the promotion
+   gate.
+
+What stays open is the data itself: the site's own DDoS and Flash Crowd rows exist only
+after step 5 or a real event, and the published models carry the site until then.
+
 ## Portable features
 
 The portable set is the default since 1.14.0, and every model is trained on it.

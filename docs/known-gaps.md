@@ -94,46 +94,17 @@ more than one window or the completion state of a flow. Closing this
 needs the wire format and capture backend changes V16 already plans;
 blocked on that milestone rather than open on its own.
 
-**A new institution with no prior logs has nothing to train the first
-models on.** Stage 1's baseline calibration works from zero: warm-up
-learns a target's own rate and entropy from its live traffic starting at
-first boot, and `scripts/calibrate.py` derives sigma floors the same way,
-no prior dataset needed. The RandomForest and Isolation Forest are fit
-offline against a labeled feature CSV, and a fresh deployment has no such
-CSV of its own. It structurally cannot generate the DDoS or Flash Crowd
-rows within any reasonable pilot window: an institution's network will
-not organically produce a real attack or a real surge to label just
-because a sensor is watching. Once a first model exists for a given
-institution, the rest of the pipeline already handles ongoing
-improvement: `anomalous_capture.csv`, confidence gated auto labeling, and
-periodic retraining were all built for that. The open question is where
-the very first labeled DDoS and Flash Crowd rows for a brand new network
-come from.
-
-If the institution already keeps its own traffic logs, those can be
-labeled against that institution's own history, sidestepping the cold
-start for the sessions the logs already cover. Not every institution
-will have logs in a usable form, or logs covering an actual attack or
-surge, so this only closes the gap where it happens to apply. No
-milestone on the roadmap covers this; it depends on a specific
-institution's cooperation, authorization, and possibly hardware to
-generate seed traffic on their network, resources outside the project's
-own lab environment, which is why it sits last.
-
-The portable feature set (`FLOD_FEATURE_SET=portable`) answers the
-other half of this gap: a model trained once on this project's own lab
-traffic is the first model a brand new institution gets, deployed with
-no local training at all, rather than nothing. The CIC-DDoS2019
-zero-shot result above is evidence this first model catches real
-attacks on a network it never saw. `anomalous_capture.csv`, confidence
-gated auto labeling, and periodic retraining then build a real
-local dataset in the background under that protection, for an eventual
-local retrain. The false positive rate on a brand new institution's
-own legitimate traffic is now measured too, by replaying CIC-DDoS2019's
-own benign traffic rather than just its attack traffic: RandomForest
-0.6%, GradientBoosting 1.4%, Isolation Forest 0.5%, on top of attack
-recall of 100.0%, 100.0%, and 30.5%. Full numbers in
-[benchmark-results.md](benchmark-results.md#cic-ddos2019-zero-shot-portability).
+**A new institution with no prior logs starts on published models.** The
+cold start path is documented in
+[training.md](training.md#the-first-days-on-a-new-network): the signed portable
+models, warm-up, calibration, review of doubted windows, seeded attack traffic
+with the owner's authorization, and retraining. The lab cannot supply a second
+institution's traffic, so how well the published models fit another network is
+measured only through the CIC-DDoS2019 zero-shot results (RandomForest 0.6%
+false positives, GradientBoosting 1.4%, Isolation Forest 0.5%; attack recall
+100.0%, 100.0% and 30.5%; see
+[benchmark-results.md](benchmark-results.md#cic-ddos2019-zero-shot-portability)).
+Open until an outside institution runs it.
 
 **The Isolation Forest's attack recall drops under the portable
 feature set.** Held to the same Leave-One-Session-Out standard under
