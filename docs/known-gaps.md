@@ -46,31 +46,23 @@ one attack tool's TCP stack. See [detection.md](detection.md). Closing
 this needs a more topologically varied capture, more lab setup than the
 two gaps above but nothing outside the current lab environment.
 
-**The CIC-DDoS2019 zero-shot benchmark measures attack recall, not
-accuracy, and does not cover Flash Crowd.** No CIC-DDoS2019 benign
-traffic was replayed, only its two attack chunks, so there is no
-external, CIC-sourced false-positive measurement; the RandomForest's
-own LOSO false positive rate on this project's lab data (0.1%) is the
-only false-positive figure that exists for this classifier. Replaying
-some of CIC-DDoS2019's own benign flows is the natural next step and
-has not been done. CIC-DDoS2019 also has no Flash Crowd class, so the
-benchmark only tests Normal-vs-DDoS recall, not whether the models
-still leave a legitimate traffic surge alone on external data. See
-[benchmark-results.md](benchmark-results.md#cic-ddos2019-zero-shot-portability).
-The Mendeley Flash Crowd dataset was assessed as an alternative and
-cannot be replayed: it holds HTTP request logs with no packet level
-features. See
+**CIC-DDoS2019 has no Flash Crowd class.** The zero-shot benchmark covers
+Normal-versus-DDoS only, so it cannot show whether the models leave a legitimate
+surge alone on external data. The CIC benign false positive measurement is done
+(RandomForest 0.6%, GradientBoosting 1.4%, Isolation Forest 0.5%; see
+[benchmark-results.md](benchmark-results.md#cic-ddos2019-zero-shot-portability)).
+The Mendeley Flash Crowd dataset holds HTTP request logs with no packet level
+features, so it cannot be replayed; see
 [benchmark-results.md](benchmark-results.md#mendeley-flash-crowd-dataset-assessment).
+Flash Crowd behaviour is measured on the simulated lab environment only.
 
 **The v1.3.0 live benchmark run's phase-by-phase breakdown cannot be
-reconstructed.** `benchmark_live.sh`'s own phase tracking stopped
-recording four phases early in that run; `phase_boundaries.tsv` has no
-boundary past "Normal + Flash Crowd" while detection activity
-continued for roughly 35 more minutes after that. The run's totals
-stand, but which phase produced which verdict, including whether Flash
-Crowd traffic ever escalated to a DDoS verdict, is not known for most
-of it. A clean rerun with working phase attribution is needed before
-that run's numbers are treated as a detection-accuracy result. See
+reconstructed, and is superseded.** `phase_boundaries.tsv` stopped recording
+four phases early in that run, so which phase produced which verdict is not
+known for most of it. The totals stand but that run is not a detection accuracy
+result. Every run from 19 Dec 2026 onward records every phase boundary and
+carries the per phase figures in [benchmark-backends.md](benchmark-backends.md);
+use those. See
 [benchmark-live-v1.3.0.md](benchmark-live-v1.3.0.md#system-health-recording-first-run).
 
 **Network-path-level distribution shift is untested.** The v1.3.0 live
