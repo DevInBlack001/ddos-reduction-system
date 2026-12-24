@@ -103,6 +103,8 @@ source "$CONFIG"
 : "${REMOTE_DIR:=/root/.flod_benchmark}"
 : "${ATTACK_SWEEP_SECS:=0}"
 : "${TYPE_GAP_SECS:=30}"
+: "${TTL_REPEATS:=0}"
+: "${TTL_REPEAT_SECS:=150}"
 : "${PATH_SHIFT_SECS:=0}"
 PATH_SHIFT_APPLIED=0
 : "${PATH_SHIFT_NETEM:=delay 40ms 10ms loss 0.5%}"
@@ -181,6 +183,8 @@ validate_config() {
         check_value "$name" "${!name}" '^[0-9]{1,6}$'
     done
     [ "$CALIBRATE_WINDOWS" -ge 2 ] || config_error "CALIBRATE_WINDOWS must be at least 2"
+    check_value TTL_REPEATS "$TTL_REPEATS" '^[0-9]{1,3}$'
+    check_value TTL_REPEAT_SECS "$TTL_REPEAT_SECS" '^[0-9]{1,6}$'
     check_value PATH_SHIFT_SECS "$PATH_SHIFT_SECS" '^[0-9]{1,6}$'
     check_value PATH_SHIFT_NETEM "$PATH_SHIFT_NETEM" '^[a-z0-9 .%]{1,80}$'
     check_value PATH_SHIFT_IFACE "$PATH_SHIFT_IFACE" '^[a-z0-9]{1,15}$'
@@ -339,6 +343,8 @@ variant_var() {
 }
 RUN_INDEX=1
 FORCE_ATTACK_VARIANT=""
+FORCE_NORMAL_VARIANT=""
+FORCE_FLASHCROWD_VARIANT=""
 NORMAL_STARTS=0; FLASHCROWD_STARTS=0; ATTACK_STARTS=0
 RUNNING_NORMAL=""; RUNNING_FLASHCROWD=""; RUNNING_ATTACK=""
 
@@ -346,6 +352,8 @@ next_variant() {
     # next_variant <CLASS> <starts so far>
     local class="$1" starts="$2" list
     if [ "$class" = ATTACK ] && [ -n "$FORCE_ATTACK_VARIANT" ]; then echo "$FORCE_ATTACK_VARIANT"; return; fi
+    if [ "$class" = NORMAL ] && [ -n "$FORCE_NORMAL_VARIANT" ]; then echo "$FORCE_NORMAL_VARIANT"; return; fi
+    if [ "$class" = FLASHCROWD ] && [ -n "$FORCE_FLASHCROWD_VARIANT" ]; then echo "$FORCE_FLASHCROWD_VARIANT"; return; fi
     read -ra list <<< "$(get_var "${class}_VARIANTS" default)"
     echo "${list[$(( (starts + RUN_INDEX - 1) % ${#list[@]} ))]}"
 }
@@ -808,6 +816,26 @@ stop_all_generators() {
     RUNNING_NORMAL=""; RUNNING_FLASHCROWD=""; RUNNING_ATTACK=""
 }
 
+# Repeats of Normal with per-source TTL diversity together with a Flash Crowd
+# that has it too, each started from off, so a single lucky or unlucky phase
+# cannot decide whether that traffic is called an attack (docs/known-gaps.md).
+run_ttl_repeats() {
+    local i
+    for i in $(seq 1 "$TTL_REPEATS"); do
+        log "--- TTL crowd repeat $i of $TTL_REPEATS ---"
+        stop_all_generators
+        mark_phase "gap_ttlcrowd_$i"
+        $GW_SSH "$HELPER_REMOTE reset-enforcement $STAGE2_UNIT $BLOCKLIST_SET $RATELIMIT_SET" >/dev/null 2>&1
+        sleep "$TYPE_GAP_SECS"
+        FORCE_NORMAL_VARIANT="baseline_ttl"; FORCE_FLASHCROWD_VARIANT="ttl"
+        goto_phase "ttlcrowd_$i" 1 1 0
+        log "Observing TTL diverse Normal and Flash Crowd for ${TTL_REPEAT_SECS}s..."
+        sleep "$TTL_REPEAT_SECS"
+        FORCE_NORMAL_VARIANT=""; FORCE_FLASHCROWD_VARIANT=""
+    done
+    stop_all_generators
+}
+
 # Network path shift: delay, jitter and loss applied to the generator hosts' own
 # interfaces (never the gateway's capture interface, where tc breaks the
 # sensor's packet counting). Normal with Flash Crowd, then an attack, each
@@ -1023,6 +1051,7 @@ run_session() {
         echo "flashcrowd_variants=$(get_var FLASHCROWD_VARIANTS default)"
         echo "attack_variants=$(get_var ATTACK_VARIANTS default)"
         echo "attack_sweep_secs=$ATTACK_SWEEP_SECS"
+        echo "ttl_repeats=$TTL_REPEATS"
         echo "path_shift_secs=$PATH_SHIFT_SECS"
         echo "path_shift_netem=$PATH_SHIFT_NETEM"
         echo "calibrate=$CALIBRATE"
@@ -1072,6 +1101,10 @@ run_session() {
 
     if [ "$ATTACK_SWEEP_SECS" -gt 0 ] && [ -n "$(get_var ATTACK_SWEEP_VARIANTS "$(get_var ATTACK_VARIANTS)")" ]; then
         run_attack_sweep
+    fi
+
+    if [ "$TTL_REPEATS" -gt 0 ]; then
+        run_ttl_repeats
     fi
 
     if [ "$PATH_SHIFT_SECS" -gt 0 ]; then

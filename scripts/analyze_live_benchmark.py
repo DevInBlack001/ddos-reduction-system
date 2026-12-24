@@ -76,6 +76,8 @@ def phase_info(name):
     """
     if name in PHASE_ORDER:
         return True, name in ATTACK_PHASES, name in FRESH_ATTACK_PHASES, None
+    if re.match(r"^ttlcrowd_\d{1,3}$", name):
+        return True, False, False, None
     if name == "pathshift_normal_flashcrowd":
         return True, False, False, None
     if name == "pathshift_attacker":

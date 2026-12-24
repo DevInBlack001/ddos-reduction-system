@@ -580,3 +580,8 @@ class PathShiftPhaseTests(unittest.TestCase):
     def test_the_attack_path_shift_phase_starts_from_off(self):
         known, is_attack, fresh, _ = bench.phase_info("pathshift_attacker")
         self.assertTrue(known and is_attack and fresh)
+
+
+class TtlCrowdPhaseTests(unittest.TestCase):
+    def test_a_ttl_crowd_repeat_is_a_known_benign_phase(self):
+        self.assertEqual(bench.phase_info("ttlcrowd_3"), (True, False, False, None))
