@@ -803,7 +803,7 @@ sweep took seconds both ways.
 Since 1.13.0 that scoring uses a sample of the held out sessions, which
 brought the RandomForest run to 6 minutes 30 seconds on the same 771
 sessions with a 100 session cap. The sample is now a share of each label's
-sessions, `FLOD_LOSO_FOLD_FRACTION` (default 0.5, 1 for all, or
+sessions, `FLOD_LOSO_FOLD_FRACTION` (default 0.25, 1 for all, or
 `scripts/train.sh --fold-fraction`), drawn at random on every run. The run
 prints its seed, and `FLOD_LOSO_SEED` repeats a draw. `FLOD_LOSO_MAX_FOLDS`
 stays as an optional ceiling (0, the default, means none). Its accuracy differs from the full evaluation by a few points (on the

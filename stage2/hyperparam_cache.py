@@ -38,12 +38,12 @@ def read_cached(model_path, key):
     return data.get(key)
 
 
-DEFAULT_FOLD_FRACTION = 0.5
+DEFAULT_FOLD_FRACTION = 0.25
 
 
 def resolve_fold_fraction():
     """Share of the held out sessions a reuse run scores. FLOD_LOSO_FOLD_FRACTION
-    sets it (0.5 by default, a starting point, not a proven value); 1 or more
+    sets it (0.25 by default, a starting point, not a proven value); 1 or more
     scores every session."""
     raw = os.environ.get("FLOD_LOSO_FOLD_FRACTION")
     if raw is None:
