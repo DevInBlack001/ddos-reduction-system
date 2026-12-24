@@ -45,7 +45,7 @@ Options:
   -y, --defaults            Accept every default, ask nothing
   -f, --fold-fraction <F>   Share of held out sessions a cached retrain scores,
                             drawn at random each run, 1 for all
-                            [default: 0.25, sets FLOD_LOSO_FOLD_FRACTION]
+                            [default: 0.5, sets FLOD_LOSO_FOLD_FRACTION]
   -m, --max-folds <N>       Optional ceiling on those sessions, 0 for none
                             [default: 0, sets FLOD_LOSO_MAX_FOLDS]
   -h, --help                Show this message
