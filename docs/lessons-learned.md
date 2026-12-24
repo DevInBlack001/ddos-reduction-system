@@ -457,3 +457,29 @@ verdict into settled (no anomaly flag, traffic back under the boundary) and
 lapsed (anomaly flagged, no verdict). Tests cover both.
 
 A ratio of counts from two sources needs a check that one event is one line.
+
+## A confidence gate that depended on tree depth, and a labeler that scored nothing
+
+At depth 3 the Random Forest's probability on live DDoS windows topped out near
+0.86, so the 0.90 gate accepted 2.7% to 26% of them depending on the rows a run
+saw. The depth sweep now also measures the share of held-out rows correct at the
+gate and picks the simplest depth within the tolerance of the best share (depth
+10 in the 2.1.0 retrain). On 24 Dec 2026, in the simulated lab environment, the
+deployed forest put 95.0% of 49,881 captured DDoS windows at or above 0.90 and
+the gate accepted 94.9% of them as DDoS. Of 8,278 windows the models doubted
+(`anomalous_capture.csv`) the gate accepted 29.8%: 2,275 as Normal, 158 as Flash
+Crowd and 36 as DDoS. The gate separates windows the models agree on from windows
+they doubt. `scripts/measure_confidence_gate.py` repeats the measurement.
+
+Measuring it exposed two faults, both fixed. `auto_label.py` always built the 14
+column local frame, so with portable models every scoring call failed on the
+feature names and the labeler wrote 0 rows (the gateway log ended each pass with
+"Auto-labeled 0 row(s)"). It now builds the frame the models were trained on. And
+the live path computed `rate_ratio` and `rate_z` without the 1 pps floor on
+`mean_r` that training applies, so a quiet target (`mean_r` below 1 pps, about 18%
+of training rows) got values the models never saw. Training, live scoring and the
+labeler now share `portable_values`, and a test compares it with the training
+function on the same inputs.
+
+A model that loads is not proof that every path using it works. Each consumer of
+a feature set needs a test with a model that rejects the wrong columns.

@@ -9,16 +9,6 @@ resource-dependent last.
 only gap tied to a milestone is distributed low rate flow state pressure (V16);
 it is done in that milestone's time. Every other gap is addressed before V13.
 
-**The confidence gate depends on tree depth.** The depth sweep picks depth
-3 (tied with 4 and 5 at 0.997). At depth 3 the Random Forest's probability
-on live DDoS windows tops out near 0.86, so a 0.90 gate accepts 2.7% to
-26% of them depending on which rows a run sees, and 71% of the rejected
-rows sit between 0.85 and 0.90. At depth 4 the same rows clear 0.90 93% of
-the time with the same accuracy. Choosing a depth rule or a threshold that
-makes the gate meaningful is open. Tuning work against data already in
-hand, no capture or infrastructure needed. See
-[training.md](training.md#confidence-and-tree-depth).
-
 **The training set and the deployed sigma floors are captured under
 different tuning.** The canonical training set has `sigma_h` near 0.05 to
 0.08 and `sigma_r` pinned at 50.0 in 57% of rows. A gateway running

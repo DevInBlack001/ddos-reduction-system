@@ -960,7 +960,13 @@ would have accepted 20,642. On the 26,316 DDoS windows the 2026-09-19 benchmark
 captured in its attack phases, 64% of those depth 3 calls reach 0.90, against 90%
 at depth 5 and 96% at depth 6.
 
-Neither depth turns the confidence gate into a quality filter. The check that
+After the 2.1.0 retrain the sweep picked depth 10, and 95.0% of 49,881 captured DDoS
+windows clear 0.90, with the gate accepting 94.9% of them. Of the windows the models
+doubted it accepted 29.8% (see
+[Lessons Learned](lessons-learned.md#a-confidence-gate-that-depended-on-tree-depth-and-a-labeler-that-scored-nothing)).
+`scripts/measure_confidence_gate.py` reports these figures for the installed models.
+
+At depth 3 neither depth turns the confidence gate into a quality filter. The check that
 adds independent information is the second model, a different algorithm, and
 the freshness rule below.
 
