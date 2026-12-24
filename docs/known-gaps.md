@@ -5,6 +5,10 @@ See [Roadmap](roadmap.md) for planned milestones and
 closed. Ordered easiest and most self-contained first, hardest and most
 resource-dependent last.
 
+**Order of work.** Gaps that no milestone owns are addressed before V13. Gaps
+tied to a milestone (distributed low rate flow state pressure to V16, the
+attacker fillable `SOURCES` map to V13) are done in that milestone's time.
+
 **The confidence gate depends on tree depth.** The depth sweep picks depth
 3 (tied with 4 and 5 at 0.997). At depth 3 the Random Forest's probability
 on live DDoS windows tops out near 0.86, so a 0.90 gate accepts 2.7% to
