@@ -80,10 +80,10 @@ class BiasedSampleIsNotAppliedTests(unittest.TestCase):
         return {"windows_clean": 900, "flagged_share": flagged, "mu_r": 30.0, "peak_r": 40.0,
                 "rate_floor": 5.0, "entropy_floor": 0.08, "spread_r": 3.0, "learned_mean_r": 30.0}
 
-    def run_main(self, flagged, extra=()):
+    def run_main(self, flagged, extra=(), apply=True):
         from unittest import mock
         results = {"192.0.2.10": self.result(0.0), "192.0.2.11": self.result(flagged)}
-        argv = ["calibrate.py", "--apply", *extra]
+        argv = ["calibrate.py", *(["--apply"] if apply else []), *extra]
         with mock.patch("sys.argv", argv), mock.patch.object(calibrate, "need_root"), \
                 mock.patch.object(calibrate, "collect", return_value=({"a": [1], "b": [1]}, 2.0)), \
                 mock.patch.object(calibrate, "recommend", side_effect=list(results.values())), \
@@ -96,6 +96,21 @@ class BiasedSampleIsNotAppliedTests(unittest.TestCase):
     def test_a_target_flagged_most_of_the_sample_blocks_the_apply(self):
         code, write = self.run_main(0.4)
         self.assertEqual(code, 3)
+        write.assert_not_called()
+
+    def test_strict_refuses_a_biased_sample_without_apply(self):
+        code, write = self.run_main(0.4, ("--strict",), apply=False)
+        self.assertEqual(code, 3)
+        write.assert_not_called()
+
+    def test_strict_passes_a_clean_sample_without_apply(self):
+        code, write = self.run_main(0.05, ("--strict",), apply=False)
+        self.assertEqual(code, 0)
+        write.assert_not_called()
+
+    def test_without_strict_a_measure_only_run_never_refuses(self):
+        code, write = self.run_main(0.4, apply=False)
+        self.assertEqual(code, 0)
         write.assert_not_called()
 
     def test_a_clean_sample_is_applied(self):

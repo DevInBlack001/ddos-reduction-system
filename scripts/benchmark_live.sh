@@ -115,6 +115,7 @@ PATH_SHIFT_APPLIED=0
 : "${CALIBRATE:=off}"
 : "${CALIBRATE_WINDOWS:=1000}"
 : "${CALIBRATE_TIMEOUT_MINS:=30}"
+: "${CALIBRATE_ACCEPT_FLAGGED:=0}"
 : "${NORMAL_SOURCE_FILE:=}"
 : "${FLASHCROWD_SOURCE_FILE:=}"
 : "${IDLE_INGRESS_MAX_PPS:=300}"
@@ -948,8 +949,13 @@ run_calibration() {
         return
     fi
     started=$(date +%s)
-    $GW_SSH "python3 $CALIBRATE_REMOTE --windows $CALIBRATE_WINDOWS --timeout $CALIBRATE_TIMEOUT_MINS --partial --auto-debug" > "$dir/calibration.log" 2>&1
+    local strict_flag="--strict"
+    [ "$CALIBRATE_ACCEPT_FLAGGED" = 1 ] && strict_flag="--accept-flagged"
+    $GW_SSH "python3 $CALIBRATE_REMOTE --windows $CALIBRATE_WINDOWS --timeout $CALIBRATE_TIMEOUT_MINS --partial --auto-debug $strict_flag" > "$dir/calibration.log" 2>&1
     rc=$?
+    if [ "$rc" -eq 3 ]; then
+        log "WARNING: calibration refused: a target spent too much of the sample flagged, so its floors would be biased (see calibration.log). Set CALIBRATE_ACCEPT_FLAGGED=1 to apply anyway."
+    fi
     ended=$(date +%s)
     flags=$(tr '\r' '\n' < "$dir/calibration.log" | sed -n '/^Recommended, covering every target:/{n;s/^ *//;p;q}')
     if [ "$rc" -eq 0 ] && [[ "$flags" =~ $FLOORS_LINE_RE ]]; then

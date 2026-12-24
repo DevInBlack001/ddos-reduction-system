@@ -550,6 +550,9 @@ def main():
                         "biased (default 0.25, a starting point)")
     p.add_argument("--accept-flagged", action="store_true",
                    help="apply even when --max-flagged-share is exceeded")
+    p.add_argument("--strict", action="store_true",
+                   help="exit 3 when --max-flagged-share is exceeded even without --apply, "
+                        "for a caller that applies the floors itself")
     p.add_argument("--apply", action="store_true",
                    help="write the values to %s and restart the sensor" % TUNING_FILE)
     p.add_argument("--clear-baseline", action="store_true",
@@ -608,18 +611,18 @@ def main():
     print("  %s" % flags)
     print()
 
-    if not args.apply:
-        print("Nothing was written. Re-run with --apply to save these and restart, "
-              "and add --clear-baseline if a warning above asked for it.")
-        return 0
-
     biased = sorted(ip for ip, d in results.items() if d["flagged_share"] > args.max_flagged_share)
-    if biased and not args.accept_flagged:
+    if biased and not args.accept_flagged and (args.apply or args.strict):
         print("Refusing to apply: %s spent more than %.0f%% of the sample flagged or in "
               "cooldown, so the floors above are biased. Nothing was written. Find why "
               "those targets were flagged and calibrate again, or pass --accept-flagged."
               % (", ".join(biased), args.max_flagged_share * 100.0))
         return 3
+
+    if not args.apply:
+        print("Nothing was written. Re-run with --apply to save these and restart, "
+              "and add --clear-baseline if a warning above asked for it.")
+        return 0
 
     sample = min(d["windows_clean"] for d in results.values())
     ensure_unit_reads_tuning()

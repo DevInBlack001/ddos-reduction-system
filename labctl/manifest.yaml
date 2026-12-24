@@ -313,6 +313,7 @@ entries:
       - {name: apply, type: bool, flag: --apply}
       - {name: max_flagged_share, type: float, flag: --max-flagged-share, default: "0.25", help: Refuse apply when a target was flagged more than this share of the sample}
       - {name: accept_flagged, type: bool, flag: --accept-flagged, help: Apply even when the flagged share is over the limit}
+      - {name: strict, type: bool, flag: --strict, help: Refuse a biased sample even without apply}
       - {name: clear_baseline, type: bool, flag: --clear-baseline}
       - {name: auto_debug, type: bool, flag: --auto-debug}
       - {name: no_restart, type: bool, flag: --no-restart}
