@@ -14,6 +14,11 @@ minor bump adds a feature, milestones are numbered separately from tags.
   loss and scales the window rate up for it (`--loss-max-correction`). A window
   losing more than `--loss-quarantine-ratio` of its packets skips the entropy
   check and the baseline update. The dashboard shows Receive Loss.
+- `--pcap-buffer-kib` sets the libpcap capture buffer (default 131072). A small
+  value forces kernel drops, which the V12 validation uses to exercise the
+  libpcap loss path.
+- Lab Control playbook "Validate packet loss handling" runs the V12 validation
+  and lists a per window loss table under Results.
 
 ### Changed
 

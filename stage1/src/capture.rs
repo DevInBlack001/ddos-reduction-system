@@ -136,6 +136,9 @@ pub struct CaptureConfig {
     /// Lower values reduce latency between packet arrival and delivery to Rust.
     /// Higher values allow the kernel to batch more packets per wakeup.
     pub timeout_ms: i32,
+    /// Capture buffer size in KiB. A small value makes the kernel drop
+    /// packets sooner under load, which is how the loss path is exercised.
+    pub buffer_kib: u32,
     /// Set to `true` to enable pcap promiscuous mode (capture all frames,
     /// not just those addressed to this interface's MAC).
     /// Required when running on a bridge (`br0`) that sees others' traffic.
@@ -144,6 +147,9 @@ pub struct CaptureConfig {
     /// `PacketMeta` it emits.
     pub direction: Direction,
 }
+
+/// Default capture buffer, large enough to avoid kernel drops under a flood.
+pub const DEFAULT_PCAP_BUFFER_KIB: u32 = 128 * 1024;
 
 impl CaptureConfig {
     /// Production-ready defaults for a bridge interface.
@@ -160,6 +166,7 @@ impl CaptureConfig {
             bpf_filter:  format!("(dst host {victim_ip} and ip) or (vlan and dst host {victim_ip} and ip)"),
             snaplen:     256,   // Headers only; payload is not read.
             timeout_ms:  100,   // 100 ms flush window (prevents Linux TPACKET ring buffer packet drops)
+            buffer_kib:  DEFAULT_PCAP_BUFFER_KIB,
             promiscuous: true,  // bridge must see all passing frames
             direction:   Direction::Ingress,
         }
@@ -172,6 +179,7 @@ impl CaptureConfig {
             bpf_filter:  String::new(),
             snaplen:     256,   // Headers only; payload is not read.
             timeout_ms:  100,
+            buffer_kib:  DEFAULT_PCAP_BUFFER_KIB,
             promiscuous: true,  // Enable promiscuous mode to capture bridged transit traffic
             direction:   Direction::Ingress,
         }
@@ -198,6 +206,7 @@ impl CaptureConfig {
             bpf_filter:  filter,
             snaplen:     256,
             timeout_ms:  100,
+            buffer_kib:  DEFAULT_PCAP_BUFFER_KIB,
             promiscuous: true,
             direction,
         }
@@ -230,7 +239,7 @@ pub fn run_capture_thread(
                 .timeout(cfg.timeout_ms)
                 .promisc(cfg.promiscuous)
                 .immediate_mode(true) // Deliver packets immediately instead of batching to prevent delay
-                .buffer_size(128 * 1024 * 1024); // 128MB buffer to prevent OS packet drops under flood
+                .buffer_size(i32::try_from(u64::from(cfg.buffer_kib) * 1024).unwrap_or(i32::MAX));
 
             match inactive.open() {
                 Ok(c) => c,
