@@ -412,3 +412,34 @@ response from the target, determines whether it can contend with that
 target's own outbound content at all. A cap can be saturated on paper
 while remaining functionally invisible to anything measuring the
 resource the attack doesn't touch.
+
+## Phases that rate limited and never blocked
+
+In the 23 Dec 2026 benchmark `flashcrowd_attacker`, `all_three` and
+`normal_attacker_mp_flood` took 500 to 630 rate limit actions and blocked no
+address, while the firewall dropped more than 99 percent of the arriving
+packets. The per-source block bar is `max(300, mean_r + 10 * sigma_r)` of the
+sensor's learned rate. After a freeze escape and drift acceptance the sensor's
+baseline had absorbed the attack (its rate boundary moved from 34 to 904 packets
+per second), so the bar rose above every attacker's rate and only the aggregate
+cap fallback acted. `enforcement` now takes a `block_rate_ceiling_pps` (default
+1000) that caps the bar, and the Class-2 line prints the bar in force. The
+24 Dec 2026 benchmark blocked 293 to 629 addresses in every attack phase on both
+backends, with the bar at 1000 packets per second.
+
+A learned threshold that follows the traffic needs an upper limit when it is
+the only thing standing between an attack and a block.
+
+## A new log field that a parser did not expect
+
+V12 added `loss=` to the sensor's per-window debug line, and
+`scripts/calibrate.py` matched the line with a fixed pattern that did not allow
+it. Calibration then found no usable window and failed at its 30 minute limit in
+both kernel runs of the 24 Dec 2026 benchmark, while the sensor itself ran
+correctly. The unit tests of the sensor and of Stage 2 passed, because neither
+parses that line. The pattern now treats the field as optional, and two tests
+cover lines with and without it.
+
+Any change to a log line that a script reads needs a search for the scripts that
+read it, and a test with a real line.
+

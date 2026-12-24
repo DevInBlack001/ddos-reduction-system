@@ -348,6 +348,58 @@ benchmark for recency purposes even when it tests a narrower question than
 an older session did; a run that returns real figures is read for whatever
 it shows, not skipped because its own write-up was scoped elsewhere.
 
+### 24 Dec 2026: V12 loss correction, block bar ceiling and mixed-data models
+
+Release 2.0.2 plus the V12 changes ran on the gateway with models retrained on
+the 127,733 row set that adds Normal plus Flash Crowd sessions (RandomForest
+depth 10, leave one session out accuracy 0.909, second model 0.919 on the
+sampled sessions, Isolation Forest contamination 0.1). The sensor runs on `aya`
+0.16 and the wire protocol is version 3. The kernel backend ran twice in
+`session_20261224T151848Z`. The benchmark configuration on the host listed only
+the kernel backend, so the libpcap backend ran afterward as a single run in
+`session_20261224T171233Z`. All results come from the simulated lab environment.
+
+DDoS verdicts and blocks per phase (Stage 2):
+
+| Phase | Kernel 1 | Kernel 2 | libpcap 1 |
+|-|-|-|-|
+| `normal` | 0 / 0 | 4 / 0 | 0 / 0 |
+| `flash_crowd` | 0 / 0 | 4 / 0 | 2 / 0 |
+| `attacker` | 1223 / 587 | 1357 / 597 | 1856 / 627 |
+| `normal_flashcrowd` | 5 / 0 | 3 / 0 | 4 / 0 |
+| `normal_attacker` | 1096 / 492 | 1113 / 387 | 1580 / 520 |
+| `flashcrowd_attacker` | 1037 / 493 | 1113 / 525 | 1495 / 508 |
+| `all_three` | 1281 / 623 | 1340 / 629 | 1798 / 629 |
+| `attacker_mp_flood` | 679 / 305 | 657 / 293 | 908 / 298 |
+| `normal_attacker_mp_flood` | 671 / 294 | 665 / 293 | 906 / 315 |
+
+Each cell is verdicts / blocks. Every attack phase blocked on both backends.
+The three phases that blocked nothing on 23 Dec (`flashcrowd_attacker`,
+`all_three`, `normal_attacker_mp_flood`) now block 293 to 629 addresses. The
+Class-2 lines print the per-source block bar, which stayed at 1000 packets per
+second in the mixed phases, so the bar no longer rises above the attackers'
+rates as the learned baseline absorbs the attack.
+
+`normal_flashcrowd` still drew 3 to 5 DDoS verdicts (rate limited, never
+blocked), and in kernel run 2 the `normal` and `flash_crowd` phases drew 4 each.
+The mixed-data retrain did not remove these (see [Known Gaps](known-gaps.md)).
+
+Calibration failed in both kernel runs: V12 added a `loss=` field to the
+per-window debug line and `scripts/calibrate.py` no longer matched it, so no
+window was usable. The fix is in release 2.1.0, and the libpcap run's
+calibration applied (829 seconds, 1,284 windows for 10.0.0.6). The 10.0.0.6
+anomaly did not recur.
+
+The live V12 validation (`scripts/validate_v12_loss.sh`) passed 8 of 8 on the
+rerun: with the default map sizes the median window loss was 0.0 and none of 64
+windows reached the 0.10 quarantine ratio; with `--max-sources 8` all 64 windows
+read loss above 0.10 (maximum 0.935), none raised an entropy flag, the learned
+mean rate did not move, and the corrected rate was 3.6 times the uncorrected
+one; a 64 KiB libpcap buffer dropped 78 packets and the windows reported it. The
+first run of that script had read one window at 0.109 on the default map sizes at
+the end of a flood (the packet counters and the source histogram are read a
+moment apart), and the check now allows a single such window.
+
 ### 23 Dec 2026: release 2.0.1, models retrained under scikit-learn 1.10
 
 Release 2.0.1 ran on the gateway with the models retrained on the same 124,630

@@ -191,7 +191,8 @@ poisoning happens before the hash. Each milestone adds its own
   its source histogram, the rate is scaled up (`--loss-max-correction`), and a
   window over `--loss-quarantine-ratio` skips the entropy check and the baseline
   update. The loss ratio is on the wire (version 3) and the dashboard. See
-  [detection.md](detection.md#receive-path-loss).
+  [detection.md](detection.md#receive-path-loss). Validated live on the gateway
+  on 24 Dec 2026 (`scripts/validate_v12_loss.sh`, 8 of 8) and released in 2.1.0.
 - **V13, attacker-resistant source counting.** Replaces `SOURCES`'s exact
   hash map with a Count-Min Sketch plus a heavy-hitter structure, so a
   randomized-source flood degrades gracefully instead of hitting a hard
