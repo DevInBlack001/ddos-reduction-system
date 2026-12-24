@@ -327,6 +327,15 @@ entries:
       - {name: capture, type: path, position: 1, required: true, help: Capture CSV such as the DDoS or anomalous capture}
       - {name: threshold, type: float, flag: --threshold, default: "0.90"}
       - {name: limit, type: int, flag: --limit, default: "50000"}
+  - id: measure-if-flags
+    title: Measure the Isolation Forest flag rate
+    description: Share of captured windows the installed Isolation Forest flags. Read only.
+    group: train
+    kind: script
+    command: scripts/measure_if_flags.py
+    params:
+      - {name: capture, type: path, position: 1, required: true, help: Capture CSV such as the DDoS or anomalous capture}
+      - {name: limit, type: int, flag: --limit, default: "50000"}
   - id: label-from-benchmark
     title: Label captures from a benchmark session
     description: Turn benchmark captures into labelled rows.
