@@ -53,6 +53,7 @@ ANSI_RE = re.compile(r"\x1b\[[0-9;]*m")
 WINDOW_RE = re.compile(
     r"Window #(?P<id>\d+)\[victim=(?P<ip>[^\]]+)\]: "
     r"r=(?P<r>[-\d.]+) pps \| h=(?P<h>[-\d.]+) bits \| "
+    r"(?:loss=(?P<loss>[-\d.]+) \| )?"
     r"μ_r=(?P<mean_r>[-\d.]+) σ_r=(?P<sigma_r>[-\d.]+) \(active=(?P<active_r>[-\d.]+)\) \| "
     r"μ_h=(?P<mean_h>[-\d.]+) σ_h=(?P<sigma_h>[-\d.]+) \(active=(?P<active_h>[-\d.]+)\) \| "
     r"cooldown=(?P<cooldown>\d+)"
