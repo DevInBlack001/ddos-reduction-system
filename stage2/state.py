@@ -72,6 +72,11 @@ last_classification_by_target = {}
 # cfg["block_duration_seconds"] (see alerts.py).
 last_block_alert = {}
 
+# victim_ip -> smoothed rate of that victim's windows classified Normal. The
+# per-source block bar's ceiling is a multiple of it (see
+# ipc_receiver.block_rate_bar), so it must not follow an accepted attack.
+calm_rate = {}
+
 # V10: victim_ip -> highest of the four enforcement tiers (1-4) that fired
 # this window, 0 if none did. Set alongside each tier's own
 # _timed_enforcement() call in ipc_receiver.py; it only records which tier

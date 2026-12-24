@@ -88,6 +88,44 @@ class ApplySafetyOverridesTests(unittest.TestCase):
         bar = ipc_receiver.block_rate_bar(CFG, mean_r=5.0, sigma_r=1.0)
         self.assertEqual(bar, CFG["block_rate_floor_pps"])
 
+    def test_the_ceiling_is_a_multiple_of_the_victims_calm_rate(self):
+        bar = ipc_receiver.block_rate_bar(CFG, mean_r=50000.0, sigma_r=2000.0, calm_rate=100.0)
+        self.assertEqual(bar, CFG["block_rate_ceiling_multiplier"] * 100.0)
+
+    def test_a_small_calm_rate_cannot_pull_the_ceiling_below_the_floor(self):
+        bar = ipc_receiver.block_rate_bar(CFG, mean_r=50000.0, sigma_r=2000.0, calm_rate=2.0)
+        self.assertEqual(bar, CFG["block_rate_floor_pps"])
+
+    def test_a_victim_without_a_calm_rate_uses_the_fixed_ceiling(self):
+        bar = ipc_receiver.block_rate_bar(CFG, mean_r=50000.0, sigma_r=2000.0, calm_rate=None)
+        self.assertEqual(bar, CFG["block_rate_ceiling_pps"])
+
+    def test_a_zero_multiplier_turns_the_relative_ceiling_off(self):
+        cfg = {**CFG, "block_rate_ceiling_multiplier": 0.0}
+        bar = ipc_receiver.block_rate_bar(cfg, mean_r=50000.0, sigma_r=2000.0, calm_rate=100.0)
+        self.assertEqual(bar, cfg["block_rate_ceiling_pps"])
+
+    def test_the_first_normal_window_sets_the_calm_rate(self):
+        calm = {}
+        ipc_receiver.update_calm_rate(calm, "192.0.2.10", 40.0, CFG)
+        self.assertEqual(calm["192.0.2.10"], 40.0)
+
+    def test_a_normal_window_moves_the_calm_rate_by_the_weight(self):
+        calm = {"192.0.2.10": 40.0}
+        ipc_receiver.update_calm_rate(calm, "192.0.2.10", 50.0, CFG)
+        w = CFG["calm_rate_weight"]
+        self.assertAlmostEqual(calm["192.0.2.10"], 40.0 * (1 - w) + 50.0 * w)
+
+    def test_a_window_far_above_the_calm_rate_does_not_raise_it(self):
+        calm = {"192.0.2.10": 40.0}
+        ipc_receiver.update_calm_rate(calm, "192.0.2.10", 40.0 * CFG["calm_rate_update_ratio"] + 1.0, CFG)
+        self.assertEqual(calm["192.0.2.10"], 40.0)
+
+    def test_an_idle_window_does_not_set_the_calm_rate(self):
+        calm = {}
+        ipc_receiver.update_calm_rate(calm, "192.0.2.10", 0.0, CFG)
+        self.assertNotIn("192.0.2.10", calm)
+
     def test_the_class2_line_names_the_block_bar(self):
         line = ipc_receiver.class2_window_message(3, 2, "192.0.2.10", True, 1000.0)
         self.assertIn("Per-source block bar 1000.0 pps", line)

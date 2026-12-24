@@ -55,7 +55,8 @@ def _maybe_alert_block(ip, victim_ip, rate, cfg):
 
 
 def apply_safety_overrides(pred_class, ewma_rate, mean_r, sigma_r, mean_h, sigma_h,
-                            dominant_rate, entropy, dominant_ip_ratio, k_multiplier, cfg):
+                            dominant_rate, entropy, dominant_ip_ratio, k_multiplier, cfg,
+                            calm_rate=None):
     """Deterministic, non-ML threshold checks that can force pred_class to
     Flash Crowd (1) or DDoS (2). Never skipped, including during Stage 1's
     warm-up: unlike the RandomForest and Isolation Forest, nothing here
@@ -72,7 +73,7 @@ def apply_safety_overrides(pred_class, ewma_rate, mean_r, sigma_r, mean_h, sigma
     the two can never drift apart from each other.
     """
     rate_anomaly_boundary = mean_r + k_multiplier * sigma_r
-    extreme_dominant_rate_boundary = block_rate_bar(cfg, mean_r, sigma_r)
+    extreme_dominant_rate_boundary = block_rate_bar(cfg, mean_r, sigma_r, calm_rate)
     entropy_anomaly_boundary = mean_h - k_multiplier * sigma_h
 
     if pred_class in (0, 1) and ewma_rate > rate_anomaly_boundary:
@@ -323,11 +324,37 @@ def read_exact(conn, size):
     return data
 
 
-def block_rate_bar(cfg, mean_r, sigma_r):
+def block_rate_ceiling(cfg, calm_rate=None):
+    """Highest the per-source block bar may reach: a multiple of the victim's
+    calm rate when it has one, else the fixed ceiling."""
+    multiplier = cfg.get("block_rate_ceiling_multiplier", 0.0)
+    if calm_rate is not None and multiplier > 0:
+        ceiling = multiplier * calm_rate
+    else:
+        ceiling = cfg["block_rate_ceiling_pps"]
+    return max(ceiling, cfg["block_rate_floor_pps"])
+
+
+def block_rate_bar(cfg, mean_r, sigma_r, calm_rate=None):
     """Per-source rate that earns a block: the learned bar, kept between the
-    configured floor and ceiling."""
+    configured floor and the ceiling."""
     bar = max(cfg["block_rate_floor_pps"], mean_r + cfg["block_sigma_multiplier"] * sigma_r)
-    return min(bar, max(cfg["block_rate_ceiling_pps"], cfg["block_rate_floor_pps"]))
+    return min(bar, block_rate_ceiling(cfg, calm_rate))
+
+
+def update_calm_rate(calm, victim_ip, ewma_rate, cfg):
+    """Move a victim's calm rate toward a Normal window's rate. The first
+    Normal window sets it. A later window above calm_rate_update_ratio times
+    the current value is ignored, so a baseline that has followed an attack
+    cannot drag the calm rate up with it."""
+    if ewma_rate <= 0:
+        return
+    current = calm.get(victim_ip)
+    if current is None:
+        calm[victim_ip] = ewma_rate
+    elif ewma_rate <= current * cfg["calm_rate_update_ratio"]:
+        weight = cfg["calm_rate_weight"]
+        calm[victim_ip] = (1.0 - weight) * current + weight * ewma_rate
 
 
 def class2_window_message(consecutive, hysteresis, victim_ip, block_ready, block_bar=None):
@@ -691,7 +718,10 @@ def run_ipc_receiver():
                 pred_class, extreme_dominant_rate_boundary = apply_safety_overrides(
                     pred_class, ewma_rate, mean_r, sigma_r, mean_h, sigma_h,
                     dominant_rate, entropy, dominant_ip_ratio, k_multiplier, cfg,
+                    state.calm_rate.get(victim_ip_str),
                 )
+                if pred_class == 0 and not is_warmup:
+                    update_calm_rate(state.calm_rate, victim_ip_str, ewma_rate, cfg)
 
                 class_names = {0: "Normal", 1: "Flash Crowd", 2: "DDoS"}
                 pred_name = class_names.get(pred_class, "Normal")
