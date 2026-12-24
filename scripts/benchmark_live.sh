@@ -807,7 +807,7 @@ stop_all_generators() {
 # Stage 2 restarts, so a block from one type cannot shorten the next.
 run_attack_sweep() {
     local t
-    for t in $(get_var ATTACK_VARIANTS); do
+    for t in $(get_var ATTACK_SWEEP_VARIANTS "$(get_var ATTACK_VARIANTS)"); do
         log "--- Attack type sweep: $t ---"
         stop_all_generators
         mark_phase "gap_$t"
@@ -1011,7 +1011,7 @@ run_session() {
     log "Observing all three for ${ALL_THREE_SECS}s..."
     sleep "$ALL_THREE_SECS"
 
-    if [ "$ATTACK_SWEEP_SECS" -gt 0 ] && [ -n "$(get_var ATTACK_VARIANTS)" ]; then
+    if [ "$ATTACK_SWEEP_SECS" -gt 0 ] && [ -n "$(get_var ATTACK_SWEEP_VARIANTS "$(get_var ATTACK_VARIANTS)")" ]; then
         run_attack_sweep
     fi
 
