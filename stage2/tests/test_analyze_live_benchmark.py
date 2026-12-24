@@ -165,6 +165,17 @@ class LapseTests(unittest.TestCase):
         self.assertEqual(bench.bin_lapse([], ["2026-09-19 08:00:05"], self.START, self.END), (None, None))
 
 
+class BoundaryVerdictTests(unittest.TestCase):
+    START, END = "2026-09-19 08:00:00", "2026-09-19 08:02:00"
+
+    def test_verdicts_near_either_end_of_a_phase_count_as_boundary(self):
+        times = ["2026-09-19 08:00:01", "2026-09-19 08:01:00", "2026-09-19 08:01:58"]
+        self.assertEqual(bench.count_boundary_verdicts(times, self.START, self.END, 3.0), 2)
+
+    def test_a_zero_margin_counts_no_boundary_verdicts(self):
+        self.assertEqual(bench.count_boundary_verdicts(["2026-09-19 08:00:01"], self.START, self.END, 0.0), 0)
+
+
 class VerdictCountTests(unittest.TestCase):
     def test_the_aggregate_fallback_line_is_not_counted_as_a_second_verdict(self):
         lines = ["[i] Class-2 window 1/2 for victim 192.0.2.10, block actions enabled.",

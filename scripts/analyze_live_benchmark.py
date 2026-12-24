@@ -50,6 +50,9 @@ LIMIT_RE = re.compile(r"^limit_([a-z0-9]{1,10})_(\d{1,9}|max)$")
 # with --zero-loss-capture-pct and --zero-loss-probe-pct.
 ZERO_LOSS_CAPTURE_PCT = 99.0
 ZERO_LOSS_PROBE_PCT = 1.0
+# A verdict this close to a phase boundary belongs to the neighbouring phase's
+# traffic (generators start and stop around the boundary). A starting point.
+BOUNDARY_MARGIN_SECS = 3.0
 BIN_SECS = 10
 # Older than this, a boundary sample of a cumulative counter is treated as
 # missing. The status lines come every 5 seconds while packets flow.
@@ -683,6 +686,12 @@ def bin_consistency(class2_times, start_ts, end_ts, expect_attack):
     return 100.0 * len([i for i in hit if i >= first]) / remaining
 
 
+def count_boundary_verdicts(times, start_ts, end_ts, margin):
+    """Verdicts within margin seconds of either end of a phase."""
+    return sum(1 for ts in times
+               if seconds_between(start_ts, ts) < margin or seconds_between(ts, end_ts) < margin)
+
+
 def bin_lapse(class2_times, anomaly_times, start_ts, end_ts):
     """Bins after the first verdict with no verdict, split by whether Stage 1
     still flagged anomaly windows in them.
@@ -748,7 +757,8 @@ def load_firewall_rows(run_dir):
     return rows
 
 
-def analyze_run(run_dir, capture_pct=ZERO_LOSS_CAPTURE_PCT, probe_pct=ZERO_LOSS_PROBE_PCT):
+def analyze_run(run_dir, capture_pct=ZERO_LOSS_CAPTURE_PCT, probe_pct=ZERO_LOSS_PROBE_PCT,
+                boundary_margin=BOUNDARY_MARGIN_SECS):
     windows = load_phases(run_dir)
     if not windows:
         raise SystemExit(f"[-] No phase boundaries in {run_dir}; did benchmark_live.sh run to completion?")
@@ -796,6 +806,7 @@ def analyze_run(run_dir, capture_pct=ZERO_LOSS_CAPTURE_PCT, probe_pct=ZERO_LOSS_
         m["anomaly_by_victim"] = anomaly_by_victim
         m["anomaly_windows"] = sum(anomaly_by_victim.values())
         m["class2_verdicts"] = len(class2_times)
+        m["class2_boundary"] = count_boundary_verdicts(class2_times, start_ts, end_ts, boundary_margin)
         bars = sorted(float(b) for _, line in s2 for b in re.findall(r"Per-source block bar ([0-9.]+) pps", line))
         if bars:
             m["block_bar_min"], m["block_bar_max"] = bars[0], bars[-1]
@@ -994,7 +1005,9 @@ def print_run_report(result):
               + (f" across {len(m['anomaly_by_victim'])} targets" if m["anomaly_by_victim"] else ""))
         for victim, count in sorted(m["anomaly_by_victim"].items()):
             print(f"    {victim}: {count}")
-        print(f"  Class-2 (DDoS) verdicts (Stage 2): {m['class2_verdicts']}")
+        print(f"  Class-2 (DDoS) verdicts (Stage 2): {m['class2_verdicts']}"
+              + ("" if m["is_attack"] else
+                 f" ({m['class2_boundary']} within the boundary margin, {m['class2_verdicts'] - m['class2_boundary']} mid phase)"))
         if "block_bar_min" in m:
             print(f"  Per-source block bar: {m['block_bar_min']:.1f} to {m['block_bar_max']:.1f} pps")
         print(f"  Enforcement actions triggered: {m['enforcement_actions']} "
@@ -1524,12 +1537,13 @@ def json_safe(result):
     return trimmed
 
 
-def analyze(directory, capture_pct=ZERO_LOSS_CAPTURE_PCT, probe_pct=ZERO_LOSS_PROBE_PCT):
+def analyze(directory, capture_pct=ZERO_LOSS_CAPTURE_PCT, probe_pct=ZERO_LOSS_PROBE_PCT,
+            boundary_margin=BOUNDARY_MARGIN_SECS):
     run_dirs = find_runs(directory)
     if not run_dirs:
         raise SystemExit(f"[-] No run directories with phase_boundaries.tsv under {directory}")
     print("=== FLOD Live Benchmark Report ===\n")
-    results = [analyze_run(d, capture_pct, probe_pct) for d in run_dirs]
+    results = [analyze_run(d, capture_pct, probe_pct, boundary_margin) for d in run_dirs]
     for r in results:
         print_run_report(r)
         print_calibration(r)
@@ -1562,5 +1576,8 @@ if __name__ == "__main__":
     parser.add_argument("--zero-loss-probe-pct", type=float, default=ZERO_LOSS_PROBE_PCT,
                         help="a limit step is loss-free only if at most this share of latency probes was lost "
                              f"(default {ZERO_LOSS_PROBE_PCT}, a starting point)")
+    parser.add_argument("--boundary-margin-secs", type=float, default=BOUNDARY_MARGIN_SECS,
+                        help="a verdict within this many seconds of a phase boundary is reported as a boundary "
+                             f"verdict (default {BOUNDARY_MARGIN_SECS}, a starting point)")
     args = parser.parse_args()
-    analyze(args.directory, args.zero_loss_capture_pct, args.zero_loss_probe_pct)
+    analyze(args.directory, args.zero_loss_capture_pct, args.zero_loss_probe_pct, args.boundary_margin_secs)

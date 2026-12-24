@@ -166,13 +166,16 @@ phase in one run supports this, so it stays open until a repeat confirms it.
 
 ## Normal and Flash Crowd traffic drawing DDoS verdicts
 
-In the 23 Dec 2026 benchmark, `normal_flashcrowd` drew 2 to 4 DDoS verdicts in
-every one of four runs (9.5 to 33 percent of its few anomaly windows), where the
-22 Dec 2026 run drew 0, and `flash_crowd` alone drew 2 and 6 in one run of each
-backend. These are rate limited, never blocked. The cause is not established.
+In the 23 and 24 Dec 2026 benchmarks, `normal`, `flash_crowd` and `normal_flashcrowd`
+drew 1 to 4 DDoS verdicts per run. Placing each verdict inside its phase (7 runs,
+`scripts/analyze_live_benchmark.py`) shows that most sit at a phase boundary: 0.0 to
+1.5 seconds after a phase starts (the previous flood still draining) or 120.4 to
+121.0 and 150.3 seconds in (the next phase's generators starting before the
+recorded boundary). Four verdicts across the 7 runs fall mid phase: `normal` at
+74.2, 83.4 and 114.8 seconds, `flash_crowd` at 51.4 seconds, each a single window,
+rate limited and never blocked (the block hysteresis needs two consecutive windows).
 
-The 24 Dec 2026 benchmark, with models retrained on a set that adds Normal plus
-Flash Crowd sessions, still drew 5 and 3 verdicts in `normal_flashcrowd` on the
-kernel backend and 4 on libpcap. In kernel run 2 the `normal` and `flash_crowd`
-phases drew 4 verdicts each, with 18 and 96 rate limit actions. The mixed-data
-retrain did not remove the verdicts. Open.
+The analysis now reports boundary verdicts apart from mid phase verdicts
+(`--boundary-margin-secs`, default 3). The mid phase single window verdicts
+remain; the next benchmark run measures them again with the retrained models.
+
