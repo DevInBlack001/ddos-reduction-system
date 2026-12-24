@@ -205,6 +205,14 @@ entries:
     group: validate
     kind: script
     command: scripts/validate_parser_hardening.sh
+  - id: validate-v12-loss
+    title: Validate packet loss handling
+    description: Check that a full source table is reported as loss, that lossy windows skip the entropy check and the baseline, and that the rate is scaled up.
+    group: validate
+    kind: script
+    command: scripts/validate_v12_loss.sh
+    needs: [gateway, attacker]
+    dangerous: true
   - id: validate-training-data-trust
     title: Validate the training data screens
     description: Check that a label swapped or copied batch is caught before a merge.
