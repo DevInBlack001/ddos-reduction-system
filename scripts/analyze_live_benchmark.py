@@ -686,6 +686,57 @@ def bin_consistency(class2_times, start_ts, end_ts, expect_attack):
     return 100.0 * len([i for i in hit if i >= first]) / remaining
 
 
+CALIBRATION_ROW_RE = re.compile(
+    r"^(\d+\.\d+\.\d+\.\d+)\s+(\d+)\s+([\d.]+)%\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)\s*$")
+
+
+def calibration_rows(text):
+    """{target: (flagged_pct, rate_floor, entropy_floor)} from a calibrate.py table."""
+    rows = {}
+    for line in text.replace("\r", "\n").splitlines():
+        m = CALIBRATION_ROW_RE.match(line.strip())
+        if m:
+            rows[m.group(1)] = (float(m.group(3)), float(m.group(6)), float(m.group(7)))
+    return rows
+
+
+def calibration_spread(per_run_rows):
+    """{target: {"runs": n, "flagged": (min, max), "rate_floor": (min, max),
+    "entropy_floor": (min, max)}} over the runs that calibrated."""
+    spread = {}
+    for rows in per_run_rows:
+        for target, values in rows.items():
+            spread.setdefault(target, []).append(values)
+    out = {}
+    for target, values in spread.items():
+        cols = list(zip(*values))
+        out[target] = {"runs": len(values),
+                       "flagged": (min(cols[0]), max(cols[0])),
+                       "rate_floor": (min(cols[1]), max(cols[1])),
+                       "entropy_floor": (min(cols[2]), max(cols[2]))}
+    return out
+
+
+def print_calibration_spread(run_dirs):
+    per_run = []
+    for d in run_dirs:
+        path = os.path.join(d, "calibration.log")
+        if os.path.exists(path):
+            with open(path, errors="replace") as f:
+                rows = calibration_rows(f.read())
+            if rows:
+                per_run.append(rows)
+    if len(per_run) < 1:
+        return
+    print(f"\n=== Calibration across {len(per_run)} run(s) ===")
+    print(f"{'target':<12}{'runs':>5}{'flagged %':>16}{'rate floor':>16}{'entropy floor':>20}")
+    for target, d in sorted(calibration_spread(per_run).items()):
+        print(f"{target:<12}{d['runs']:>5}"
+              f"{d['flagged'][0]:>8.1f}-{d['flagged'][1]:<7.1f}"
+              f"{d['rate_floor'][0]:>8.1f}-{d['rate_floor'][1]:<7.1f}"
+              f"{d['entropy_floor'][0]:>10.4f}-{d['entropy_floor'][1]:<9.4f}")
+
+
 def count_boundary_verdicts(times, start_ts, end_ts, margin):
     """Verdicts within margin seconds of either end of a phase."""
     return sum(1 for ts in times
@@ -1550,6 +1601,7 @@ def analyze(directory, capture_pct=ZERO_LOSS_CAPTURE_PCT, probe_pct=ZERO_LOSS_PR
         system_health_whole_run(r)
         print_firewall_state(r["run_dir"])
         print()
+    print_calibration_spread(run_dirs)
     if len(results) > 1 or os.path.exists(os.path.join(directory, "rollback_switch.txt")):
         print_comparison(results)
     if directory not in run_dirs:

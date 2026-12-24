@@ -554,3 +554,20 @@ class LimitRunTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CalibrationSpreadTests(unittest.TestCase):
+    TABLE = ("target              windows  flagged   mean pps   peak pps   rate flr   entr flr\r\n"
+             "10.0.0.5               1048     0.0%       24.4       31.0        3.9     0.0793\r\n"
+             "10.0.0.6               1284     40.5%      33.8       42.2        5.0     0.0775\r\n")
+
+    def test_the_table_rows_of_a_calibration_log_are_read(self):
+        rows = bench.calibration_rows(self.TABLE)
+        self.assertEqual(rows["10.0.0.5"], (0.0, 3.9, 0.0793))
+        self.assertEqual(rows["10.0.0.6"][0], 40.5)
+
+    def test_the_spread_covers_every_run_that_calibrated(self):
+        spread = bench.calibration_spread([{"10.0.0.5": (0.0, 3.9, 0.08)}, {"10.0.0.5": (40.0, 6.0, 0.05)}])
+        self.assertEqual(spread["10.0.0.5"]["runs"], 2)
+        self.assertEqual(spread["10.0.0.5"]["flagged"], (0.0, 40.0))
+        self.assertEqual(spread["10.0.0.5"]["rate_floor"], (3.9, 6.0))
