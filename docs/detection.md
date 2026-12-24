@@ -161,10 +161,10 @@ A second, unsupervised model complements the RandomForest for a related but
 distinct gap: an attack shaped differently from anything in the training
 set has no guaranteed reason to trip a supervised classifier at all,
 regardless of what features it is given. An Isolation Forest, trained on
-the same feature set but ignoring the label column, runs alongside the
+the same feature set and fitted on Normal and Flash Crowd rows only, runs alongside the
 RandomForest at classification time and flags a window as `Anomalous` when the
 RandomForest calls it ordinary but the Isolation Forest finds it unlike
-anything in the training distribution. It does not drive enforcement; see
+ordinary traffic in the training distribution. It does not drive enforcement; see
 [enforcement.md](enforcement.md#classification) for how the two models
 combine and [training.md](training.md#the-isolation-forest) for how it is
 trained.

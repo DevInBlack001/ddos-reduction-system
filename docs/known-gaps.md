@@ -122,17 +122,16 @@ from 98.3% to 99.3%, and the LOSO run itself took half the wall time
 dataset. Recall barely moved, 29.5% to 30.0%, so the fix was not the
 whole story.
 
-A second cause remains open, not yet verified: the portable set drops
-9 absolute-scale columns (`entropy`, `ewma_rate`, `mean_h`, `mean_r`,
-`sigma_h`, `sigma_r`, `delta_rate`, `delta_entropy`, `dominant_rate`)
-in favor of 3 normalized ones (`rate_z`, `rate_ratio`, `entropy_z`).
-The RandomForest does not show this recall drop under the same
-portable set, including on the zero-shot CIC-DDoS2019 test, so the
-loss seems specific to how an unsupervised density method uses these
-features: normalizing against a target's own baseline may remove
-exactly the absolute-scale separation an Isolation Forest needs, where
-a supervised model can still combine the normalized features
-nonlinearly against a label. Open.
+The second cause was the fit itself. Pooled with DDoS, the forest fitted
+DDoS as a common mode, so held out recall stayed near 30% whatever the
+features (log compressed tails 32.2%, plus relative deltas 24.8%). The
+trainer now fits on Normal and Flash Crowd rows only and picks
+`contamination` on sessions held out of each fit
+([training.md](training.md#the-isolation-forest)). On the gateway's training
+set (127,733 rows) it selects 0.04: held out DDoS flag rate 53.2%, benign 4.4%
+(0.05 would give 60.1% and 5.4%, over the 5% cap). Deployed 24 Dec 2026, old
+model kept in `/root/model_backups`. Open until the live validation benchmark
+reports the Isolation Forest flag rate per phase on the deployed model.
 
 ## Two benchmark report figures need a different reading
 

@@ -464,75 +464,44 @@ way reading the confusion matrix already is.
 **File:** `stage2/train_isolation_forest.py`
 
 A second, independent model, trained on the same cleaned CSV `train.py`
-uses. Unlike the RandomForest, it is unsupervised: it fits on the full
-pooled dataset, all three labels together, and never reads the label
-column. The question it answers is not what class a window looks like, but
-whether it looks like anything in the training set at all, which is what
-lets it flag an attack shaped differently from anything captured, one the
-RandomForest has no guaranteed reason to recognise regardless of what
-features it is given. Trained on the full dataset rather than only the
-`Normal` rows, on purpose: a model fit only on normal traffic would answer
-"is this normal looking," a narrower question than "is this like anything
-either model has learned."
+uses. It is unsupervised: it is fitted on the Normal and Flash Crowd rows
+only, and the DDoS rows are never fitted. The question it answers is not
+what class a window looks like, but whether it looks like ordinary traffic,
+which lets it flag an attack shaped differently from anything captured, one
+the RandomForest has no guaranteed reason to recognise.
 
-**No manual `contamination` value.** `IsolationForest`'s `contamination`
-parameter sets what fraction of the training set it treats as outliers,
-and it is swept automatically the same way `train.py` sweeps `max_depth`:
-across a fixed candidate list, refitting for each one and keeping whichever
-value scores best. It does not have a real peak the way `max_depth`'s
-LOSO accuracy does, though. The raw score, the DDoS outlier rate minus the
-benign outlier rate, climbs the entire way through the candidate range
-instead of turning over inside it, because a larger `contamination` simply
-flags more of everything and DDoS rows carry a heavier tailed anomaly score
-than benign ones. Picking the candidate with the largest raw score would
-always land on the edge of whatever range is given, `contamination=0.25` on
-a 34,727 row capture, which flags 6.3% of ordinary traffic, roughly one
-window in sixteen, as `Anomalous`. That defeats the point of a state meant
-to be a rare signal, and it is the same failure shape this project already
-fixed once for the entropy floor: a criterion that looks like an optimum
-but is really just the boundary of the search range.
+**Why benign rows only.** Fitted on all three labels pooled, DDoS is a
+common mode of the fitted data and stops being an outlier. On the portable
+feature set, Leave One Session Out gave a held out DDoS recall of 29.4% for
+the pooled fit. Log compressing the tails (32.2%) and adding relative deltas
+(24.8%) did not help. Fitting on benign rows only gave 60.0% recall at
+`contamination` 0.05 (precision 77.1%, benign flag rate 6.0%, Flash Crowd
+1.6%), and 34.0% recall at 0.02 (precision 85.5%, benign flag rate 1.9%).
+These figures come from the simulated lab environment, 24 Dec 2026.
 
-The fix caps the benign outlier rate (`BENIGN_OUTLIER_RATE_CAP`, default
-0.05, a starting point rather than a proven value, the same convention as
-every other tuning default in this project) and selects the
-highest-separating candidate that stays under it, falling back to the
-least noisy candidate if every one exceeds the cap. On the same 34,727 row
-capture this selects `contamination=0.1`: a 28.8% DDoS outlier rate against
-a 4.7% benign one.
+**No manual `contamination` value.** `contamination` sets what fraction of
+the fitted rows the forest treats as outliers. It is swept automatically
+(0.01 to 0.1) and scored on sessions held out of each fit (five folds
+grouped by session, each fold fitted on the benign rows of its training
+sessions), so the rates describe traffic the forest has not seen. The DDoS
+outlier rate climbs the whole way through the range, because a larger
+`contamination` flags more of everything, so the raw score has no peak.
+Picking the largest score would land on the edge of the range and flag too
+much ordinary traffic as `Anomalous`.
 
-**DDoS is capped to a minority of the fitting set before the sweep runs,
-the same way `scripts/trim_ddos_class.py` caps it for the training CSV
-itself, but applied here on top of that.** `IsolationForest`'s scoring
-depends on whatever it should flag as anomalous actually being sparse in
-the space it fits on: a point earns a short average path length, and so a
-high anomaly score, because random partitioning isolates it quickly, which
-only happens in a sparsely populated region. If DDoS rows outnumber the
-combined benign classes, DDoS is not sparse, it is the pattern the forest
-learns as ordinary, and something in the minority gets flagged instead.
-Found on a capture built specifically to make DDoS closely resemble Flash
-Crowd, where DDoS ended up 62.4% of the fitting set and every contamination
-candidate under the benign cap showed *negative* separation, the model
-scoring real DDoS traffic less anomalous than ordinary traffic. Capping
-DDoS at the smaller benign class's own count (random sample, seed 42, not
-by session, since this model pools every label and has no session-based
-fold to protect) fixed the mechanism; it does not guarantee positive
-separation on every capture, since that also depends on how much
-feature overlap exists, but it removes a real, separate failure mode from
-compounding on top of that.
+The fix caps the held out benign outlier rate (`BENIGN_OUTLIER_RATE_CAP`,
+default 0.05, a starting point and not a proven value) and selects the
+highest separating candidate under it, falling back to the least noisy
+candidate if every one exceeds the cap.
 
 ### Reading the Result
 
-The script prints an outlier rate by label after fitting, explicitly marked
-as a sanity check rather than a validation metric: there is no held out
-set and no ground truth for "was this an evasive attack," since the label
-column was never used for fitting. A DDoS outlier rate meaningfully above
-the benign rate is the useful signal; both near zero means `contamination`
-is too small to be useful, and both near 100% means it is too large to be
-selective. A DDoS outlier rate near 100% on its own is not the goal either:
-that would mean the Isolation Forest has re-derived the RandomForest's job
-on training data it already saw, not that it will catch an attack shaped
-differently from anything in this capture, which is the only case Part B
-exists for and the one this in-sample check cannot exercise.
+The sweep prints the held out DDoS and benign outlier rates for each
+candidate. After fitting, the script prints the outlier rate by label on the
+training rows as a sanity check. The benign labels were fitted, so their rate
+there is in sample. A DDoS outlier rate meaningfully above the benign rate is
+the useful signal. Both near zero means `contamination` is too small to be
+useful, and both near 100% means it is too large to be selective.
 
 ## Both Models at Runtime
 
