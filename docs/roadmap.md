@@ -114,15 +114,15 @@ open dependency is blocked until that dependency's row is done.
 | C | Lab capture campaign | Full labelled capture campaign across the lab VMs, varying every feature so the classifier can't shortcut on one | Core | Medium | A stable Stage 1 |
 | D | Dataset merge and retrain | Merge the campaign data, retrain all three models, rerun LOSO | Core | Easy | C |
 | F | Second lab baseline at a different traffic scale | A second, independent baseline draw for generalization | Stretch | Easy | D |
-| I | Confirm the TTL Flash Crowd fix | Repeat the `ttl` Flash Crowd phase until several runs agree it draws no false DDoS verdicts, then close the [known gap](known-gaps.md) | Core | Easy | D |
-| J | First attack phase misses | Find why run 2 of the 22 Dec benchmark drew 0 DDoS verdicts in `attacker` (12 anomaly windows, no drops), and fix it | Core | Medium | I |
-| K | Blocking never triggers | Find why no phase in the 22 Dec benchmark blocked an address, and fix it | Core | Medium | I |
+| I | Confirm the TTL Flash Crowd fix | Repeat the `ttl` Flash Crowd phase until several runs agree it draws no false DDoS verdicts, then close the [known gap](known-gaps.md). Still open after the 24 Dec runs | Core | Easy | D |
+| J | First attack phase misses | Find why run 2 of the 22 Dec benchmark drew 0 DDoS verdicts in `attacker` (12 anomaly windows, no drops), and fix it. Not reproduced on 24 Dec: the `attacker` phase drew 1,223 to 1,856 verdicts in all three runs | Core | Medium | I |
+| K | Blocking never triggers | Done. The block bar rose past every source once an attack became the baseline. It now has a ceiling, a multiple of the victim's calm rate (2.2.0); every attack phase blocked on 24 Dec | Core | Medium | I |
 | L | IPv6 capture in the pcap backend | Accept IPv6 in the pcap filter and parse it the way the kernel backend does, so both backends see the same traffic | Core | Medium | Parser hardening merged |
 | M | Parser validation on the gateway | Built and run 23 Dec 2026: `scripts/validate_parser_hardening.sh` sends IPv4 options, first and later fragments and a short header length and reads the kernel port map (5 of 5 pass on the kernel backend). Still to do: IPv6 extension headers (the lab carries IPv4 only) and the same check against the pcap backend | Core | Medium | The eBPF change loaded on the gateway (done) |
 
 A, B, C, D, E, and G are done. F is skipped: it needs a second lab at a
 different traffic scale, there is none, and it was only a stretch stage.
-I, J and K come from the 22 Dec 2026 benchmark and are the next work, before V12.
+I, J and K come from the 22 Dec 2026 benchmark. K is done and V12 shipped in 2.1.0. I and J, the false verdicts in Normal and Flash Crowd traffic, and the open known gaps come before V13.
 
 ## Planned
 

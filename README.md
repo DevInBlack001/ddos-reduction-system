@@ -108,7 +108,7 @@ on; re-running `scripts/install.sh` or `scripts/update.sh` refreshes the
 installed copy from it. See [Security](docs/security.md) for why.
 
 The installer also downloads the published portable starting models from the
-latest [`models-*` release](https://github.com/DevInBlack001/ddos-reduction-system/releases/tag/models-1.14.0)
+latest [`models-*` release](https://github.com/DevInBlack001/ddos-reduction-system/releases/tag/models-2.1.0)
 into `/var/lib/flod` (signed and checksummed, and only when none exist). They
 were trained in the simulated lab environment, so they are a starting point: the
 retrain timer replaces them with models trained on your own traffic.
