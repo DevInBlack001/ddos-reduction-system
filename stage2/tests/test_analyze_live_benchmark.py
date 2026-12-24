@@ -147,6 +147,32 @@ class ConsistencyTests(unittest.TestCase):
         self.assertIsNone(bench.bin_consistency([], self.START, "2026-09-19 08:00:05", expect_attack=False))
 
 
+class LapseTests(unittest.TestCase):
+    START, END = "2026-09-19 08:00:00", "2026-09-19 08:01:00"
+
+    def test_bins_after_the_first_verdict_with_no_anomaly_flag_count_as_settled(self):
+        settled, lapsed = bench.bin_lapse(["2026-09-19 08:00:05"], ["2026-09-19 08:00:05"], self.START, self.END)
+        self.assertAlmostEqual(settled, 100.0 * 5 / 6)
+        self.assertEqual(lapsed, 0.0)
+
+    def test_bins_with_an_anomaly_flag_and_no_verdict_count_as_lapsed(self):
+        anomalies = ["2026-09-19 08:00:05", "2026-09-19 08:00:25", "2026-09-19 08:00:35"]
+        settled, lapsed = bench.bin_lapse(["2026-09-19 08:00:05"], anomalies, self.START, self.END)
+        self.assertAlmostEqual(lapsed, 100.0 * 2 / 6)
+        self.assertAlmostEqual(settled, 100.0 * 3 / 6)
+
+    def test_a_phase_with_no_verdict_has_no_lapse_figure(self):
+        self.assertEqual(bench.bin_lapse([], ["2026-09-19 08:00:05"], self.START, self.END), (None, None))
+
+
+class VerdictCountTests(unittest.TestCase):
+    def test_the_aggregate_fallback_line_is_not_counted_as_a_second_verdict(self):
+        lines = ["[i] Class-2 window 1/2 for victim 192.0.2.10, block actions enabled.",
+                 "[!] Aggregate cap fallback: class-2 verdict but no individual source was attributable"]
+        counted = [l for l in lines if any(p in l for p in bench.CLASS2_PATTERNS)]
+        self.assertEqual(len(counted), 1)
+
+
 class FirewallDropTests(unittest.TestCase):
     def row(self, phase, target, packets, set_name="ddos_blocklist"):
         return (phase, "2026-09-19 08:00:00", "INPUT", set_name, target, str(packets), "0")

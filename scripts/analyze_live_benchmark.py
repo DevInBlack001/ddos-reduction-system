@@ -56,10 +56,11 @@ BIN_SECS = 10
 MAX_SAMPLE_AGE_SECS = 30
 LATENCY_KINDS = ("handoff", "inference", "enforcement", "window_to_rule")
 
+# One line per DDoS window. The aggregate fallback line is left out: it is
+# logged in addition to a "Class-2 window" line, so counting it doubled windows.
 CLASS2_PATTERNS = (
     "Class-2 window",
     "Class-2 verdict but no active flow data",
-    "Aggregate cap fallback: class-2 verdict",
 )
 
 
@@ -682,6 +683,34 @@ def bin_consistency(class2_times, start_ts, end_ts, expect_attack):
     return 100.0 * len([i for i in hit if i >= first]) / remaining
 
 
+def bin_lapse(class2_times, anomaly_times, start_ts, end_ts):
+    """Bins after the first verdict with no verdict, split by whether Stage 1
+    still flagged anomaly windows in them.
+
+    A bin with neither a verdict nor an anomaly flag is settled (traffic fell
+    back under the boundary, as it does once blocks take effect). A bin with
+    anomaly flags and no verdict is a lapse. Returns (settled_pct, lapsed_pct)
+    of the bins after the first verdict, or (None, None) with no verdict.
+    """
+    bins = int(seconds_between(start_ts, end_ts) // BIN_SECS)
+    def index_set(times):
+        out = set()
+        for ts in times:
+            i = int(seconds_between(start_ts, ts) // BIN_SECS)
+            if 0 <= i < bins:
+                out.add(i)
+        return out
+    verdict_bins = index_set(class2_times)
+    if not verdict_bins:
+        return None, None
+    anomaly_bins = index_set(anomaly_times)
+    later = [i for i in range(min(verdict_bins), bins) if i not in verdict_bins]
+    total = bins - min(verdict_bins)
+    lapsed = len([i for i in later if i in anomaly_bins])
+    settled = len(later) - lapsed
+    return 100.0 * settled / total, 100.0 * lapsed / total
+
+
 def firewall_drops(firewall_rows, phase_names_in_order):
     """Packets matched by DROP rules per phase, from boundary snapshots.
 
@@ -777,6 +806,8 @@ def analyze_run(run_dir, capture_pct=ZERO_LOSS_CAPTURE_PCT, probe_pct=ZERO_LOSS_
             m["class2_rate_pct"] = 100.0 * m["class2_verdicts"] / m["anomaly_windows"]
 
         m["consistency_pct"] = bin_consistency(class2_times, start_ts, end_ts, is_attack)
+        anomaly_times = [ts for ts, line in s1 if "ANOMALY" in line]
+        m["settled_bins_pct"], m["lapsed_bins_pct"] = bin_lapse(class2_times, anomaly_times, start_ts, end_ts)
         if is_fresh:
             m["first_anomaly_secs"] = first_time_after(stage1_events, start_ts, end_ts, lambda l: "ANOMALY" in l)
             m["first_class2_secs"] = first_time_after(
@@ -975,6 +1006,9 @@ def print_run_report(result):
             what = "attack verdicts in the bins after the first detection" if m["is_attack"] \
                 else "bins with no DDoS verdict"
             print(f"  Detection consistency ({BIN_SECS}s bins, {what}): {m['consistency_pct']:.1f}%")
+        if m.get("lapsed_bins_pct") is not None:
+            print(f"  After the first verdict: {m['settled_bins_pct']:.1f}% of bins settled (no anomaly flag), "
+                  f"{m['lapsed_bins_pct']:.1f}% lapsed (anomaly flagged, no verdict)")
         if m["is_fresh"]:
             print("  Time from phase start to: "
                   f"first anomaly flag {fmt_secs(m.get('first_anomaly_secs'))}, "
@@ -1180,6 +1214,8 @@ COMPARISON_METRICS = (
     ("Time to first DDoS verdict (s)", lambda m: m.get("first_class2_secs"), ".1f"),
     ("Time to first block, attack to drop (s)", lambda m: m.get("first_block_secs"), ".1f"),
     ("Detection consistency (%)", lambda m: m.get("consistency_pct"), ".1f"),
+    ("Bins settled after first verdict (%)", lambda m: m.get("settled_bins_pct"), ".1f"),
+    ("Bins lapsed after first verdict (%)", lambda m: m.get("lapsed_bins_pct"), ".1f"),
     ("Anomaly windows involving entropy (%)", lambda m: m.get("entropy_flag_pct"), ".1f"),
     ("Mean entropy of anomaly windows", lambda m: m.get("mean_entropy"), ".3f"),
     ("Mean dominant source share of anomaly windows", lambda m: m.get("mean_dominance"), ".3f"),

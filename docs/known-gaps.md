@@ -183,21 +183,7 @@ nonlinearly against a label. Open.
 
 ## Two benchmark report figures need a different reading
 
-In the 19 Dec 2026 session of the [live benchmark](benchmark-backends.md),
-two figures from `scripts/analyze_live_benchmark.py` read oddly.
-
-The DDoS verdict share of anomaly windows is the verdict count divided by
-the number of anomaly windows Stage 1 forwarded. It reached 200% in the
-libpcap `overlap` phases, which means Stage 2 logged more verdicts than
-there were forwarded anomaly windows. The figure compares counts from two
-different sources, so a value above 100% shows the denominator is too narrow,
-and the verdict counts themselves are unaffected.
-
-Detection consistency counts the 10 second bins, from the first verdict
-onward, that hold at least one DDoS verdict. It read 11% in several flood
-phases, one bin in nine. Whether later bins hold no verdict because the
-blocks had taken effect or because detection lapsed has not been separated
-out. Open.
+Resolved; see [Lessons Learned](lessons-learned.md#a-verdict-share-above-100-percent). Runs analysed before 24 Dec 2026 (benchmark-backends.md) keep the old counting; rerun the analysis for corrected figures.
 
 ## A UDP flood could not degrade even an unprotected victim fixture
 

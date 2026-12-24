@@ -443,3 +443,17 @@ cover lines with and without it.
 Any change to a log line that a script reads needs a search for the scripts that
 read it, and a test with a real line.
 
+## A verdict share above 100 percent
+
+`scripts/analyze_live_benchmark.py` divided DDoS verdict log lines by anomaly
+windows and reached 200 percent in the libpcap `overlap` phases. A window with
+no attributable source logs both a `Class-2 window` line and an `Aggregate cap
+fallback` line, and both were counted. The fallback line is no longer counted,
+so one DDoS window is one verdict.
+
+Detection consistency of 11 percent could not say whether the blocks had taken
+effect or detection had lapsed. The report now splits the bins after the first
+verdict into settled (no anomaly flag, traffic back under the boundary) and
+lapsed (anomaly flagged, no verdict). Tests cover both.
+
+A ratio of counts from two sources needs a check that one event is one line.
