@@ -24,7 +24,6 @@ and limits.tsv (limit ladder).
 import argparse
 import calendar
 import csv
-import datetime
 import json
 import os
 import re
@@ -761,7 +760,7 @@ def load_anomalous_times(run_dir):
                 epoch = float(parts[11])
             except ValueError:
                 continue
-            times.append(datetime.datetime.fromtimestamp(epoch).strftime("%Y-%m-%d %H:%M:%S.%f"))
+            times.append(datetime.fromtimestamp(epoch).strftime("%Y-%m-%d %H:%M:%S.%f"))
     return times
 
 
