@@ -25,6 +25,17 @@ entries:
     params:
       - {name: conf, type: path, position: 1, default: lab/lab.conf, help: Lab configuration file}
       - {name: csv_out, type: path, position: 2, default: lab/ttl_training.csv, help: Where the capture CSV is written}
+  - id: run-spoof-campaign
+    title: Capture randomised source spoofing attacks
+    group: capture
+    kind: script
+    command: lab/run_spoof_campaign.sh
+    description: Captures twelve DDoS sessions that forge a new source address per packet, six with one TTL and window and six with a different TTL and window per worker (about 90 minutes).
+    needs: [gateway, attacker, victim]
+    dangerous: true
+    params:
+      - {name: conf, type: path, position: 1, default: lab/lab.conf, help: Lab configuration file}
+      - {name: csv_out, type: path, position: 2, default: lab/spoof_training.csv, help: Where the capture CSV is written}
   - id: run-mixed-campaign
     title: Capture Normal sessions that gain a Flash Crowd
     group: capture
@@ -122,6 +133,7 @@ entries:
   - {id: campaign-http-response, title: Campaign HTTP response probe, group: capture, kind: script, command: lab/campaign/http_response.sh, hidden: true}
   - {id: campaign-mixed, title: Campaign mixed Normal and Flash Crowd phase, group: capture, kind: script, command: lab/campaign/mixed.sh, hidden: true}
   - {id: campaign-normal, title: Campaign Normal phase, group: capture, kind: script, command: lab/campaign/normal.sh, hidden: true}
+  - {id: campaign-spoof, title: Campaign randomised source spoofing phase, group: capture, kind: script, command: lab/campaign/spoof.sh, hidden: true}
   - {id: campaign-ttl, title: Campaign TTL diverse phase, group: capture, kind: script, command: lab/campaign/ttl.sh, hidden: true}
 
   # ---- benchmark ----
