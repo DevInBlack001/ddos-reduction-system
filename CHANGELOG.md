@@ -6,6 +6,12 @@ Notable changes to the FLOD System, starting from this file's introduction at
 in this repository's own contribution conventions: a patch bump is a fix, a
 minor bump adds a feature, milestones are numbered separately from tags.
 
+## Unreleased
+
+### Changed
+
+- The per-source block bar's ceiling is now a multiple of each victim's calm rate (`block_rate_ceiling_multiplier`, default 20, with `calm_rate_weight` and `calm_rate_update_ratio`). The fixed `block_rate_ceiling_pps` applies until a victim has a calm rate. All three are on the firewall page.
+
 ## 2.1.0, 2026-12-24
 
 ### Added

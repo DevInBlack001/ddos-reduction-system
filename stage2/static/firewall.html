@@ -196,7 +196,22 @@
                         <div class="threshold-field">
                             <label for="th_block_ceiling">Block rate ceiling (pps)</label>
                             <input type="number" id="th_block_ceiling" class="form-input" step="1" min="0" required>
-                            <span class="threshold-hint">Most a learned baseline can raise the per-source block bar.</span>
+                            <span class="threshold-hint">Fixed ceiling on the per-source block bar, used until a victim has a calm rate.</span>
+                        </div>
+                        <div class="threshold-field">
+                            <label for="th_block_ceiling_mult">Block ceiling, times calm rate</label>
+                            <input type="number" id="th_block_ceiling_mult" class="form-input" step="0.5" min="0" required>
+                            <span class="threshold-hint">Most a learned baseline can raise the block bar, as a multiple of the victim's calm rate. 0 uses the fixed ceiling only.</span>
+                        </div>
+                        <div class="threshold-field">
+                            <label for="th_calm_weight">Calm rate weight</label>
+                            <input type="number" id="th_calm_weight" class="form-input" step="0.005" min="0.0001" max="1" required>
+                            <span class="threshold-hint">How fast the calm rate follows Normal windows.</span>
+                        </div>
+                        <div class="threshold-field">
+                            <label for="th_calm_ratio">Calm rate largest jump</label>
+                            <input type="number" id="th_calm_ratio" class="form-input" step="0.5" min="1" required>
+                            <span class="threshold-hint">A window above this multiple of the calm rate is not counted as calm.</span>
                         </div>
                         <div class="threshold-field">
                             <label for="th_rl_floor">Rate-limit floor (pps)</label>
@@ -384,6 +399,9 @@
             th_dom_extreme: 'dominant_ip_ratio_extreme_threshold',
             th_block_floor: 'block_rate_floor_pps',
             th_block_ceiling: 'block_rate_ceiling_pps',
+            th_block_ceiling_mult: 'block_rate_ceiling_multiplier',
+            th_calm_weight: 'calm_rate_weight',
+            th_calm_ratio: 'calm_rate_update_ratio',
             th_rl_floor: 'ratelimit_rate_floor_pps',
             th_sigma: 'block_sigma_multiplier',
             th_hysteresis: 'block_hysteresis_windows',

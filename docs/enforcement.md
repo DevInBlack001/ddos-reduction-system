@@ -58,7 +58,8 @@ sensitivity.
 **Extreme single source rate**, which forces an attack classification:
 
 ```
-dominant_rate > min(max(block_rate_floor_pps, mean_r + block_sigma_multiplier * sigma_r), block_rate_ceiling_pps)
+dominant_rate > min(max(block_rate_floor_pps, mean_r + block_sigma_multiplier * sigma_r), ceiling)
+ceiling = max(block_rate_floor_pps, block_rate_ceiling_multiplier * calm_rate)
 ```
 
 This checks the busiest single source, not aggregate volume. Aggregate volume
@@ -136,7 +137,10 @@ which also shows active blocks and rate limits as they stand:
 | `dominant_ip_ratio_block_threshold` | 0.40 | Concentration needed for the Tier 1 fast path |
 | `dominant_ip_ratio_extreme_threshold` | 0.75 | Above this, forced to attack regardless of entropy |
 | `block_rate_floor_pps` | 300.0 | Absolute floor under the block threshold |
-| `block_rate_ceiling_pps` | 1000.0 | Ceiling over the block threshold, so an attack learned into the baseline cannot lift the bar above every source |
+| `block_rate_ceiling_multiplier` | 20.0 | Ceiling over the block threshold as a multiple of the victim's calm rate (the smoothed rate of its Normal windows), so an attack learned into the baseline cannot lift the bar above every source. 0 uses only the fixed ceiling |
+| `block_rate_ceiling_pps` | 1000.0 | Fixed ceiling, used until a victim has a calm rate and when the multiplier is 0 |
+| `calm_rate_weight` | 0.02 | Weight of each Normal window in the calm rate |
+| `calm_rate_update_ratio` | 2.0 | A window above this multiple of the calm rate is not counted as calm |
 | `ratelimit_rate_floor_pps` | 50.0 | Absolute floor under the throttle threshold |
 | `block_sigma_multiplier` | 10.0 | Sigma multiplier for the per source block bar |
 | `block_hysteresis_windows` | 2 | Consecutive attack windows required before blocking |

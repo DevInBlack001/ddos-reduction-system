@@ -258,9 +258,20 @@ DEFAULT_ENFORCEMENT_CONFIG = {
     "block_rate_floor_pps": 300.0,
     # Ceiling over the per-source block bar. The bar scales with the learned
     # aggregate rate, which rises when an attack is accepted as the new
-    # baseline, and then no single source reaches it. A starting point, not a
-    # measured optimum.
+    # baseline, and then no single source reaches it. The ceiling is this
+    # multiple of the victim's calm rate (the smoothed rate of its windows
+    # classified Normal); 0 turns the relative ceiling off. Starting points,
+    # not measured optima.
+    "block_rate_ceiling_multiplier": 20.0,
+    # Fixed ceiling in packets per second, used until a victim has a calm
+    # rate (after a restart of Stage 2, before its first Normal window) and
+    # when the multiplier is 0.
     "block_rate_ceiling_pps": 1000.0,
+    # Weight of each Normal window in the calm rate, and the largest jump
+    # over the current calm rate that a window may make and still update it
+    # (a window above that is not treated as calm).
+    "calm_rate_weight": 0.02,
+    "calm_rate_update_ratio": 2.0,
     # Floor under flow_threshold (the softer rate-limit tier).
     "ratelimit_rate_floor_pps": 50.0,
     # Sigma multiplier shared by Tier 2's per-source block_threshold and the
@@ -288,6 +299,9 @@ ENFORCEMENT_BOUNDS = {
     "dominant_ip_ratio_extreme_threshold": (0.0, 1.0),
     "block_rate_floor_pps": (0.0, 10_000_000.0),
     "block_rate_ceiling_pps": (0.0, 10_000_000.0),
+    "block_rate_ceiling_multiplier": (0.0, 10_000.0),
+    "calm_rate_weight": (0.0001, 1.0),
+    "calm_rate_update_ratio": (1.0, 1000.0),
     "ratelimit_rate_floor_pps": (0.0, 10_000_000.0),
     "block_sigma_multiplier": (0.0, 1000.0),
     "block_hysteresis_windows": (0, 1000),

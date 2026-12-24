@@ -69,6 +69,9 @@ class EnforcementConfigPayload(BaseModel):
     dominant_ip_ratio_extreme_threshold: Optional[float] = None
     block_rate_floor_pps: Optional[float] = None
     block_rate_ceiling_pps: Optional[float] = None
+    block_rate_ceiling_multiplier: Optional[float] = None
+    calm_rate_weight: Optional[float] = None
+    calm_rate_update_ratio: Optional[float] = None
     ratelimit_rate_floor_pps: Optional[float] = None
     block_sigma_multiplier: Optional[float] = None
     block_hysteresis_windows: Optional[int] = None
