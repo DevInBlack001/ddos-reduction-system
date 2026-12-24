@@ -17,6 +17,10 @@ minor bump adds a feature, milestones are numbered separately from tags.
 
 ### Changed
 
+- A retrain that reuses a cached hyperparameter scores a random share of the held
+  out sessions (`FLOD_LOSO_FOLD_FRACTION`, default 0.5) instead of the first
+  100 by hash. Each run draws afresh and prints its seed; `FLOD_LOSO_SEED`
+  repeats it. `FLOD_LOSO_MAX_FOLDS` is an optional ceiling (default none).
 - The sensor wire protocol is version 3: the payload is 224 bytes with a
   `loss_ratio` field after `is_warmup`. Update Stage 1 and Stage 2 together.
 

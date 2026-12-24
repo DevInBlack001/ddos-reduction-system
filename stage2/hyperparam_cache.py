@@ -11,7 +11,7 @@ every cycle made retrain wall time grow without bound; this cache makes
 every cycle after the first a single fit at the already-chosen value
 instead, unless FLOD_FORCE_RESWEEP=1 asks for a fresh sweep.
 """
-import hashlib
+import random
 import json
 import os
 import tempfile
@@ -38,53 +38,81 @@ def read_cached(model_path, key):
     return data.get(key)
 
 
-DEFAULT_MAX_FOLDS = 100
+DEFAULT_FOLD_FRACTION = 0.5
+
+
+def resolve_fold_fraction():
+    """Share of the held out sessions a reuse run scores. FLOD_LOSO_FOLD_FRACTION
+    sets it (0.5 by default, a starting point, not a proven value); 1 or more
+    scores every session."""
+    raw = os.environ.get("FLOD_LOSO_FOLD_FRACTION")
+    if raw is None:
+        return DEFAULT_FOLD_FRACTION
+    try:
+        value = float(raw)
+    except ValueError:
+        return DEFAULT_FOLD_FRACTION
+    return value if value > 0 else DEFAULT_FOLD_FRACTION
 
 
 def resolve_max_folds():
-    """Most held out sessions a reuse run scores. FLOD_LOSO_MAX_FOLDS
-    overrides the default (100, a starting point, not a proven value); 0 or a
-    negative value scores every session."""
+    """Optional ceiling on the sessions scored, applied after the fraction.
+    FLOD_LOSO_MAX_FOLDS sets it; 0 or unset means no ceiling."""
     raw = os.environ.get("FLOD_LOSO_MAX_FOLDS")
     if raw is None:
-        return DEFAULT_MAX_FOLDS
+        return 0
     try:
-        return int(raw)
+        return max(int(raw), 0)
     except ValueError:
-        return DEFAULT_MAX_FOLDS
+        return 0
 
 
-def sample_folds(session_labels, max_folds):
-    """Pick at most max_folds sessions to hold out, in proportion to each
-    label's share. Every label keeps at least one fold. Within a label the
-    sessions with the lowest hash of their key are taken, so a session
-    chosen once stays chosen as more sessions arrive, and a candidate and the
-    model it replaces are mostly scored on the same sessions. Use a key that
-    does not change when sessions are added, such as the session's start time.
+def resolve_seed():
+    """Seed for the session draw. FLOD_LOSO_SEED repeats an earlier draw;
+    otherwise every run draws fresh."""
+    raw = os.environ.get("FLOD_LOSO_SEED")
+    if raw is not None:
+        try:
+            return int(raw)
+        except ValueError:
+            pass
+    return random.SystemRandom().randrange(2**32)
+
+
+def sample_folds(session_labels, fraction, max_folds=0, seed=None):
+    """Randomly pick the sessions to hold out: `fraction` of each label's
+    sessions (at least one per label), then at most max_folds in total when
+    that is set. Each run draws its own sample unless a seed is given.
     session_labels maps key to label; returns the chosen keys sorted."""
     keys = sorted(session_labels)
-    if max_folds <= 0 or len(keys) <= max_folds:
+    if fraction >= 1 and max_folds <= 0:
         return keys
+    rng = random.Random(seed)
     by_label = {}
     for key in keys:
         by_label.setdefault(session_labels[key], []).append(key)
+    want = {label: max(1, round(min(fraction, 1.0) * len(m))) for label, m in by_label.items()}
+    if max_folds > 0 and sum(want.values()) > max_folds:
+        scale = max_folds / sum(want.values())
+        want = {label: max(1, round(n * scale)) for label, n in want.items()}
     chosen = []
-    for members in by_label.values():
-        want = max(1, round(max_folds * len(members) / len(keys)))
-        ranked = sorted(members, key=lambda k: hashlib.sha256(repr(k).encode()).hexdigest())
-        chosen.extend(ranked[:want])
+    for label, members in by_label.items():
+        chosen.extend(rng.sample(members, min(want[label], len(members))))
     return sorted(chosen)
 
 
 def sample_sessions(df, eligible_sessions, label_col):
     """sample_folds over a training frame: sessions are keyed by their start
-    time, which stays the same when later captures renumber the session ids.
+    time. Prints the seed so a draw can be repeated with FLOD_LOSO_SEED.
     Returns the chosen session ids."""
     start = df.groupby("session_id")["timestamp"].min()
     label = df.groupby("session_id")[label_col].first()
     by_start = {float(start[s]): s for s in eligible_sessions}
     labels = {float(start[s]): int(label[s]) for s in eligible_sessions}
-    chosen = sample_folds(labels, resolve_max_folds())
+    seed = resolve_seed()
+    chosen = sample_folds(labels, resolve_fold_fraction(), resolve_max_folds(), seed)
+    if len(chosen) < len(labels):
+        print(f"[+] Session draw seed {seed} (set FLOD_LOSO_SEED={seed} to repeat it).")
     return sorted(by_start[k] for k in chosen)
 
 
