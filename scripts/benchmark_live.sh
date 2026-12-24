@@ -1129,6 +1129,9 @@ run_session() {
     $GW_SSH "journalctl -u $STAGE1_UNIT --no-pager -o short-precise --since '$session_start'" > "$dir/stage1.log" 2>&1
     $GW_SSH "journalctl -u $STAGE2_UNIT --no-pager -o short-precise --since '$session_start'" > "$dir/stage2.log" 2>&1
     $GW_SSH "ipset list $BLOCKLIST_SET; echo; ipset list $RATELIMIT_SET" > "$dir/firewall.log" 2>&1
+    local start_epoch
+    start_epoch=$(date -d "$session_start" +%s 2>/dev/null || echo 0)
+    $GW_SSH "awk -F, -v s=$start_epoch 'NR==1 || \$12+0>=s' /var/lib/flod/anomalous_capture.csv 2>/dev/null" > "$dir/anomalous_rows.csv" 2>&1
     $GW_SSH "cat $SAMPLER_OUT_REMOTE 2>/dev/null" > "$dir/system_samples.csv" 2>&1
     $GW_SSH "getconf CLK_TCK" > "$dir/clk_tck.txt" 2>&1
     $GW_SSH "rm -f $SAMPLER_REMOTE $SAMPLER_OUT_REMOTE $SAMPLER_PIDFILE $SAMPLER_LOG_REMOTE $CALIBRATE_REMOTE $REMOTE_DIR/calibration_apply.txt" >/dev/null 2>&1

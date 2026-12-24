@@ -585,3 +585,22 @@ class PathShiftPhaseTests(unittest.TestCase):
 class TtlCrowdPhaseTests(unittest.TestCase):
     def test_a_ttl_crowd_repeat_is_a_known_benign_phase(self):
         self.assertEqual(bench.phase_info("ttlcrowd_3"), (True, False, False, None))
+
+
+class IsolationForestFlagTests(unittest.TestCase):
+    def test_windows_received_adds_the_latency_summary_counts(self):
+        events = [("t", "Latency: summary | interval_secs=30 | handoff_n=117 handoff_mean_ms=1.2"),
+                  ("t", "Latency: summary | interval_secs=30 | handoff_n=83 handoff_mean_ms=1.1"),
+                  ("t", "unrelated line")]
+        self.assertEqual(bench.windows_received(events), 200)
+
+    def test_flags_are_read_from_the_copied_capture_rows(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            with open(os.path.join(d, "anomalous_rows.csv"), "w") as f:
+                f.write("entropy,ewma_rate,mean_h,mean_r,sigma_h,sigma_r,proto_ratio,dominant_ip_ratio,"
+                        "source_port_entropy,ttl_variance,fingerprint_diversity,timestamp,label\n")
+                f.write("0.9,20,0.9,20,0.1,7,1,0.1,0.9,0.1,0.1,1000000.5,\n")
+                f.write("bad row\n")
+            times = bench.load_anomalous_times(d)
+        self.assertEqual(len(times), 1)

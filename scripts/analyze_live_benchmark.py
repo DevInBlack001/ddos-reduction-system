@@ -24,6 +24,7 @@ and limits.tsv (limit ladder).
 import argparse
 import calendar
 import csv
+import datetime
 import json
 import os
 import re
@@ -743,6 +744,35 @@ def print_calibration_spread(run_dirs):
               f"{d['entropy_floor'][0]:>10.4f}-{d['entropy_floor'][1]:<9.4f}")
 
 
+def load_anomalous_times(run_dir):
+    """Timestamps (as phase boundary strings) of the Isolation Forest flags the
+    run wrote to anomalous_capture.csv; empty when the run did not copy them."""
+    path = os.path.join(run_dir, "anomalous_rows.csv")
+    times = []
+    if not os.path.exists(path):
+        return times
+    with open(path, errors="replace") as f:
+        next(f, None)
+        for line in f:
+            parts = line.split(",")
+            if len(parts) < 12:
+                continue
+            try:
+                epoch = float(parts[11])
+            except ValueError:
+                continue
+            times.append(datetime.datetime.fromtimestamp(epoch).strftime("%Y-%m-%d %H:%M:%S.%f"))
+    return times
+
+
+HANDOFF_N_RE = re.compile(r"handoff_n=(\d+)")
+
+
+def windows_received(events):
+    """Windows Stage 2 received, from its 30 second latency summaries."""
+    return sum(int(m.group(1)) for _, line in events for m in [HANDOFF_N_RE.search(line)] if m)
+
+
 def count_boundary_verdicts(times, start_ts, end_ts, margin):
     """Verdicts within margin seconds of either end of a phase."""
     return sum(1 for ts in times
@@ -840,6 +870,7 @@ def analyze_run(run_dir, capture_pct=ZERO_LOSS_CAPTURE_PCT, probe_pct=ZERO_LOSS_
     except ValueError:
         probe_offset = 0.0
 
+    anomalous_times = load_anomalous_times(run_dir) if os.path.exists(os.path.join(run_dir, "anomalous_rows.csv")) else None
     phases = {}
     for name, start_ts, end_ts in windows:
         known, is_attack, is_fresh, attack_type = phase_info(name)
@@ -874,6 +905,11 @@ def analyze_run(run_dir, capture_pct=ZERO_LOSS_CAPTURE_PCT, probe_pct=ZERO_LOSS_
             m["class2_rate_pct"] = 100.0 * m["class2_verdicts"] / m["anomaly_windows"]
 
         m["consistency_pct"] = bin_consistency(class2_times, start_ts, end_ts, is_attack)
+        if anomalous_times is not None:
+            m["if_flags"] = sum(1 for t in anomalous_times if start_ts <= t < end_ts)
+            m["windows_received"] = windows_received(s2)
+            if m["windows_received"] > 0:
+                m["if_flag_pct"] = 100.0 * m["if_flags"] / m["windows_received"]
         anomaly_times = [ts for ts, line in s1 if "ANOMALY" in line]
         m["settled_bins_pct"], m["lapsed_bins_pct"] = bin_lapse(class2_times, anomaly_times, start_ts, end_ts)
         if is_fresh:
@@ -1076,6 +1112,9 @@ def print_run_report(result):
             what = "attack verdicts in the bins after the first detection" if m["is_attack"] \
                 else "bins with no DDoS verdict"
             print(f"  Detection consistency ({BIN_SECS}s bins, {what}): {m['consistency_pct']:.1f}%")
+        if "if_flag_pct" in m:
+            print(f"  Isolation Forest flags (Anomalous): {m['if_flags']} of {m['windows_received']} windows "
+                  f"({m['if_flag_pct']:.1f}%)")
         if m.get("lapsed_bins_pct") is not None:
             print(f"  After the first verdict: {m['settled_bins_pct']:.1f}% of bins settled (no anomaly flag), "
                   f"{m['lapsed_bins_pct']:.1f}% lapsed (anomaly flagged, no verdict)")
@@ -1284,6 +1323,7 @@ COMPARISON_METRICS = (
     ("Time to first DDoS verdict (s)", lambda m: m.get("first_class2_secs"), ".1f"),
     ("Time to first block, attack to drop (s)", lambda m: m.get("first_block_secs"), ".1f"),
     ("Detection consistency (%)", lambda m: m.get("consistency_pct"), ".1f"),
+    ("Isolation Forest flag rate (% of windows)", lambda m: m.get("if_flag_pct"), ".1f"),
     ("Bins settled after first verdict (%)", lambda m: m.get("settled_bins_pct"), ".1f"),
     ("Bins lapsed after first verdict (%)", lambda m: m.get("lapsed_bins_pct"), ".1f"),
     ("Anomaly windows involving entropy (%)", lambda m: m.get("entropy_flag_pct"), ".1f"),
