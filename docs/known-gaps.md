@@ -211,29 +211,15 @@ After the 22 Dec 2026 retrain on a set with TTL diverse Normal and Flash Crowd
 sessions, the same phase drew 0 verdicts in the simulated lab environment. One
 phase in one run supports this, so it stays open until a repeat confirms it.
 
-## Attack phases with no DDoS verdicts, and no blocks
-
-In the 22 Dec 2026 benchmark, run 2 flagged 12 anomaly windows in `attacker`
-(the first attack phase) and drew 0 DDoS verdicts and no firewall drops, against
-77 verdicts in run 1. Its `all_three` and `normal_attacker_mp_flood` phases also
-drew 0 verdicts but were rate limited by entries left from earlier phases. No
-phase in either run blocked an address. The cause is not established.
-
-The 23 Dec 2026 benchmark (release 2.0.1) closed the first part: `attacker` drew
-43 to 66 verdicts and 280 to 385 blocks in all four runs, on both backends. In
-`flashcrowd_attacker`, `all_three` and `normal_attacker_mp_flood` the benchmark
-counted 0 verdicts in all four runs and no blocks, while 500 to 630 rate limit
-actions were taken and the firewall dropped more than 99 percent of the packets
-arriving. The 0 came from the counting: Stage 2 wrote its "Class-2 window" line
-only while blocks were held back by hysteresis, so a DDoS window after that left no
-verdict line. From the release after 2.0.1 every DDoS window writes the line, so
-later benchmarks count them. Why those phases blocked nothing is not
-established and stays open; the rate limit tier acted on every window.
-
 ## Normal and Flash Crowd traffic drawing DDoS verdicts
 
 In the 23 Dec 2026 benchmark, `normal_flashcrowd` drew 2 to 4 DDoS verdicts in
 every one of four runs (9.5 to 33 percent of its few anomaly windows), where the
 22 Dec 2026 run drew 0, and `flash_crowd` alone drew 2 and 6 in one run of each
 backend. These are rate limited, never blocked. The cause is not established.
-Open.
+
+The 24 Dec 2026 benchmark, with models retrained on a set that adds Normal plus
+Flash Crowd sessions, still drew 5 and 3 verdicts in `normal_flashcrowd` on the
+kernel backend and 4 on libpcap. In kernel run 2 the `normal` and `flash_crowd`
+phases drew 4 verdicts each, with 18 and 96 rate limit actions. The mixed-data
+retrain did not remove the verdicts. Open.

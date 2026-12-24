@@ -6,7 +6,7 @@ Notable changes to the FLOD System, starting from this file's introduction at
 in this repository's own contribution conventions: a patch bump is a fix, a
 minor bump adds a feature, milestones are numbered separately from tags.
 
-## Unreleased
+## 2.1.0, 2026-12-24
 
 ### Added
 
@@ -18,7 +18,15 @@ minor bump adds a feature, milestones are numbered separately from tags.
   value forces kernel drops, which the V12 validation uses to exercise the
   libpcap loss path.
 - Lab Control playbook "Validate packet loss handling" runs the V12 validation
-  and lists a per window loss table under Results.
+  and lists a per window loss table under Results. A second playbook runs the
+  mixed Normal plus Flash Crowd capture.
+- `enforcement.block_rate_ceiling_pps` (default 1000, Firewall page) caps the
+  per-source block bar, so the bar cannot rise above every attacker's rate as
+  the sensor's baseline follows an attack. The Class-2 line prints the bar.
+- `scripts/analyze_live_benchmark.py` reports the per-source block bar range of
+  each phase.
+- `stage2/requirements-dev.txt` adds `httpx` for the test suite, so the three
+  security header tests run instead of skipping.
 
 ### Changed
 
@@ -28,6 +36,17 @@ minor bump adds a feature, milestones are numbered separately from tags.
   repeats it. `FLOD_LOSO_MAX_FOLDS` is an optional ceiling (default none).
 - The sensor wire protocol is version 3: the payload is 224 bytes with a
   `loss_ratio` field after `is_warmup`. Update Stage 1 and Stage 2 together.
+- The sensor builds against `aya` 0.16 and `aya-ebpf` 0.3.
+- The models are retrained on 127,733 rows that add Normal plus Flash Crowd
+  sessions: RandomForest depth 10 (leave one session out accuracy 0.909, above
+  the 0.90 gate), second model 7 leaves, Isolation Forest contamination 0.1.
+
+### Fixed
+
+- `scripts/calibrate.py` reads the per-window debug line with the new `loss=`
+  field. Without this fix calibration finds no usable window and fails.
+- Attack phases that mixed Flash Crowd or Normal traffic with an attack
+  blocked no address because the block bar followed the baseline upward.
 
 ## 2.0.2, 2026-12-23
 
