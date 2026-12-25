@@ -393,6 +393,28 @@ What it shows:
 - Calibration applied floors for 10.0.0.3 although 41% of its sample was flagged.
   The benchmark now passes `--strict`.
 
+Charts for this run (regenerate with `python3 scripts/make_benchmark_charts.py
+docs/data/benchmark_20261224.json docs/images`). Blue is the kernel backend and
+orange is libpcap. One run per backend, so none of them shows run to run spread.
+
+![DDoS verdicts per attack phase](images/bench-verdicts.svg)
+![Blocks per attack phase](images/bench-blocks.svg)
+![Ingress packets per second](images/bench-perf-in-pps.svg)
+![Firewall drops per second](images/bench-perf-fw-pps.svg)
+![Stage 1 CPU](images/bench-perf-s1-cpu.svg)
+![Stage 2 CPU](images/bench-perf-s2-cpu.svg)
+![Whole gateway CPU](images/bench-perf-sys-cpu.svg)
+![Stage 1 memory](images/bench-perf-s1-rss.svg)
+![Stage 2 memory](images/bench-perf-s2-rss.svg)
+![Stage 2 handoff latency, mean](images/bench-perf-handoff-mean.svg)
+![Stage 2 handoff latency, 95th percentile](images/bench-perf-handoff-p95.svg)
+![Inference time, mean](images/bench-perf-inf-mean.svg)
+![Inference time, 95th percentile](images/bench-perf-inf-p95.svg)
+![NIC receive drops](images/bench-perf-rx-drops.svg)
+
+The libpcap handoff latency has no value for `normal_attacker_rand_spoof_varied`:
+no Stage 2 latency summary landed inside that phase's window.
+
 ### 24 Dec 2026: V12 loss correction, block bar ceiling and mixed-data models
 
 Release 2.0.2 plus the V12 changes ran on the gateway with models retrained on
