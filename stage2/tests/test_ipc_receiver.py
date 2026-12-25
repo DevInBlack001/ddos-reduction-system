@@ -107,12 +107,22 @@ class ApplySafetyOverridesTests(unittest.TestCase):
 
     def test_the_bar_rises_by_at_most_the_configured_ratio_per_window(self):
         bar = ipc_receiver.block_rate_bar(CFG, mean_r=5000.0, sigma_r=800.0, calm_rate=1000.0,
-                                          previous_bar=400.0)
+                                          previous_bar=400.0, flagged=True)
         self.assertAlmostEqual(bar, 400.0 * CFG["block_bar_max_rise_ratio"])
+
+    def test_a_calm_target_follows_the_learned_bar_freely(self):
+        bar = ipc_receiver.block_rate_bar(CFG, mean_r=5000.0, sigma_r=800.0, calm_rate=1000.0,
+                                          previous_bar=400.0, flagged=False)
+        self.assertEqual(bar, 13000.0)
+
+    def test_the_default_holds_the_bar_while_flagged(self):
+        bar = ipc_receiver.block_rate_bar(CFG, mean_r=5000.0, sigma_r=800.0, calm_rate=1000.0,
+                                          previous_bar=400.0, flagged=True)
+        self.assertEqual(bar, 400.0)
 
     def test_the_bar_falls_at_once(self):
         bar = ipc_receiver.block_rate_bar(CFG, mean_r=10.0, sigma_r=1.0, calm_rate=1000.0,
-                                          previous_bar=9000.0)
+                                          previous_bar=9000.0, flagged=True)
         self.assertEqual(bar, CFG["block_rate_floor_pps"])
 
     def test_a_victim_with_no_previous_bar_gets_the_learned_bar(self):
@@ -122,12 +132,12 @@ class ApplySafetyOverridesTests(unittest.TestCase):
     def test_a_very_large_rise_ratio_switches_the_limit_off(self):
         cfg = {**CFG, "block_bar_max_rise_ratio": 1000.0}
         bar = ipc_receiver.block_rate_bar(cfg, mean_r=5000.0, sigma_r=800.0, calm_rate=1000.0,
-                                          previous_bar=400.0)
+                                          previous_bar=400.0, flagged=True)
         self.assertEqual(bar, 13000.0)
 
     def test_the_rise_limit_never_pulls_the_bar_below_the_floor(self):
         bar = ipc_receiver.block_rate_bar(CFG, mean_r=5000.0, sigma_r=800.0, calm_rate=1000.0,
-                                          previous_bar=10.0)
+                                          previous_bar=10.0, flagged=True)
         self.assertEqual(bar, CFG["block_rate_floor_pps"])
 
     def test_the_first_normal_window_sets_the_calm_rate(self):

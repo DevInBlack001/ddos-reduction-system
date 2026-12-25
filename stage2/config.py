@@ -263,13 +263,12 @@ DEFAULT_ENFORCEMENT_CONFIG = {
     # classified Normal); 0 turns the relative ceiling off. Starting points,
     # not measured optima.
     "block_rate_ceiling_multiplier": 20.0,
-    # Largest factor the per-source block bar may rise by in one window. A
-    # baseline that accepts a flood after a long run of flagged windows moves
-    # the learned bar up at once; limiting the rise keeps the bar near its
-    # pre-flood value while the first blocks fire. A fall is never limited.
-    # Values near the upper bound switch the limit off. Starting point, not a
-    # measured optimum.
-    "block_bar_max_rise_ratio": 1.01,
+    # Largest factor the per-source block bar may rise by in one window while
+    # the sensor has the target flagged. A baseline that accepts a flood after
+    # a long run of flagged windows would otherwise lift the bar above every
+    # source; 1.0 holds it. When the target is calm the bar follows the learned
+    # value freely. Starting point, not a measured optimum.
+    "block_bar_max_rise_ratio": 1.0,
     # Fixed ceiling in packets per second, used until a victim has a calm
     # rate (after a restart of Stage 2, before its first Normal window) and
     # when the multiplier is 0.
