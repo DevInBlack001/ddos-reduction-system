@@ -49,15 +49,6 @@ host, because `ssh` read the host list from standard input, so the attacker was
 shaped by hand in that run. Open until the loop is fixed and the stage runs
 unaided with both hosts shaped.
 
-**The kernel-vs-libpcap calibration spread has one biased sample.** The 24 Dec
-2026 validation run reports calibration across runs per target
-(`scripts/analyze_live_benchmark.py`). Target 10.0.0.3 spent 41% of the kernel
-calibration sample flagged, and the floors were applied anyway, because the
-benchmark runs `calibrate.py` without `--apply` and applies the floors itself, so
-the refusal in `--apply` never ran. `calibrate.py --strict` now refuses a biased
-sample without `--apply`, and the benchmark passes it. Open until a live
-calibration under flagged traffic shows the refusal.
-
 **Distributed, low rate connection and flow state pressure is not
 detected.** A low rate accumulation of long lived or half open
 connections, or an equivalent build up of low rate UDP pseudo flows,

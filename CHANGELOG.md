@@ -6,6 +6,27 @@ Notable changes to the FLOD System, starting from this file's introduction at
 in this repository's own contribution conventions: a patch bump is a fix, a
 minor bump adds a feature, milestones are numbered separately from tags.
 
+## 2.3.0, 2026-12-25
+
+### Fixed
+
+- The live benchmark analysis counts one DDoS verdict per window and splits
+  lapsed bins, so verdict shares no longer reach 200 percent.
+- `calibrate.py --strict` refuses a biased sample even without `--apply`, and the
+  benchmark passes it, so floors from a flagged sample are no longer applied.
+- Auto Label scores on the portable features and floors `mean_r` live.
+- The Isolation Forest is fitted on Normal and Flash Crowd rows only, with
+  `contamination` chosen on held out sessions.
+
+### Added
+
+- Benchmark options: TTL crowd repeats, a network path shift stage, a sweep only
+  attack variant list and Isolation Forest flags per phase.
+- `scripts/measure_if_flags.py`, `scripts/measure_confidence_gate.py` and a
+  randomized source spoofing capture campaign (`lab/run_spoof_campaign.sh`).
+- `--boundary-margin-secs`, `--max-flagged-share` and `--accept-flagged`, exposed
+  in Lab Control.
+
 ## 2.2.0, 2026-12-24
 
 ### Changed

@@ -556,3 +556,21 @@ as open.
 
 An unsupervised detector has to be fitted on what it should call ordinary.
 Whatever shares the fit becomes ordinary.
+
+## A calibration guard that only ran when asked to write
+
+The benchmark calls `calibrate.py` without `--apply` and applies the floors
+through its own helper, so the refusal on a biased sample, which lived inside the
+`--apply` path, never ran. In the 24 Dec 2026 kernel run target 10.0.0.3 spent 41%
+of its sample flagged and its floors were applied anyway. Across the two backends
+the calibration table showed flagged shares of 0.0 to 41.4% per target and rate
+floors of 4.0 to 7.7, so one run's floors cannot be trusted without the share.
+
+`calibrate.py --strict` now refuses a biased sample without `--apply` (exit 3) and
+the benchmark passes it. Live check on the gateway, 25 Dec 2026, simulated lab
+environment: with a randomized source flood running during sampling, targets
+10.0.0.2 (83%) and 10.0.0.4 (41%) exceeded the 25% limit, the script refused with
+exit 3, and `tuning.env` was unchanged. Unit tests cover the same path.
+
+A safety check belongs on the code path that decides, not on the flag that
+happens to write.

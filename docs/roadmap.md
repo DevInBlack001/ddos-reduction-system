@@ -131,8 +131,7 @@ last, not because they are the hardest, but because neither has a path to
 validate against yet: V18 needs a second gateway to test federation with,
 V19 needs mirror/SPAN-capable hardware.
 
-Four security milestones come first, in this order, ahead of V12 except where
-noted. They separate three properties that are easy to run together: data
+Four security milestones come first, in this order, except where noted. They separate three properties that are easy to run together: data
 integrity (can someone modify the datasets without detection), model integrity
 (can a compromised model reach enforcement), and datapath integrity (can
 someone manipulate, bypass or disrupt the XDP enforcement). A checksum covers
