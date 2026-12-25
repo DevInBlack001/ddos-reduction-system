@@ -574,3 +574,22 @@ exit 3, and `tuning.env` was unchanged. Unit tests cover the same path.
 
 A safety check belongs on the code path that decides, not on the flag that
 happens to write.
+
+## A host loop that read its own host list
+
+The network path shift stage applied `netem` to the generator hosts with a
+`while read` loop over the host list. `run_remote` called `ssh` without `-n`, so
+the first `ssh` read the rest of the list from standard input and only the first
+host was shaped. In the 24 Dec 2026 validation run the attacker host was shaped by
+hand, so that run did not show the stage working unaided.
+
+`run_remote` now passes `-n`, and a stub of the loop confirmed both hosts run.
+Live check, 25 Dec 2026, simulated lab environment: the benchmark applied `netem`
+(40 ms delay, 10 ms jitter, 0.5% loss) to the crowd host and the attacker host
+with no manual help, and removed it afterwards. Under the shift the attack phase
+drew 815 verdicts and 280 blocks on the kernel backend and 917 verdicts and 295
+blocks on libpcap. The Normal plus Flash Crowd phase drew 2 and 1 single window
+verdicts and no blocks. One run per backend.
+
+Any command run inside a loop that reads standard input needs its own input
+closed.

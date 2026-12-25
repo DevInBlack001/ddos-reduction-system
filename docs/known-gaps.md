@@ -38,17 +38,6 @@ features, so it cannot be replayed; see
 [benchmark-results.md](benchmark-results.md#mendeley-flash-crowd-dataset-assessment).
 Flash Crowd behaviour is measured on the simulated lab environment only.
 
-**The network path shift stage has run once with help.** `tc` is installed on
-the generator hosts, and the benchmark applies `netem` (40 ms delay, 10 ms
-jitter, 0.5% loss by default) to their own interfaces, never the gateway's
-capture interface. In the 24 Dec 2026 validation run, in the simulated lab
-environment, Normal plus Flash Crowd drew 0 verdicts under the shift on both
-backends, and the attack drew 828 verdicts and 315 blocks (kernel) and 921
-verdicts and 315 blocks (libpcap). The stage's host loop shaped only the first
-host, because `ssh` read the host list from standard input, so the attacker was
-shaped by hand in that run. Open until the loop is fixed and the stage runs
-unaided with both hosts shaped.
-
 **Stage 2 falls behind the sensor under a randomized source flood.** In the 24 Dec
 2026 validation run, in the simulated lab environment, Stage 2's handoff latency
 (window closed in Stage 1 to window received in Stage 2) reached a mean of 10,285
