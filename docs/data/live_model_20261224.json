@@ -349,6 +349,7 @@
   "kernel": {
    "recall": 0.7648642584698228,
    "false_positive_rate": 0.005880532342927886,
+   "false_negative_rate": 0.23513574153017724,
    "precision": 0.9972210033640485,
    "accuracy": 0.8258542610127625,
    "windows": 12145
@@ -356,6 +357,7 @@
   "pcap": {
    "recall": 0.7594471518734521,
    "false_positive_rate": 0.003080082135523614,
+   "false_negative_rate": 0.2405528481265479,
    "precision": 0.9990541250656858,
    "accuracy": 0.8043914761318738,
    "windows": 15439

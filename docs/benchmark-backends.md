@@ -425,8 +425,10 @@ larger count is the denominator there.
 | Precision | 99.7% | 99.9% |
 | Accuracy | 82.6% | 80.4% |
 | False positive rate (benign phases) | 0.6% | 0.3% |
+| False negative rate (attack phases) | 23.5% | 24.1% |
 
-Recall is held down by the four randomized spoof phases. Every other attack phase
+The false negatives are the four randomized spoof phases: 2,055 of the 2,096
+missed windows on the kernel backend and 2,999 of 3,011 on libpcap. Every other attack phase
 gives a DDoS verdict to 96% or more of its windows.
 
 ![Share of attack phase windows given a DDoS verdict](images/live-detection-rate.svg)

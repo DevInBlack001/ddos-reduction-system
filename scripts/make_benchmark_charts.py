@@ -160,10 +160,10 @@ def live_charts(path, outdir, sub):
         "Time from phase start to the first block", sub, blocked,
         [k[n]["first_block_s"] for n in blocked], [c[n]["first_block_s"] for n in blocked], "seconds"))
     sm = data["summary"]
-    labels = ["recall", "precision", "accuracy", "false positive rate"]
-    keys = ["recall", "precision", "accuracy", "false_positive_rate"]
+    labels = ["recall", "precision", "accuracy", "false positive rate", "false negative rate"]
+    keys = ["recall", "precision", "accuracy", "false_positive_rate", "false_negative_rate"]
     write(outdir, "live-summary.svg", grouped_bars(
-        "Window level recall, precision, accuracy and false positive rate", sub, labels,
+        "Window level recall, precision, accuracy and error rates", sub, labels,
         [round(100 * sm["kernel"][x], 2) for x in keys], [round(100 * sm["pcap"][x], 2) for x in keys], "percent"))
 
 

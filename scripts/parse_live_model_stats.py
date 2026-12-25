@@ -79,6 +79,7 @@ def summary(phases):
     return {
         "recall": tp / (tp + fn) if tp + fn else None,
         "false_positive_rate": fp / (fp + tn) if fp + tn else None,
+        "false_negative_rate": fn / (tp + fn) if tp + fn else None,
         "precision": tp / (tp + fp) if tp + fp else None,
         "accuracy": (tp + tn) / total if total else None,
         "windows": total,
