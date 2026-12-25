@@ -348,6 +348,51 @@ benchmark for recency purposes even when it tests a narrower question than
 an older session did; a run that returns real figures is read for whatever
 it shows, not skipped because its own write-up was scoped elsewhere.
 
+### 24 Dec 2026, validation run: known gap fixes on both backends
+
+`session_20261224T201449Z` ran the kernel backend (20:15 to 21:23 UTC) and then
+libpcap (21:24 to 22:26 UTC), one run each, in the simulated lab environment. The
+gateway carried the benign only Isolation Forest (contamination 0.04) and the
+analysis and calibration fixes of the `untied-gaps` branch. The run added three
+randomized source spoof phases, three TTL crowd repeats and a network path shift
+stage. Floors from calibration were rate 5.5, entropy 0.0712, ratio 0.0846 (kernel).
+No victim client probe ran, so only gateway host metrics exist.
+
+DDoS verdicts / blocks per phase (Stage 2):
+
+| Phase | Kernel | libpcap |
+|-|-|-|
+| `normal` | 1 / 0 | 0 / 0 |
+| `flash_crowd` | 1 / 0 | 1 / 0 |
+| `attacker` | 1262 / 616 | 1797 / 630 |
+| `normal_flashcrowd` | 7 / 14 | 3 / 0 |
+| `normal_attacker` | 1079 / 490 | 1499 / 525 |
+| `flashcrowd_attacker` | 1063 / 525 | 1496 / 525 |
+| `all_three` | 1270 / 595 | 1797 / 616 |
+| `attacker_mp_flood` | 635 / 224 | 899 / 310 |
+| `normal_attacker_mp_flood` | 635 / 252 | 900 / 315 |
+| `attacker_rand_spoof_fixed` | 0 / 0 | 0 / 0 |
+| `normal_attacker_rand_spoof_fixed` | 0 / 0 | 0 / 0 |
+| `attacker_rand_spoof_varied` | 38 / 0 | 58 / 0 |
+| `normal_attacker_rand_spoof_varied` | 10 / 0 | 147 / 0 |
+| `ttlcrowd_1`, `_2`, `_3` | 2, 5, 3 / 0 | 2, 0, 3 / 0 |
+| `pathshift_normal_flashcrowd` | 0 / 0 | 0 / 0 |
+| `pathshift_attacker` | 828 / 315 | 921 / 315 |
+
+What it shows:
+
+- Every detected attack phase blocks on both backends, and verdicts match Stage 1
+  flagged windows within 3 at the edges (the double count is gone).
+- The 14 blocks in the kernel `normal_flashcrowd` phase fell in its first second and
+  hit attacker aliases only. No benign source was blocked in either pass.
+- The Isolation Forest flagged 0.0 to 0.6% of windows in benign phases.
+- Randomized source spoofing with one TTL and window drew no verdict and no
+  enforcement; the per worker variant drew rate limits only. This stays an open gap.
+- The path shift stage shaped only the first host of its loop, so the attacker was
+  shaped by hand. The loop is still to be fixed.
+- Calibration applied floors for 10.0.0.3 although 41% of its sample was flagged.
+  The benchmark now passes `--strict`.
+
 ### 24 Dec 2026: V12 loss correction, block bar ceiling and mixed-data models
 
 Release 2.0.2 plus the V12 changes ran on the gateway with models retrained on
