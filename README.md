@@ -115,9 +115,9 @@ retrain timer replaces them with models trained on your own traffic.
 `scripts/fetch_models.sh` runs the download on its own.
 
 The data they were trained on is published too. The training set is
-[`lab/training_data_merged_v6_20261211.csv`](lab/training_data_merged_v6_20261211.csv)
+[`lab/training_data_merged_v9_20261225.csv`](lab/training_data_merged_v9_20261225.csv)
 in this repository, and the other lab datasets and packet captures are in the
-[`lab-datasets-20261219` release](https://github.com/DevInBlack001/ddos-reduction-system/releases/tag/lab-datasets-20261219).
+[`lab-datasets-20261225` release](https://github.com/DevInBlack001/ddos-reduction-system/releases/tag/lab-datasets-20261225).
 Both releases link to each other, and [Training](docs/training.md) describes the
 columns and labels.
 

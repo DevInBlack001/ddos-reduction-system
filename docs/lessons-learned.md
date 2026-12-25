@@ -627,3 +627,12 @@ calm rate takes only unflagged windows. Live check, kernel backend, one run: 276
 315 blocks in the two multi-port flood phases. A limit on how fast a value may change
 needs a condition for when it applies.
 
+## Patch releases that carried a feature
+
+The versioning rule is that a feature is a minor bump and a fix is a patch. An audit of
+the 34 changelog releases on 25 Dec 2026 found five patches with an "Added" section:
+1.6.1 (a latency log line and the benchmark script), 1.14.3 (security headers), 1.15.1
+(a pinned model signing key), 1.15.2 (a log retention setting and a CI workflow) and
+2.0.1 (a lab prepare script and boot service). The tags are public, so they stay as
+published; the rule is checked against the changelog section before every tag.
+
