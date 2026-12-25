@@ -1,0 +1,15 @@
+{
+  "run": "25 Dec 2026 retrain, simulated lab environment",
+  "classes": ["Normal", "Flash Crowd", "DDoS"],
+  "models": {
+    "Random Forest": {"rows": 117527, "accuracy": 0.9129, "detail": "depth 10", "size_mb": 9.32,
+      "confusion": [[46788, 4849, 2058], [1407, 32938, 360], [976, 583, 27568]]},
+    "Second model": {"rows": 117527, "accuracy": 0.9152, "detail": "7 leaf nodes", "size_mb": 0.29,
+      "confusion": [[47209, 4348, 2138], [1893, 32444, 368], [764, 460, 27903]]},
+    "Isolation Forest": {"rows": 88400, "size_mb": 1.30, "contamination": 0.04,
+      "benign_flag_rate": 0.04, "ddos_flag_rate": 0.545}
+  },
+  "spoof_rows": 1572,
+  "spoof_verdicts_before": {"Normal": 83.4, "Flash Crowd": 11.2, "DDoS": 5.4},
+  "spoof_verdicts_after": {"Normal": 0.0, "Flash Crowd": 0.0, "DDoS": 100.0}
+}

@@ -6,6 +6,13 @@ Notable changes to the FLOD System, starting from this file's introduction at
 in this repository's own contribution conventions: a patch bump is a fix, a
 minor bump adds a feature, milestones are numbered separately from tags.
 
+## Unreleased
+
+### Added
+
+- `scripts/make_model_charts.py`: accuracy, recall, confusion matrix and Isolation
+  Forest charts of the deployed models.
+
 ## 2.4.1, 2026-12-25
 
 ### Fixed

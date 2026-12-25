@@ -390,6 +390,32 @@ and one database transaction per window.
 
 ![Window level recall, precision, accuracy and error rates](images/20261225/live-summary.svg)
 
+Model statistics of the models deployed for this run (each model's metadata file and
+the leave one session out confusion matrices from the retrain, 117,527 rows after
+sampling from a 129,317 row file):
+
+| Model | Rows fitted | Held out accuracy | File size | Other |
+|-|-|-|-|-|
+| Random Forest | 117,527 | 91.3% (depth 10) | 9.32 MB | |
+| Second model | 117,527 | 91.5% (7 leaf nodes) | 0.29 MB | |
+| Isolation Forest | 88,400 (benign only) | none (unlabelled) | 1.30 MB | contamination 0.04, held out: 4.0% benign and 54.5% DDoS flagged (metadata); the promotion run reported 4.5% and 49.8% |
+
+![Leave one session out accuracy](images/20261225/model-accuracy.svg)
+
+![Recall by class](images/20261225/model-recall-by-class.svg)
+
+![Random Forest confusion matrix](images/20261225/model-confusion-random-forest.svg)
+
+![Second model confusion matrix](images/20261225/model-confusion-second-model.svg)
+
+![Isolation Forest outlier rate](images/20261225/model-isolation-forest.svg)
+
+![Random Forest class given to the spoof flood rows](images/20261225/model-spoof-verdicts.svg)
+
+The Random Forest confuses Normal with Flash Crowd most (9.0% of Normal rows are
+called Flash Crowd, 4.1% of Flash Crowd rows are called Normal); the second model does
+the same at 8.1% and 5.5%. They call 94.6% and 95.8% of DDoS rows DDoS.
+
 **Blocks.** The two multi-port flood phases and every spoof phase drew 0 blocks on
 both backends in this run (the 24 Dec run drew 224 and 252 blocks in the multi-port
 phases on the kernel backend). The Stage 2 per source block bar was 7,439 to 10,637
@@ -524,7 +550,7 @@ metadata file; the spoof rows were scored with the same models):
 
 The Random Forest gave 83.4% of 1,572 randomized spoof flood rows the class Normal,
 11.2% Flash Crowd and 5.4% DDoS, against 98.7% DDoS on ordinary DDoS rows from the
-training file. The tables are refreshed after the 25 Dec retrain.
+training file. The 25 Dec section above has the retrained models' figures.
 
 The libpcap handoff latency has no value for `normal_attacker_rand_spoof_varied`:
 no Stage 2 latency summary landed inside that phase's window.
