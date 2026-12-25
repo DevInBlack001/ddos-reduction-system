@@ -70,6 +70,7 @@ class EnforcementConfigPayload(BaseModel):
     block_rate_floor_pps: Optional[float] = None
     block_rate_ceiling_pps: Optional[float] = None
     block_rate_ceiling_multiplier: Optional[float] = None
+    block_bar_max_rise_ratio: Optional[float] = None
     calm_rate_weight: Optional[float] = None
     calm_rate_update_ratio: Optional[float] = None
     ratelimit_rate_floor_pps: Optional[float] = None

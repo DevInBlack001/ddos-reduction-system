@@ -58,7 +58,7 @@ def _maybe_alert_block(ip, victim_ip, rate, cfg):
 
 def apply_safety_overrides(pred_class, ewma_rate, mean_r, sigma_r, mean_h, sigma_h,
                             dominant_rate, entropy, dominant_ip_ratio, k_multiplier, cfg,
-                            calm_rate=None):
+                            calm_rate=None, previous_bar=None):
     """Deterministic, non-ML threshold checks that can force pred_class to
     Flash Crowd (1) or DDoS (2). Never skipped, including during Stage 1's
     warm-up: unlike the RandomForest and Isolation Forest, nothing here
@@ -75,7 +75,7 @@ def apply_safety_overrides(pred_class, ewma_rate, mean_r, sigma_r, mean_h, sigma
     the two can never drift apart from each other.
     """
     rate_anomaly_boundary = mean_r + k_multiplier * sigma_r
-    extreme_dominant_rate_boundary = block_rate_bar(cfg, mean_r, sigma_r, calm_rate)
+    extreme_dominant_rate_boundary = block_rate_bar(cfg, mean_r, sigma_r, calm_rate, previous_bar)
     entropy_anomaly_boundary = mean_h - k_multiplier * sigma_h
 
     if pred_class in (0, 1) and ewma_rate > rate_anomaly_boundary:
@@ -337,11 +337,16 @@ def block_rate_ceiling(cfg, calm_rate=None):
     return max(ceiling, cfg["block_rate_floor_pps"])
 
 
-def block_rate_bar(cfg, mean_r, sigma_r, calm_rate=None):
+def block_rate_bar(cfg, mean_r, sigma_r, calm_rate=None, previous_bar=None):
     """Per-source rate that earns a block: the learned bar, kept between the
-    configured floor and the ceiling."""
+    configured floor and the ceiling. It may fall at once but rises by at most
+    block_bar_max_rise_ratio per window above previous_bar."""
     bar = max(cfg["block_rate_floor_pps"], mean_r + cfg["block_sigma_multiplier"] * sigma_r)
-    return min(bar, block_rate_ceiling(cfg, calm_rate))
+    bar = min(bar, block_rate_ceiling(cfg, calm_rate))
+    ratio = cfg.get("block_bar_max_rise_ratio", 0.0)
+    if previous_bar is not None and ratio >= 1.0:
+        bar = min(bar, previous_bar * ratio)
+    return max(bar, cfg["block_rate_floor_pps"])
 
 
 def update_calm_rate(calm, victim_ip, ewma_rate, cfg):
@@ -721,8 +726,10 @@ def run_ipc_receiver():
                     pred_class, ewma_rate, mean_r, sigma_r, mean_h, sigma_h,
                     dominant_rate, entropy, dominant_ip_ratio, k_multiplier, cfg,
                     state.calm_rate.get(victim_ip_str),
+                    state.block_bar.get(victim_ip_str),
                 )
-                if pred_class == 0 and not is_warmup:
+                state.block_bar[victim_ip_str] = extreme_dominant_rate_boundary
+                if pred_class == 0 and not is_warmup and cooldown_counter <= 0:
                     update_calm_rate(state.calm_rate, victim_ip_str, ewma_rate, cfg)
 
                 class_names = {0: "Normal", 1: "Flash Crowd", 2: "DDoS"}
