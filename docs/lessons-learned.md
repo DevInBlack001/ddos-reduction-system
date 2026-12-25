@@ -456,6 +456,13 @@ effect or detection had lapsed. The report now splits the bins after the first
 verdict into settled (no anomaly flag, traffic back under the boundary) and
 lapsed (anomaly flagged, no verdict). Tests cover both.
 
+The 24 Dec 2026 validation run confirmed it on both backends in the simulated lab
+environment. In every phase where the attack is detected, DDoS verdicts match the
+Stage 1 flagged windows within 3 at the phase edges and within 1 inside them (for
+example 1,797 verdicts against 1,794 flagged windows, libpcap `attacker`), where
+the old counting gave 200 percent. The edge difference is the few windows whose
+Stage 1 flag and Stage 2 verdict fall either side of a phase boundary.
+
 A ratio of counts from two sources needs a check that one event is one line.
 
 ## A confidence gate that depended on tree depth, and a labeler that scored nothing
@@ -498,3 +505,54 @@ v1.3.0 write-up stays as a record of what that run measured; see
 A benchmark's own bookkeeping is part of its result. A run that loses its phase
 boundaries part way has lost the thing that made its numbers interpretable, and
 no later analysis can restore it.
+
+## Calm traffic drawing single window verdicts
+
+In the 20 Dec 2026 runs the TTL diverse Flash Crowd with TTL diverse Normal
+traffic drew 308 and 352 DDoS verdicts in one phase, and the 23 and 24 Dec runs
+showed 1 to 4 verdicts per benign phase with no record of where in the phase they
+fell. The 22 Dec retrain added TTL diverse Normal and Flash Crowd sessions. The
+24 Dec 2026 validation run (both backends, simulated lab environment) covered 14
+benign phases and 6,153 windows. Sixteen verdicts fell mid phase (0.26%), each a
+single window, and none was blocked. The three TTL crowd repeats per backend drew
+2, 5 and 3 verdicts in 375 windows each (kernel) and 2, 0 and 3 in about 298
+(libpcap). The other verdicts sit within 3 seconds of a phase edge, where the
+previous flood is still draining or the next generators start early, and the
+analyzer reports them apart (`--boundary-margin-secs`).
+
+The 14 blocks in the kernel run's `normal_flashcrowd` phase fired in its first
+second against 192.168.15.106 to .137, all aliases of the attacker host, so
+neither pass blocked a benign source. A verdict in a calm phase did put rate
+limit entries on the crowd's sources (156 to 326 per kernel TTL repeat). The
+`ddos_ratelimit` cap is 50 packets per second and the crowd's sources send about
+6, so the entries sit idle. No client probe ran in this run, so that effect is
+inferred from the cap and not measured.
+
+A per window classifier emits an isolated wrong window now and then. What
+protects the traffic is the rule that a block needs two consecutive windows, and
+the measured rate of those windows is the figure to watch.
+
+## An Isolation Forest fitted on the traffic it was meant to flag
+
+The Isolation Forest was fitted on all three labels pooled, so DDoS rows were part
+of what it learned as ordinary. Leave One Session Out on the portable feature set
+gave a held out DDoS recall of 29.4% at a 4.6% false positive rate. Log
+compressing the heavy tails raised it to 32.2% and adding relative deltas lowered
+it to 24.8%, so the features were not what held it back.
+`train_isolation_forest.py` now fits on the Normal and Flash Crowd rows only, and
+the DDoS rows choose `contamination` on sessions held out of each fit. On the
+gateway's 127,733 row training set it selects 0.04: a held out DDoS flag rate of
+53.2% and a benign rate of 4.4%.
+
+The same change settled the sigma floor mismatch between the training set and the
+deployed floors, which had the pooled forest flagging 100% of the gateway's live
+Normal and Flash Crowd windows. The portable feature set carries no absolute sigma
+columns. On 24 Dec 2026 in the simulated lab environment the deployed forest
+flagged 0.0 to 0.6% of windows in each of 14 benign phases (5 of 6,153 windows
+overall), and 87.6% of the 29,845 DDoS verdict windows in the gateway's
+`ddos_capture.csv`. `scripts/measure_if_flags.py` repeats the second measurement.
+It flagged none of the randomized source spoof windows, which the known gaps list
+as open.
+
+An unsupervised detector has to be fitted on what it should call ordinary.
+Whatever shares the fit becomes ordinary.
