@@ -1,7 +1,11 @@
 #!/usr/bin/env python3
 """Draw the benchmark charts used in docs/benchmark-backends.md as SVG files.
 
-    python3 scripts/make_benchmark_charts.py docs/data/benchmark_20261224.json docs/images
+    python3 scripts/make_benchmark_charts.py docs/data/benchmark_20261224.json docs/images \
+        [docs/data/live_model_20261224.json]
+
+The optional second data file (from parse_live_model_stats.py) adds the charts
+of the models as they ran during the benchmark.
 
 Each chart is a grouped bar chart with the kernel backend and libpcap side by
 side. Read only apart from the SVG files it writes.
@@ -62,7 +66,7 @@ def grouped_bars(title, subtitle, labels, kernel, pcap, unit="", log=False):
                  f'transform="rotate(-90 14 {TOP + plot_h / 2})" text-anchor="middle">{escape(unit)}</text>')
     n = len(labels)
     slot = plot_w / n
-    bw = min(16, slot / 2.6)
+    bw = min(16 if n > 8 else 36, slot / 2.6)
     base = TOP + plot_h
     for i, lab in enumerate(labels):
         cx = LEFT + slot * (i + 0.5)
@@ -126,5 +130,49 @@ def main():
             [ph["kernel"][p].get(key) for p in pnames], [ph["pcap"][p].get(key) for p in pnames], unit, log))
 
 
+def live_charts(path, outdir, sub):
+    data = json.load(open(path))
+    runs = data["runs"]
+    k, c = runs["kernel"], runs["pcap"]
+
+    def rate(p, num):
+        w = max(p.get("windows", 0), p.get("flagged", 0)) if p["attack"] else p.get("windows", 0)
+        return round(100.0 * min(p.get(num, 0), w) / w, 2) if w else 0.0
+
+    attack = [n for n in k if k[n]["attack"]]
+    benign = [n for n in k if not k[n]["attack"]]
+    write(outdir, "live-detection-rate.svg", grouped_bars(
+        "Share of attack phase windows given a DDoS verdict", sub, attack,
+        [rate(k[n], "verdicts") for n in attack], [rate(c[n], "verdicts") for n in attack], "percent of windows"))
+    write(outdir, "live-false-alarm-rate.svg", grouped_bars(
+        "Share of benign phase windows given a DDoS verdict", sub, benign,
+        [rate(k[n], "verdicts") for n in benign], [rate(c[n], "verdicts") for n in benign], "percent of windows"))
+    names = list(k)
+    write(outdir, "live-isolation-forest-flags.svg", grouped_bars(
+        "Share of windows flagged by the Isolation Forest", sub, names,
+        [rate(k[n], "if_flags") for n in names], [rate(c[n], "if_flags") for n in names], "percent of windows"))
+    timed = [n for n in attack if "first_verdict_s" in k[n] and "first_verdict_s" in c[n]]
+    write(outdir, "live-time-to-first-verdict.svg", grouped_bars(
+        "Time from phase start to the first DDoS verdict", sub, timed,
+        [k[n]["first_verdict_s"] for n in timed], [c[n]["first_verdict_s"] for n in timed], "seconds"))
+    blocked = [n for n in attack if "first_block_s" in k[n] and "first_block_s" in c[n]]
+    write(outdir, "live-time-to-first-block.svg", grouped_bars(
+        "Time from phase start to the first block", sub, blocked,
+        [k[n]["first_block_s"] for n in blocked], [c[n]["first_block_s"] for n in blocked], "seconds"))
+    sm = data["summary"]
+    labels = ["recall", "precision", "accuracy", "false positive rate"]
+    keys = ["recall", "precision", "accuracy", "false_positive_rate"]
+    write(outdir, "live-summary.svg", grouped_bars(
+        "Window level recall, precision, accuracy and false positive rate", sub, labels,
+        [round(100 * sm["kernel"][x], 2) for x in keys], [round(100 * sm["pcap"][x], 2) for x in keys], "percent"))
+
+
+def main_live():
+    if len(sys.argv) > 3:
+        data = json.load(open(sys.argv[1]))
+        live_charts(sys.argv[3], sys.argv[2], f"{data['run']}, one run per backend, simulated lab environment")
+
+
 if __name__ == "__main__":
+    main_live()
     main()

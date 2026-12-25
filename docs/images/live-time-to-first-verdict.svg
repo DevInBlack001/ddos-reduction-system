@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 380" width="900" height="380" font-family="sans-serif" role="img" aria-label="Time from phase start to the first DDoS verdict">
+<rect width="900" height="380" fill="#ffffff"/>
+<text x="70" y="22" font-size="15" font-weight="600" fill="#24292f">Time from phase start to the first DDoS verdict</text>
+<text x="70" y="40" font-size="11" fill="#6e7781">session_20261224T201449Z, one run per backend, simulated lab environment</text>
+<line x1="70" x2="880" y1="260.0" y2="260.0" stroke="#d8dee4"/>
+<text x="64" y="264.0" font-size="10" text-anchor="end" fill="#6e7781">0</text>
+<line x1="70" x2="880" y1="207.5" y2="207.5" stroke="#d8dee4"/>
+<text x="64" y="211.5" font-size="10" text-anchor="end" fill="#6e7781">0.25</text>
+<line x1="70" x2="880" y1="155.0" y2="155.0" stroke="#d8dee4"/>
+<text x="64" y="159.0" font-size="10" text-anchor="end" fill="#6e7781">0.5</text>
+<line x1="70" x2="880" y1="102.5" y2="102.5" stroke="#d8dee4"/>
+<text x="64" y="106.5" font-size="10" text-anchor="end" fill="#6e7781">0.75</text>
+<line x1="70" x2="880" y1="50.0" y2="50.0" stroke="#d8dee4"/>
+<text x="64" y="54.0" font-size="10" text-anchor="end" fill="#6e7781">1</text>
+<text x="14" y="155.0" font-size="10" fill="#6e7781" transform="rotate(-90 14 155.0)" text-anchor="middle">seconds</text>
+<rect x="115.0" y="218.0" width="35.0" height="42.0" fill="#2a6fdb"><title>attacker, kernel: 0.2</title></rect>
+<rect x="151.0" y="218.0" width="35.0" height="42.0" fill="#d9822b"><title>attacker, libpcap: 0.2</title></rect>
+<text x="151.0" y="272" font-size="9" fill="#24292f" text-anchor="end" transform="rotate(-40 151.0 272)">attacker</text>
+<rect x="277.0" y="197.0" width="35.0" height="63.0" fill="#2a6fdb"><title>normal_attacker, kernel: 0.3</title></rect>
+<rect x="313.0" y="197.0" width="35.0" height="63.0" fill="#d9822b"><title>normal_attacker, libpcap: 0.3</title></rect>
+<text x="313.0" y="272" font-size="9" fill="#24292f" text-anchor="end" transform="rotate(-40 313.0 272)">normal_attacker</text>
+<rect x="439.0" y="239.0" width="35.0" height="21.0" fill="#2a6fdb"><title>attacker_mp_flood, kernel: 0.1</title></rect>
+<rect x="475.0" y="260.0" width="35.0" height="0.5" fill="#d9822b"><title>attacker_mp_flood, libpcap: 0</title></rect>
+<text x="475.0" y="272" font-size="9" fill="#24292f" text-anchor="end" transform="rotate(-40 475.0 272)">attacker_mp_flood</text>
+<rect x="601.0" y="92.0" width="35.0" height="168.0" fill="#2a6fdb"><title>attacker_rand_spoof_varied, kernel: 0.8</title></rect>
+<rect x="637.0" y="218.0" width="35.0" height="42.0" fill="#d9822b"><title>attacker_rand_spoof_varied, libpcap: 0.2</title></rect>
+<text x="637.0" y="272" font-size="9" fill="#24292f" text-anchor="end" transform="rotate(-40 637.0 272)">attacker_rand_spoof_varied</text>
+<rect x="763.0" y="260.0" width="35.0" height="0.5" fill="#2a6fdb"><title>pathshift_attacker, kernel: 0</title></rect>
+<rect x="799.0" y="239.0" width="35.0" height="21.0" fill="#d9822b"><title>pathshift_attacker, libpcap: 0.1</title></rect>
+<text x="799.0" y="272" font-size="9" fill="#24292f" text-anchor="end" transform="rotate(-40 799.0 272)">pathshift_attacker</text>
+<line x1="70" x2="880" y1="260" y2="260" stroke="#6e7781"/>
+<rect x="710" y="12" width="10" height="10" fill="#2a6fdb"/><text x="725" y="21" font-size="11" fill="#24292f">kernel</text><rect x="780" y="12" width="10" height="10" fill="#d9822b"/><text x="795" y="21" font-size="11" fill="#24292f">libpcap</text>
+</svg>

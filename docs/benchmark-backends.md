@@ -412,6 +412,30 @@ orange is libpcap. One run per backend, so none of them shows run to run spread.
 ![Inference time, 95th percentile](images/bench-perf-inf-p95.svg)
 ![NIC receive drops](images/bench-perf-rx-drops.svg)
 
+The models as they ran during the benchmark, from the per phase figures of the
+session report (`scripts/parse_live_model_stats.py`). Rates are per window and
+treat every window of an attack phase as an attack window and every other window
+as benign, so they are indicative. In the randomized spoof phases Stage 2 scored
+far fewer windows than Stage 1 flagged (84 and 3 against about 530 each), so the
+larger count is the denominator there.
+
+| Window level figure | Kernel | libpcap |
+|-|-|-|
+| Recall (DDoS verdicts in attack phases) | 76.5% | 75.9% |
+| Precision | 99.7% | 99.9% |
+| Accuracy | 82.6% | 80.4% |
+| False positive rate (benign phases) | 0.6% | 0.3% |
+
+Recall is held down by the four randomized spoof phases. Every other attack phase
+gives a DDoS verdict to 96% or more of its windows.
+
+![Share of attack phase windows given a DDoS verdict](images/live-detection-rate.svg)
+![Share of benign phase windows given a DDoS verdict](images/live-false-alarm-rate.svg)
+![Share of windows flagged by the Isolation Forest](images/live-isolation-forest-flags.svg)
+![Time to the first DDoS verdict](images/live-time-to-first-verdict.svg)
+![Time to the first block](images/live-time-to-first-block.svg)
+![Recall, precision, accuracy and false positive rate](images/live-summary.svg)
+
 Model statistics of the three deployed models during this run (from each model's
 metadata file; the spoof rows were scored with the same models):
 

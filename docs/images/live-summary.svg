@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 380" width="900" height="380" font-family="sans-serif" role="img" aria-label="Window level recall, precision, accuracy and false positive rate">
+<rect width="900" height="380" fill="#ffffff"/>
+<text x="70" y="22" font-size="15" font-weight="600" fill="#24292f">Window level recall, precision, accuracy and false positive rate</text>
+<text x="70" y="40" font-size="11" fill="#6e7781">session_20261224T201449Z, one run per backend, simulated lab environment</text>
+<line x1="70" x2="880" y1="260.0" y2="260.0" stroke="#d8dee4"/>
+<text x="64" y="264.0" font-size="10" text-anchor="end" fill="#6e7781">0</text>
+<line x1="70" x2="880" y1="207.5" y2="207.5" stroke="#d8dee4"/>
+<text x="64" y="211.5" font-size="10" text-anchor="end" fill="#6e7781">25</text>
+<line x1="70" x2="880" y1="155.0" y2="155.0" stroke="#d8dee4"/>
+<text x="64" y="159.0" font-size="10" text-anchor="end" fill="#6e7781">50</text>
+<line x1="70" x2="880" y1="102.5" y2="102.5" stroke="#d8dee4"/>
+<text x="64" y="106.5" font-size="10" text-anchor="end" fill="#6e7781">75</text>
+<line x1="70" x2="880" y1="50.0" y2="50.0" stroke="#d8dee4"/>
+<text x="64" y="54.0" font-size="10" text-anchor="end" fill="#6e7781">100</text>
+<text x="14" y="155.0" font-size="10" fill="#6e7781" transform="rotate(-90 14 155.0)" text-anchor="middle">percent</text>
+<rect x="135.2" y="99.4" width="35.0" height="160.6" fill="#2a6fdb"><title>recall, kernel: 76.49</title></rect>
+<rect x="171.2" y="100.5" width="35.0" height="159.5" fill="#d9822b"><title>recall, libpcap: 75.94</title></rect>
+<text x="171.2" y="272" font-size="9" fill="#24292f" text-anchor="end" transform="rotate(-40 171.2 272)">recall</text>
+<rect x="337.8" y="50.6" width="35.0" height="209.4" fill="#2a6fdb"><title>precision, kernel: 99.72</title></rect>
+<rect x="373.8" y="50.2" width="35.0" height="209.8" fill="#d9822b"><title>precision, libpcap: 99.91</title></rect>
+<text x="373.8" y="272" font-size="9" fill="#24292f" text-anchor="end" transform="rotate(-40 373.8 272)">precision</text>
+<rect x="540.2" y="86.6" width="35.0" height="173.4" fill="#2a6fdb"><title>accuracy, kernel: 82.59</title></rect>
+<rect x="576.2" y="91.1" width="35.0" height="168.9" fill="#d9822b"><title>accuracy, libpcap: 80.44</title></rect>
+<text x="576.2" y="272" font-size="9" fill="#24292f" text-anchor="end" transform="rotate(-40 576.2 272)">accuracy</text>
+<rect x="742.8" y="258.8" width="35.0" height="1.2" fill="#2a6fdb"><title>false positive rate, kernel: 0.59</title></rect>
+<rect x="778.8" y="259.3" width="35.0" height="0.7" fill="#d9822b"><title>false positive rate, libpcap: 0.31</title></rect>
+<text x="778.8" y="272" font-size="9" fill="#24292f" text-anchor="end" transform="rotate(-40 778.8 272)">false positive rate</text>
+<line x1="70" x2="880" y1="260" y2="260" stroke="#6e7781"/>
+<rect x="710" y="12" width="10" height="10" fill="#2a6fdb"/><text x="725" y="21" font-size="11" fill="#24292f">kernel</text><rect x="780" y="12" width="10" height="10" fill="#d9822b"/><text x="795" y="21" font-size="11" fill="#24292f">libpcap</text>
+</svg>
