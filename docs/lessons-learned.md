@@ -593,3 +593,37 @@ verdicts and no blocks. One run per backend.
 
 Any command run inside a loop that reads standard input needs its own input
 closed.
+
+## Per window enforcement that cost a process per source
+
+Under a randomized source flood Stage 2's handoff latency reached 10,285 and 55,026
+ms in the 24 Dec 2026 kernel run, because Tier 3 and Tier 4 started one `ipset`
+process, read the local address and whitelist files, and committed one database
+transaction for every source in every window. `ratelimit_ips` now makes one
+`ipset restore`, one transaction and one log line per window, and still honours the
+10 second cooldown. Live check, 25 Dec 2026, simulated lab environment: handoff
+latency in the spoof phases was 130 to 380 ms mean on both backends, and one
+"later windows queue" warning appeared in the whole run. A per item side effect in a
+per window loop is a cost that scales with the attack.
+
+## A trainer that ran from the deployed copy
+
+The retrain on the gateway promoted a Random Forest and a second model but refused
+the Isolation Forest (13.3% held-out DDoS outlier rate against 57.1% deployed). The
+cause was `scripts/train.sh` running the trainers from `/opt/flod/stage2`, a copy
+older than the checkout. After `update.sh` copied the new trainer the Isolation Forest
+was promoted (held-out DDoS flag rate 49.8%, benign 4.5%). Run `update.sh` before a
+retrain that follows a trainer change.
+
+## A baseline that learned the flood and raised the block bar
+
+After more than 400 consecutive flagged windows the Stage 1 baseline accepts current
+traffic as normal. In the 25 Dec 2026 run that lifted the Stage 2 per source block bar
+to 7,439 to 10,637 pps, and the multi-port flood phases drew 0 blocks (the 24 Dec run
+drew 224 and 252). A rate limit on how fast the bar rises let a long attack creep it
+up instead. The bar is now held while Stage 1 has the target flagged
+(`block_bar_max_rise_ratio` 1.0) and follows the learned value when calm, and the
+calm rate takes only unflagged windows. Live check, kernel backend, one run: 276 and
+315 blocks in the two multi-port flood phases. A limit on how fast a value may change
+needs a condition for when it applies.
+

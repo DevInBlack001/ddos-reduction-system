@@ -6,6 +6,29 @@ Notable changes to the FLOD System, starting from this file's introduction at
 in this repository's own contribution conventions: a patch bump is a fix, a
 minor bump adds a feature, milestones are numbered separately from tags.
 
+## 2.4.0, 2026-12-25
+
+### Fixed
+
+- Tier 3 and Tier 4 write one `ipset restore`, one database transaction and one
+  log line per window, so Stage 2 no longer falls behind the sensor under a
+  randomized source flood (handoff latency 130 to 380 ms, was up to 55 s).
+- The per source block bar is held while Stage 1 has the target flagged, so a
+  baseline that accepts a long flood no longer lifts the bar above every source
+  (the multi-port flood phases draw blocks again). The calm rate takes only
+  windows Stage 1 had not flagged.
+- The network path shift stage shapes every generator host (`ssh -n` in the host
+  loop), and the spoof campaign stops `hping3` reliably on the busybox host.
+- Models retrained with randomized source spoof sessions: the spoof flood is now
+  given a DDoS verdict on 16 to 100% of windows, against 0 to 38 verdicts.
+
+### Added
+
+- `block_bar_max_rise_ratio` enforcement setting (default 1.0) on the Firewall
+  page.
+- `scripts/make_benchmark_charts.py` and `scripts/parse_live_model_stats.py`:
+  charts of a live benchmark and of the models as they ran.
+
 ## 2.3.0, 2026-12-25
 
 ### Fixed

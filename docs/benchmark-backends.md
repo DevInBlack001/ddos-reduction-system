@@ -348,6 +348,81 @@ benchmark for recency purposes even when it tests a narrower question than
 an older session did; a run that returns real figures is read for whatever
 it shows, not skipped because its own write-up was scoped elsewhere.
 
+### 25 Dec 2026, rerun after the spoof retrain and the enforcement fixes
+
+`session_20261225T071622Z` ran the kernel backend (07:16 to 08:19 UTC) and then
+libpcap (08:20 to 09:16 UTC), one run each, in the simulated lab environment. The
+gateway carried the models retrained that morning on the lab sets including spoof
+sessions (RandomForest and second model on 117,527 rows, Isolation Forest on 88,400
+benign rows) and the batched rate limit writes. The kernel pass ran on the existing
+floors, because `calibrate.py --strict` refused the biased sample (two victims
+flagged 26%); the libpcap pass calibrated normally.
+
+| Window level figure | Kernel | libpcap |
+|-|-|-|
+| Recall | 87.2% | 86.6% |
+| Precision | 99.8% | 99.8% |
+| Accuracy | 90.3% | 88.9% |
+| False positive rate | 0.42% | 0.68% |
+| False negative rate | 12.8% | 13.4% |
+
+The 24 Dec run scored 76.5 and 75.9% recall; the false negatives were the four spoof
+phases then. Verdicts per window in the spoof phases, kernel and libpcap: fixed
+source 67 of 512 and 140 of 898 (first phase), 261 of 546 and 317 of 899 (second);
+varied source 428 of 565 and 830 of 900, 493 of 555 and 584 of 900. The 24 Dec run
+drew 0, 0, 38 and 10. The retrained RandomForest calls the spoof flood DDoS because
+it was trained on windows with a very high rate and no dominant source; the old one
+called 83.4% of them Normal.
+
+Stage 2 handoff latency in the spoof phases was 130 to 380 ms mean, against 10,285
+and 55,026 ms on 24 Dec, because Tier 3 and Tier 4 now write one `ipset restore`
+and one database transaction per window.
+
+![Share of attack phase windows given a DDoS verdict](images/20261225/live-detection-rate.svg)
+
+![Share of benign phase windows given a DDoS verdict](images/20261225/live-false-alarm-rate.svg)
+
+![Share of windows flagged by the Isolation Forest](images/20261225/live-isolation-forest-flags.svg)
+
+![Time from phase start to the first DDoS verdict](images/20261225/live-time-to-first-verdict.svg)
+
+![Time from phase start to the first block](images/20261225/live-time-to-first-block.svg)
+
+![Window level recall, precision, accuracy and error rates](images/20261225/live-summary.svg)
+
+**Blocks.** The two multi-port flood phases and every spoof phase drew 0 blocks on
+both backends in this run (the 24 Dec run drew 224 and 252 blocks in the multi-port
+phases on the kernel backend). The Stage 2 per source block bar was 7,439 to 10,637
+pps for all five victims from the first flood window. After more than 400 consecutive
+flagged windows the Stage 1 baseline accepts the flood as normal, which lifted
+`mean_r + 10 * sigma_r` above every source. Two fixes followed, both validated on the
+kernel backend (one run each):
+
+| Kernel run, DDoS verdicts / blocks | 07:16 run | 10:02 run (rise limit) | 11:16 run (hold while flagged) |
+|-|-|-|-|
+| attacker_mp_flood | 662 / 0 | 635 / 273 | 635 / 276 |
+| normal_attacker_mp_flood | 655 / 0 | 641 / 312 | 630 / 315 |
+| attacker_rand_spoof_fixed | 67 / 0 | 96 / 0 | 158 / 0 |
+| attacker_rand_spoof_varied | 428 / 0 | 388 / 0 | 448 / 0 |
+| pathshift_attacker | 815 / 280 | 822 / 0 | 818 / 0 |
+
+The first fix limited how fast the bar may rise (1% per window), which let a long
+attack creep the bar up. The second holds the bar while Stage 1 has the target flagged
+(`block_bar_max_rise_ratio` 1.0) and lets it follow the learned bar when calm. The
+calm rate now takes only windows Stage 1 had not flagged. Window level figures of the
+11:16 run: recall 90.1%, precision 99.8%, accuracy 92.6%, false positive rate 0.48%,
+false negative rate 9.9%. Spoof phases draw rate limits and no blocks because each
+spoofed source sends about one packet, so no single source reaches a per source bar.
+`pathshift_attacker` draws verdicts and rate limits (51) and about 2,000,000 firewall
+drops, and no blocks: its sources send about 680 pps and the bar entering the phase is
+about 2,100 pps, set by the calm rate that the TTL crowd phases raised. Both are in
+[known gaps](known-gaps.md).
+
+**Network path shift.** The stage applied `netem` to the crowd host and the attacker
+host without help. Shaped attack: 815 verdicts and 280 blocks on the kernel backend
+and 917 and 295 on libpcap; the shaped benign phase drew 2 and 1 verdicts and no
+blocks.
+
 ### 24 Dec 2026, validation run: known gap fixes on both backends
 
 `session_20261224T201449Z` ran the kernel backend (20:15 to 21:23 UTC) and then

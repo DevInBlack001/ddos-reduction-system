@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 380" width="900" height="380" font-family="sans-serif" role="img" aria-label="Time from phase start to the first block">
+<rect width="900" height="380" fill="#ffffff"/>
+<text x="70" y="22" font-size="15" font-weight="600" fill="#24292f">Time from phase start to the first block</text>
+<text x="70" y="40" font-size="11" fill="#6e7781">25 Dec 2026, one run per backend, simulated lab environment</text>
+<line x1="70" x2="880" y1="260.0" y2="260.0" stroke="#d8dee4"/>
+<text x="64" y="264.0" font-size="10" text-anchor="end" fill="#6e7781">0</text>
+<line x1="70" x2="880" y1="207.5" y2="207.5" stroke="#d8dee4"/>
+<text x="64" y="211.5" font-size="10" text-anchor="end" fill="#6e7781">5</text>
+<line x1="70" x2="880" y1="155.0" y2="155.0" stroke="#d8dee4"/>
+<text x="64" y="159.0" font-size="10" text-anchor="end" fill="#6e7781">10</text>
+<line x1="70" x2="880" y1="102.5" y2="102.5" stroke="#d8dee4"/>
+<text x="64" y="106.5" font-size="10" text-anchor="end" fill="#6e7781">15</text>
+<line x1="70" x2="880" y1="50.0" y2="50.0" stroke="#d8dee4"/>
+<text x="64" y="54.0" font-size="10" text-anchor="end" fill="#6e7781">20</text>
+<text x="14" y="155.0" font-size="10" fill="#6e7781" transform="rotate(-90 14 155.0)" text-anchor="middle">seconds</text>
+<rect x="169.0" y="246.4" width="35.0" height="13.6" fill="#2a6fdb"><title>attacker, kernel: 1.3</title></rect>
+<rect x="205.0" y="194.9" width="35.0" height="65.1" fill="#d9822b"><title>attacker, libpcap: 6.2</title></rect>
+<text x="205.0" y="272" font-size="9" fill="#24292f" text-anchor="end" transform="rotate(-40 205.0 272)">attacker</text>
+<rect x="439.0" y="219.0" width="35.0" height="41.0" fill="#2a6fdb"><title>normal_attacker, kernel: 3.9</title></rect>
+<rect x="475.0" y="177.1" width="35.0" height="82.9" fill="#d9822b"><title>normal_attacker, libpcap: 7.9</title></rect>
+<text x="475.0" y="272" font-size="9" fill="#24292f" text-anchor="end" transform="rotate(-40 475.0 272)">normal_attacker</text>
+<rect x="709.0" y="146.6" width="35.0" height="113.4" fill="#2a6fdb"><title>pathshift_attacker, kernel: 10.8</title></rect>
+<rect x="745.0" y="147.7" width="35.0" height="112.3" fill="#d9822b"><title>pathshift_attacker, libpcap: 10.7</title></rect>
+<text x="745.0" y="272" font-size="9" fill="#24292f" text-anchor="end" transform="rotate(-40 745.0 272)">pathshift_attacker</text>
+<line x1="70" x2="880" y1="260" y2="260" stroke="#6e7781"/>
+<rect x="710" y="12" width="10" height="10" fill="#2a6fdb"/><text x="725" y="21" font-size="11" fill="#24292f">kernel</text><rect x="780" y="12" width="10" height="10" fill="#d9822b"/><text x="795" y="21" font-size="11" fill="#24292f">libpcap</text>
+</svg>
