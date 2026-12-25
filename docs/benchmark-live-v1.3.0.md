@@ -1,5 +1,9 @@
 # Live Benchmark: v1.3.0
 
+**Superseded.** The phase breakdown of this run could not be recorded (see
+[Known Gaps](known-gaps.md)). Runs from 19 Dec 2026 onward record every phase;
+use [benchmark-backends.md](benchmark-backends.md) for per phase results.
+
 Full results of a seven-phase traffic campaign run in the simulated lab
 environment against the deployed gateway with `scripts/benchmark_live.sh`,
 extended in this release from

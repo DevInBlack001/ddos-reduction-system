@@ -61,6 +61,22 @@ def required_raw_cols(feature_cols):
     return sorted(BASE_RAW_COLS | {c for c in feature_cols if c not in DERIVED_COLS})
 
 
+def portable_values(ewma_rate, mean_r, sigma_r, entropy, mean_h, sigma_h,
+                    floor_fraction=None, rate_floor_pps=None):
+    """(rate_z, rate_ratio, entropy_z) for one window, or None when mean_r,
+    sigma_r or sigma_h is not positive. Same arithmetic as add_portable_features,
+    so a live window and a training row with the same inputs give the same values."""
+    if mean_r <= 0 or sigma_r <= 0 or sigma_h <= 0:
+        return None
+    if floor_fraction is None:
+        floor_fraction = rate_z_floor_fraction_from_env()
+    if rate_floor_pps is None:
+        rate_floor_pps = rate_floor_pps_from_env()
+    mean_r_eff = max(mean_r, rate_floor_pps)
+    sigma_eff = max(sigma_r, floor_fraction * mean_r_eff)
+    return ((ewma_rate - mean_r) / sigma_eff, ewma_rate / mean_r_eff, (entropy - mean_h) / sigma_h)
+
+
 def add_portable_features(df, floor_fraction, rate_floor_pps=DEFAULT_RATE_FLOOR_PPS):
     """Adds rate_z, rate_ratio and entropy_z. Returns (frame, rows dropped).
 

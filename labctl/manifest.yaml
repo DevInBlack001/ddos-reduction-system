@@ -25,6 +25,17 @@ entries:
     params:
       - {name: conf, type: path, position: 1, default: lab/lab.conf, help: Lab configuration file}
       - {name: csv_out, type: path, position: 2, default: lab/ttl_training.csv, help: Where the capture CSV is written}
+  - id: run-spoof-campaign
+    title: Capture randomised source spoofing attacks
+    group: capture
+    kind: script
+    command: lab/run_spoof_campaign.sh
+    description: Captures twelve DDoS sessions that forge a new source address per packet, six with one TTL and window and six with a different TTL and window per worker (about 90 minutes).
+    needs: [gateway, attacker, victim]
+    dangerous: true
+    params:
+      - {name: conf, type: path, position: 1, default: lab/lab.conf, help: Lab configuration file}
+      - {name: csv_out, type: path, position: 2, default: lab/spoof_training.csv, help: Where the capture CSV is written}
   - id: run-mixed-campaign
     title: Capture Normal sessions that gain a Flash Crowd
     group: capture
@@ -122,6 +133,7 @@ entries:
   - {id: campaign-http-response, title: Campaign HTTP response probe, group: capture, kind: script, command: lab/campaign/http_response.sh, hidden: true}
   - {id: campaign-mixed, title: Campaign mixed Normal and Flash Crowd phase, group: capture, kind: script, command: lab/campaign/mixed.sh, hidden: true}
   - {id: campaign-normal, title: Campaign Normal phase, group: capture, kind: script, command: lab/campaign/normal.sh, hidden: true}
+  - {id: campaign-spoof, title: Campaign randomised source spoofing phase, group: capture, kind: script, command: lab/campaign/spoof.sh, hidden: true}
   - {id: campaign-ttl, title: Campaign TTL diverse phase, group: capture, kind: script, command: lab/campaign/ttl.sh, hidden: true}
 
   # ---- benchmark ----
@@ -154,6 +166,7 @@ entries:
       - {name: directory, type: path, position: 1, required: true, help: Session or run directory}
       - {name: zero_loss_capture_pct, type: float, flag: --zero-loss-capture-pct}
       - {name: zero_loss_probe_pct, type: float, flag: --zero-loss-probe-pct}
+      - {name: boundary_margin_secs, type: float, flag: --boundary-margin-secs, default: "3.0", help: Seconds at a phase edge where a verdict counts as a boundary verdict}
   - id: analyze-victim-metrics
     title: Victim, client and host metrics
     description: Summarise load on the victim and clients.
@@ -298,10 +311,32 @@ entries:
       - {name: k, type: float, flag: --k}
       - {name: margin, type: float, flag: --margin, default: "0.1"}
       - {name: apply, type: bool, flag: --apply}
+      - {name: max_flagged_share, type: float, flag: --max-flagged-share, default: "0.25", help: Refuse apply when a target was flagged more than this share of the sample}
+      - {name: accept_flagged, type: bool, flag: --accept-flagged, help: Apply even when the flagged share is over the limit}
+      - {name: strict, type: bool, flag: --strict, help: Refuse a biased sample even without apply}
       - {name: clear_baseline, type: bool, flag: --clear-baseline}
       - {name: auto_debug, type: bool, flag: --auto-debug}
       - {name: no_restart, type: bool, flag: --no-restart}
       - {name: reset, type: bool, flag: --reset}
+  - id: measure-confidence-gate
+    title: Measure the auto label confidence gate
+    description: Share of captured windows that clear the confidence gate. Read only.
+    group: train
+    kind: script
+    command: scripts/measure_confidence_gate.py
+    params:
+      - {name: capture, type: path, position: 1, required: true, help: Capture CSV such as the DDoS or anomalous capture}
+      - {name: threshold, type: float, flag: --threshold, default: "0.90"}
+      - {name: limit, type: int, flag: --limit, default: "50000"}
+  - id: measure-if-flags
+    title: Measure the Isolation Forest flag rate
+    description: Share of captured windows the installed Isolation Forest flags. Read only.
+    group: train
+    kind: script
+    command: scripts/measure_if_flags.py
+    params:
+      - {name: capture, type: path, position: 1, required: true, help: Capture CSV such as the DDoS or anomalous capture}
+      - {name: limit, type: int, flag: --limit, default: "50000"}
   - id: label-from-benchmark
     title: Label captures from a benchmark session
     description: Turn benchmark captures into labelled rows.

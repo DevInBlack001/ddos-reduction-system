@@ -4,16 +4,14 @@ train_isolation_forest.py: Stage 2, V7's second model.
 
 Separate from train.py on purpose: train.py stays RandomForest-only. This
 script fits an unsupervised sklearn.ensemble.IsolationForest on the SAME
-cleaned feature set train.py uses, but on the full dataset, all three
-labels, ignoring the label column entirely.
+cleaned feature set train.py uses, on the Normal and Flash Crowd rows only.
+DDoS rows are never fitted; they are used to choose the contamination.
 
-Why full dataset rather than Normal-only: the goal is catching traffic the
-RandomForest is not familiar with, unlike anything in the training set,
-attack or normal, not narrowly "unlike normal traffic," which the
-RandomForest is already reasonably equipped to judge on its own. An
-Isolation Forest trained only on Normal rows would answer a different
-question (is this normal-looking) than the one V7 needs answered (does this
-look like anything either model has learned at all).
+Why benign rows only: pooled with the other labels, DDoS is a common mode of
+the fitted data and stops being an outlier (held-out DDoS recall 29.4% on the
+portable set). Fitted on benign rows, anything unlike ordinary traffic is an
+outlier, and held-out DDoS recall was 60.0% at contamination 0.05 (Leave One
+Session Out, 24 Dec 2026, simulated lab environment).
 
 Both models run in production every window, side by side, see
 stage2/ipc_receiver.py.
@@ -108,7 +106,7 @@ LABEL_COL = "label"
 # proven optimal against real traffic.
 BENIGN_OUTLIER_RATE_CAP = 0.05
 FALLBACK_CONTAMINATION = 0.05
-DEFAULT_CANDIDATE_CONTAMINATIONS = [0.01, 0.02, 0.05, 0.075, 0.1, 0.15, 0.2, 0.25]
+DEFAULT_CANDIDATE_CONTAMINATIONS = [0.01, 0.02, 0.03, 0.04, 0.05, 0.075, 0.1]
 
 
 def resolve_candidate_contaminations(model_out=None):
@@ -138,6 +136,42 @@ def resolve_candidate_contaminations(model_out=None):
     if not raw:
         return default
     return [float(tok.strip()) for tok in raw.split(",")]
+
+
+HELD_OUT_FOLDS = 5
+
+
+def held_out_folds(df):
+    """(train index, held out index) pairs, split by session so a session is
+    never in both. Falls back to no folds when there are too few sessions."""
+    from sklearn.model_selection import GroupKFold
+    groups = df["session_id"].to_numpy()
+    splits = min(HELD_OUT_FOLDS, len(set(groups)))
+    if splits < 2:
+        return []
+    return list(GroupKFold(n_splits=splits).split(df, groups=groups))
+
+
+def held_out_rates(df, folds, contamination):
+    """(DDoS outlier rate, benign outlier rate) on held out sessions, fitting each
+    fold on the benign rows of its training sessions only."""
+    ddos_hits = ddos_total = benign_hits = benign_total = 0
+    for train_idx, test_idx in folds:
+        train = df.iloc[train_idx]
+        train = train[train[LABEL_COL] != 2]
+        if train.empty:
+            continue
+        clf = IsolationForest(n_estimators=100, contamination=contamination,
+                              random_state=42, n_jobs=-1).fit(train[FEATURE_COLS])
+        test = df.iloc[test_idx]
+        flagged = clf.predict(test[FEATURE_COLS]) == -1
+        is_ddos = (test[LABEL_COL] == 2).to_numpy()
+        ddos_hits += int(flagged[is_ddos].sum())
+        ddos_total += int(is_ddos.sum())
+        benign_hits += int(flagged[~is_ddos].sum())
+        benign_total += int((~is_ddos).sum())
+    return (ddos_hits / ddos_total if ddos_total else 0.0,
+            benign_hits / benign_total if benign_total else 0.0)
 
 
 def main():
@@ -208,7 +242,7 @@ def main():
         print(f"[!] Dropping {warmup_count} Flash Crowd rows within "
               f"{FLASHCROWD_WARMUP_SECONDS:.0f}s of their session's own start (generator ramp-up).")
     df = df[~warmup_mask].reset_index(drop=True)
-    df = df.drop(columns=["time_diff", "label_changed", "new_session", "session_id"])
+    df = df.drop(columns=["time_diff", "label_changed", "new_session"])
 
     dropped_idle_ddos = ((df[LABEL_COL] == 2) & (df["ewma_rate"] < 1.0)).sum()
     if dropped_idle_ddos > 0:
@@ -224,41 +258,17 @@ def main():
         print(f"[!] Dropping {dropped} rows with a non-positive sigma_r, sigma_h or mean_r "
               "(the portable features divide by them).")
 
-    # IsolationForest's own scoring assumes whatever it should flag as
-    # anomalous is a minority of the rows it fits on: a point gets a short
-    # average path length, and so a high anomaly score, precisely because
-    # random partitioning isolates it quickly, which only happens for points
-    # sitting in sparse regions of the fitted feature space. If DDoS rows
-    # outnumber Normal and Flash Crowd combined, DDoS is not sparse, it is
-    # the dominant pattern the forest learns as "normal," and something in
-    # the minority (real benign traffic) gets flagged as the outlier
-    # instead, backwards from what this model exists to do. Capped the same
-    # way scripts/trim_ddos_class.py already caps the supervised models'
-    # own training set, at the smaller of the other two classes, dropped by
-    # random sample here rather than by whole session, since this model
-    # pools every label together and has no session-based fold to protect.
-    benign_counts = df[df[LABEL_COL] != 2][LABEL_COL].value_counts()
-    ddos_count = (df[LABEL_COL] == 2).sum()
-    if len(benign_counts) > 0:
-        ddos_cap = int(benign_counts.min())
-        if ddos_count > ddos_cap:
-            print(f"[!] DDoS rows ({ddos_count}) outnumber the smaller benign class "
-                  f"({ddos_cap}); IsolationForest needs DDoS to stay a minority of what "
-                  f"it fits on to score it as anomalous at all. Subsampling DDoS down to "
-                  f"{ddos_cap} rows (seed 42) before fitting.")
-            ddos_rows = df[df[LABEL_COL] == 2].sample(n=ddos_cap, random_state=42)
-            df = pd.concat([df[df[LABEL_COL] != 2], ddos_rows]).sort_index().reset_index(drop=True)
+    benign_df = df[df[LABEL_COL] != 2].reset_index(drop=True)
+    print(f"\n[+] Fitting on {len(benign_df)} Normal and Flash Crowd rows; "
+          f"{int((df[LABEL_COL] == 2).sum())} DDoS rows are used only to choose the contamination.")
+    if benign_df.empty:
+        print("[-] Error: no Normal or Flash Crowd rows to fit on.")
+        sys.exit(1)
 
-    print(f"\n[+] Training set after cleaning: {len(df)} rows, all labels pooled, "
-          "label column not used as an input.")
+    X = benign_df[FEATURE_COLS]
 
-    X = df[FEATURE_COLS]
-
-    # IsolationForest has no LOSO equivalent, there is no ground truth for
-    # "was this an evasive attack." The label column is unused for fitting,
-    # but it is still the best available signal for picking contamination:
-    # whichever value flags DDoS rows as outliers most relative to benign
-    # ones, without needing this to be a claim about held-out generalization.
+    # The label column is not an input. DDoS rows only pick the contamination,
+    # scored on sessions held out of each fit.
     ddos_present = (df[LABEL_COL] == 2).any()
     cache_to_write = None
     if not ddos_present:
@@ -276,33 +286,22 @@ def main():
         # Kept alongside the capped search so there is still something to
         # fall back to if every candidate happens to exceed the cap.
         least_noisy_contamination = None
-        least_noisy_clf = None
         least_noisy_benign_rate = None
         CANDIDATE_CONTAMINATIONS = resolve_candidate_contaminations(model_out)
+        folds = held_out_folds(df)
         for contamination in CANDIDATE_CONTAMINATIONS:
-            candidate_clf = IsolationForest(
-                n_estimators=100,
-                contamination=contamination,
-                random_state=42,
-                n_jobs=-1,
-            )
-            candidate_clf.fit(X)
-            outlier = candidate_clf.predict(X) == -1  # 1 = inlier, -1 = outlier
-            ddos_rate = outlier[(df[LABEL_COL] == 2).to_numpy()].mean()
-            benign_rate = outlier[(df[LABEL_COL] != 2).to_numpy()].mean()
+            ddos_rate, benign_rate = held_out_rates(df, folds, contamination)
             separation = ddos_rate - benign_rate
             within_cap = benign_rate <= BENIGN_OUTLIER_RATE_CAP
-            print(f"[+] contamination={contamination}: DDoS outlier rate={ddos_rate:.1%}, "
-                  f"benign outlier rate={benign_rate:.1%}, separation={separation:+.3f}"
+            print(f"[+] contamination={contamination}: held-out DDoS outlier rate={ddos_rate:.1%}, "
+                  f"held-out benign outlier rate={benign_rate:.1%}, separation={separation:+.3f}"
                   f"{'' if within_cap else ' (over the benign cap, not eligible)'}")
             if within_cap and (best_sep is None or separation > best_sep):
                 best_sep = separation
                 best_contamination = contamination
-                best_clf = candidate_clf
             if least_noisy_benign_rate is None or benign_rate < least_noisy_benign_rate:
                 least_noisy_benign_rate = benign_rate
                 least_noisy_contamination = contamination
-                least_noisy_clf = candidate_clf
 
         if best_contamination is None:
             print(f"\n[!] No candidate kept the benign outlier rate at or below "
@@ -310,7 +309,6 @@ def main():
                   f"{least_noisy_contamination}, the candidate with the lowest benign "
                   f"outlier rate ({least_noisy_benign_rate:.1%}).")
             best_contamination = least_noisy_contamination
-            best_clf = least_noisy_clf
         else:
             print(f"\n[+] Selected contamination={best_contamination} (separation={best_sep:+.3f}, "
                   f"benign outlier rate at or below the {BENIGN_OUTLIER_RATE_CAP:.0%} cap) for "
@@ -340,7 +338,7 @@ def main():
     # model is not, say, flagging every DDoS row as an outlier (which would
     # just mean it re-learned the RandomForest's job) or flagging almost
     # nothing (too permissive to be useful).
-    predictions = if_clf.predict(X)  # 1 = inlier, -1 = outlier
+    predictions = if_clf.predict(df[FEATURE_COLS])  # 1 = inlier, -1 = outlier
     df["_if_outlier"] = predictions == -1
     print("\n== Outlier Rate By Label (sanity check, not a validation metric) ==")
     for label in sorted(df[LABEL_COL].unique()):
@@ -355,8 +353,10 @@ def main():
 
     print(f"\n[+] Saving trained model to: {model_out}")
     promoted = model_registry.promote_if_passes(if_clf, model_out, {
-        "script": "train_isolation_forest.py", "rows": int(len(df)), "csv_rows": csv_rows,
+        "script": "train_isolation_forest.py", "rows": int(len(benign_df)), "csv_rows": csv_rows,
         "contamination": float(best_contamination),
+        "fit_on": "benign",
+        "held_out_separation": None if best_sep is None else float(best_sep),
         "benign_outlier_rate": benign_rate_final,
         "ddos_outlier_rate": ddos_rate_final,
     })

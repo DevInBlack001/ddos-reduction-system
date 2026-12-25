@@ -19,6 +19,22 @@ def frame(**overrides):
     return pd.DataFrame([row])
 
 
+class PortableValuesTests(unittest.TestCase):
+    def test_a_live_window_gets_the_values_training_computes_for_the_same_inputs(self):
+        for mean_r in (0.2, 0.9, 1.0, 5.0, 100.0):
+            row = dict(ewma_rate=40.0, mean_r=mean_r, sigma_r=0.5, entropy=0.4, mean_h=0.8, sigma_h=0.1)
+            df, _ = pf.add_portable_features(pd.DataFrame([row]), 0.05, 1.0)
+            live = pf.portable_values(40.0, mean_r, 0.5, 0.4, 0.8, 0.1, 0.05, 1.0)
+            self.assertAlmostEqual(live[0], df["rate_z"][0])
+            self.assertAlmostEqual(live[1], df["rate_ratio"][0])
+            self.assertAlmostEqual(live[2], df["entropy_z"][0])
+
+    def test_a_non_positive_divisor_gives_no_values(self):
+        self.assertIsNone(pf.portable_values(10.0, 0.0, 1.0, 0.5, 0.8, 0.1, 0.05, 1.0))
+        self.assertIsNone(pf.portable_values(10.0, 5.0, 0.0, 0.5, 0.8, 0.1, 0.05, 1.0))
+        self.assertIsNone(pf.portable_values(10.0, 5.0, 1.0, 0.5, 0.8, 0.0, 0.05, 1.0))
+
+
 class AddPortableFeaturesTests(unittest.TestCase):
     def test_rate_and_entropy_are_expressed_against_the_hosts_own_baseline(self):
         df, dropped = pf.add_portable_features(frame(), 0.05)

@@ -50,16 +50,20 @@ LIMIT_RE = re.compile(r"^limit_([a-z0-9]{1,10})_(\d{1,9}|max)$")
 # with --zero-loss-capture-pct and --zero-loss-probe-pct.
 ZERO_LOSS_CAPTURE_PCT = 99.0
 ZERO_LOSS_PROBE_PCT = 1.0
+# A verdict this close to a phase boundary belongs to the neighbouring phase's
+# traffic (generators start and stop around the boundary). A starting point.
+BOUNDARY_MARGIN_SECS = 3.0
 BIN_SECS = 10
 # Older than this, a boundary sample of a cumulative counter is treated as
 # missing. The status lines come every 5 seconds while packets flow.
 MAX_SAMPLE_AGE_SECS = 30
 LATENCY_KINDS = ("handoff", "inference", "enforcement", "window_to_rule")
 
+# One line per DDoS window. The aggregate fallback line is left out: it is
+# logged in addition to a "Class-2 window" line, so counting it doubled windows.
 CLASS2_PATTERNS = (
     "Class-2 window",
     "Class-2 verdict but no active flow data",
-    "Aggregate cap fallback: class-2 verdict",
 )
 
 
@@ -72,6 +76,12 @@ def phase_info(name):
     """
     if name in PHASE_ORDER:
         return True, name in ATTACK_PHASES, name in FRESH_ATTACK_PHASES, None
+    if re.match(r"^ttlcrowd_\d{1,3}$", name):
+        return True, False, False, None
+    if name == "pathshift_normal_flashcrowd":
+        return True, False, False, None
+    if name == "pathshift_attacker":
+        return True, True, True, "pathshift"
     if LIMIT_RE.match(name):
         return True, True, False, None
     m = SWEEP_RE.match(name)
@@ -682,6 +692,120 @@ def bin_consistency(class2_times, start_ts, end_ts, expect_attack):
     return 100.0 * len([i for i in hit if i >= first]) / remaining
 
 
+CALIBRATION_ROW_RE = re.compile(
+    r"^(\d+\.\d+\.\d+\.\d+)\s+(\d+)\s+([\d.]+)%\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)\s*$")
+
+
+def calibration_rows(text):
+    """{target: (flagged_pct, rate_floor, entropy_floor)} from a calibrate.py table."""
+    rows = {}
+    for line in text.replace("\r", "\n").splitlines():
+        m = CALIBRATION_ROW_RE.match(line.strip())
+        if m:
+            rows[m.group(1)] = (float(m.group(3)), float(m.group(6)), float(m.group(7)))
+    return rows
+
+
+def calibration_spread(per_run_rows):
+    """{target: {"runs": n, "flagged": (min, max), "rate_floor": (min, max),
+    "entropy_floor": (min, max)}} over the runs that calibrated."""
+    spread = {}
+    for rows in per_run_rows:
+        for target, values in rows.items():
+            spread.setdefault(target, []).append(values)
+    out = {}
+    for target, values in spread.items():
+        cols = list(zip(*values))
+        out[target] = {"runs": len(values),
+                       "flagged": (min(cols[0]), max(cols[0])),
+                       "rate_floor": (min(cols[1]), max(cols[1])),
+                       "entropy_floor": (min(cols[2]), max(cols[2]))}
+    return out
+
+
+def print_calibration_spread(run_dirs):
+    per_run = []
+    for d in run_dirs:
+        path = os.path.join(d, "calibration.log")
+        if os.path.exists(path):
+            with open(path, errors="replace") as f:
+                rows = calibration_rows(f.read())
+            if rows:
+                per_run.append(rows)
+    if len(per_run) < 1:
+        return
+    print(f"\n=== Calibration across {len(per_run)} run(s) ===")
+    print(f"{'target':<12}{'runs':>5}{'flagged %':>16}{'rate floor':>16}{'entropy floor':>20}")
+    for target, d in sorted(calibration_spread(per_run).items()):
+        print(f"{target:<12}{d['runs']:>5}"
+              f"{d['flagged'][0]:>8.1f}-{d['flagged'][1]:<7.1f}"
+              f"{d['rate_floor'][0]:>8.1f}-{d['rate_floor'][1]:<7.1f}"
+              f"{d['entropy_floor'][0]:>10.4f}-{d['entropy_floor'][1]:<9.4f}")
+
+
+def load_anomalous_times(run_dir):
+    """Timestamps (as phase boundary strings) of the Isolation Forest flags the
+    run wrote to anomalous_capture.csv; empty when the run did not copy them."""
+    path = os.path.join(run_dir, "anomalous_rows.csv")
+    times = []
+    if not os.path.exists(path):
+        return times
+    with open(path, errors="replace") as f:
+        next(f, None)
+        for line in f:
+            parts = line.split(",")
+            if len(parts) < 12:
+                continue
+            try:
+                epoch = float(parts[11])
+            except ValueError:
+                continue
+            times.append(datetime.fromtimestamp(epoch).strftime("%Y-%m-%d %H:%M:%S.%f"))
+    return times
+
+
+HANDOFF_N_RE = re.compile(r"handoff_n=(\d+)")
+
+
+def windows_received(events):
+    """Windows Stage 2 received, from its 30 second latency summaries."""
+    return sum(int(m.group(1)) for _, line in events for m in [HANDOFF_N_RE.search(line)] if m)
+
+
+def count_boundary_verdicts(times, start_ts, end_ts, margin):
+    """Verdicts within margin seconds of either end of a phase."""
+    return sum(1 for ts in times
+               if seconds_between(start_ts, ts) < margin or seconds_between(ts, end_ts) < margin)
+
+
+def bin_lapse(class2_times, anomaly_times, start_ts, end_ts):
+    """Bins after the first verdict with no verdict, split by whether Stage 1
+    still flagged anomaly windows in them.
+
+    A bin with neither a verdict nor an anomaly flag is settled (traffic fell
+    back under the boundary, as it does once blocks take effect). A bin with
+    anomaly flags and no verdict is a lapse. Returns (settled_pct, lapsed_pct)
+    of the bins after the first verdict, or (None, None) with no verdict.
+    """
+    bins = int(seconds_between(start_ts, end_ts) // BIN_SECS)
+    def index_set(times):
+        out = set()
+        for ts in times:
+            i = int(seconds_between(start_ts, ts) // BIN_SECS)
+            if 0 <= i < bins:
+                out.add(i)
+        return out
+    verdict_bins = index_set(class2_times)
+    if not verdict_bins:
+        return None, None
+    anomaly_bins = index_set(anomaly_times)
+    later = [i for i in range(min(verdict_bins), bins) if i not in verdict_bins]
+    total = bins - min(verdict_bins)
+    lapsed = len([i for i in later if i in anomaly_bins])
+    settled = len(later) - lapsed
+    return 100.0 * settled / total, 100.0 * lapsed / total
+
+
 def firewall_drops(firewall_rows, phase_names_in_order):
     """Packets matched by DROP rules per phase, from boundary snapshots.
 
@@ -719,7 +843,8 @@ def load_firewall_rows(run_dir):
     return rows
 
 
-def analyze_run(run_dir, capture_pct=ZERO_LOSS_CAPTURE_PCT, probe_pct=ZERO_LOSS_PROBE_PCT):
+def analyze_run(run_dir, capture_pct=ZERO_LOSS_CAPTURE_PCT, probe_pct=ZERO_LOSS_PROBE_PCT,
+                boundary_margin=BOUNDARY_MARGIN_SECS):
     windows = load_phases(run_dir)
     if not windows:
         raise SystemExit(f"[-] No phase boundaries in {run_dir}; did benchmark_live.sh run to completion?")
@@ -744,6 +869,7 @@ def analyze_run(run_dir, capture_pct=ZERO_LOSS_CAPTURE_PCT, probe_pct=ZERO_LOSS_
     except ValueError:
         probe_offset = 0.0
 
+    anomalous_times = load_anomalous_times(run_dir) if os.path.exists(os.path.join(run_dir, "anomalous_rows.csv")) else None
     phases = {}
     for name, start_ts, end_ts in windows:
         known, is_attack, is_fresh, attack_type = phase_info(name)
@@ -767,6 +893,7 @@ def analyze_run(run_dir, capture_pct=ZERO_LOSS_CAPTURE_PCT, probe_pct=ZERO_LOSS_
         m["anomaly_by_victim"] = anomaly_by_victim
         m["anomaly_windows"] = sum(anomaly_by_victim.values())
         m["class2_verdicts"] = len(class2_times)
+        m["class2_boundary"] = count_boundary_verdicts(class2_times, start_ts, end_ts, boundary_margin)
         bars = sorted(float(b) for _, line in s2 for b in re.findall(r"Per-source block bar ([0-9.]+) pps", line))
         if bars:
             m["block_bar_min"], m["block_bar_max"] = bars[0], bars[-1]
@@ -777,6 +904,13 @@ def analyze_run(run_dir, capture_pct=ZERO_LOSS_CAPTURE_PCT, probe_pct=ZERO_LOSS_
             m["class2_rate_pct"] = 100.0 * m["class2_verdicts"] / m["anomaly_windows"]
 
         m["consistency_pct"] = bin_consistency(class2_times, start_ts, end_ts, is_attack)
+        if anomalous_times is not None:
+            m["if_flags"] = sum(1 for t in anomalous_times if start_ts <= t < end_ts)
+            m["windows_received"] = windows_received(s2)
+            if m["windows_received"] > 0:
+                m["if_flag_pct"] = 100.0 * m["if_flags"] / m["windows_received"]
+        anomaly_times = [ts for ts, line in s1 if "ANOMALY" in line]
+        m["settled_bins_pct"], m["lapsed_bins_pct"] = bin_lapse(class2_times, anomaly_times, start_ts, end_ts)
         if is_fresh:
             m["first_anomaly_secs"] = first_time_after(stage1_events, start_ts, end_ts, lambda l: "ANOMALY" in l)
             m["first_class2_secs"] = first_time_after(
@@ -963,7 +1097,9 @@ def print_run_report(result):
               + (f" across {len(m['anomaly_by_victim'])} targets" if m["anomaly_by_victim"] else ""))
         for victim, count in sorted(m["anomaly_by_victim"].items()):
             print(f"    {victim}: {count}")
-        print(f"  Class-2 (DDoS) verdicts (Stage 2): {m['class2_verdicts']}")
+        print(f"  Class-2 (DDoS) verdicts (Stage 2): {m['class2_verdicts']}"
+              + ("" if m["is_attack"] else
+                 f" ({m['class2_boundary']} within the boundary margin, {m['class2_verdicts'] - m['class2_boundary']} mid phase)"))
         if "block_bar_min" in m:
             print(f"  Per-source block bar: {m['block_bar_min']:.1f} to {m['block_bar_max']:.1f} pps")
         print(f"  Enforcement actions triggered: {m['enforcement_actions']} "
@@ -975,6 +1111,12 @@ def print_run_report(result):
             what = "attack verdicts in the bins after the first detection" if m["is_attack"] \
                 else "bins with no DDoS verdict"
             print(f"  Detection consistency ({BIN_SECS}s bins, {what}): {m['consistency_pct']:.1f}%")
+        if "if_flag_pct" in m:
+            print(f"  Isolation Forest flags (Anomalous): {m['if_flags']} of {m['windows_received']} windows "
+                  f"({m['if_flag_pct']:.1f}%)")
+        if m.get("lapsed_bins_pct") is not None:
+            print(f"  After the first verdict: {m['settled_bins_pct']:.1f}% of bins settled (no anomaly flag), "
+                  f"{m['lapsed_bins_pct']:.1f}% lapsed (anomaly flagged, no verdict)")
         if m["is_fresh"]:
             print("  Time from phase start to: "
                   f"first anomaly flag {fmt_secs(m.get('first_anomaly_secs'))}, "
@@ -1180,6 +1322,9 @@ COMPARISON_METRICS = (
     ("Time to first DDoS verdict (s)", lambda m: m.get("first_class2_secs"), ".1f"),
     ("Time to first block, attack to drop (s)", lambda m: m.get("first_block_secs"), ".1f"),
     ("Detection consistency (%)", lambda m: m.get("consistency_pct"), ".1f"),
+    ("Isolation Forest flag rate (% of windows)", lambda m: m.get("if_flag_pct"), ".1f"),
+    ("Bins settled after first verdict (%)", lambda m: m.get("settled_bins_pct"), ".1f"),
+    ("Bins lapsed after first verdict (%)", lambda m: m.get("lapsed_bins_pct"), ".1f"),
     ("Anomaly windows involving entropy (%)", lambda m: m.get("entropy_flag_pct"), ".1f"),
     ("Mean entropy of anomaly windows", lambda m: m.get("mean_entropy"), ".3f"),
     ("Mean dominant source share of anomaly windows", lambda m: m.get("mean_dominance"), ".3f"),
@@ -1488,18 +1633,20 @@ def json_safe(result):
     return trimmed
 
 
-def analyze(directory, capture_pct=ZERO_LOSS_CAPTURE_PCT, probe_pct=ZERO_LOSS_PROBE_PCT):
+def analyze(directory, capture_pct=ZERO_LOSS_CAPTURE_PCT, probe_pct=ZERO_LOSS_PROBE_PCT,
+            boundary_margin=BOUNDARY_MARGIN_SECS):
     run_dirs = find_runs(directory)
     if not run_dirs:
         raise SystemExit(f"[-] No run directories with phase_boundaries.tsv under {directory}")
     print("=== FLOD Live Benchmark Report ===\n")
-    results = [analyze_run(d, capture_pct, probe_pct) for d in run_dirs]
+    results = [analyze_run(d, capture_pct, probe_pct, boundary_margin) for d in run_dirs]
     for r in results:
         print_run_report(r)
         print_calibration(r)
         system_health_whole_run(r)
         print_firewall_state(r["run_dir"])
         print()
+    print_calibration_spread(run_dirs)
     if len(results) > 1 or os.path.exists(os.path.join(directory, "rollback_switch.txt")):
         print_comparison(results)
     if directory not in run_dirs:
@@ -1526,5 +1673,8 @@ if __name__ == "__main__":
     parser.add_argument("--zero-loss-probe-pct", type=float, default=ZERO_LOSS_PROBE_PCT,
                         help="a limit step is loss-free only if at most this share of latency probes was lost "
                              f"(default {ZERO_LOSS_PROBE_PCT}, a starting point)")
+    parser.add_argument("--boundary-margin-secs", type=float, default=BOUNDARY_MARGIN_SECS,
+                        help="a verdict within this many seconds of a phase boundary is reported as a boundary "
+                             f"verdict (default {BOUNDARY_MARGIN_SECS}, a starting point)")
     args = parser.parse_args()
-    analyze(args.directory, args.zero_loss_capture_pct, args.zero_loss_probe_pct)
+    analyze(args.directory, args.zero_loss_capture_pct, args.zero_loss_probe_pct, args.boundary_margin_secs)

@@ -103,12 +103,19 @@ source "$CONFIG"
 : "${REMOTE_DIR:=/root/.flod_benchmark}"
 : "${ATTACK_SWEEP_SECS:=0}"
 : "${TYPE_GAP_SECS:=30}"
+: "${TTL_REPEATS:=0}"
+: "${TTL_REPEAT_SECS:=150}"
+: "${PATH_SHIFT_SECS:=0}"
+PATH_SHIFT_APPLIED=0
+: "${PATH_SHIFT_NETEM:=delay 40ms 10ms loss 0.5%}"
+: "${PATH_SHIFT_IFACE:=eth0}"
 : "${ATTACK_SOURCE_FILE:=}"
 : "${ATTACK_SOURCES_MIN:=30}"
 : "${ATTACK_SOURCES_MAX:=40}"
 : "${CALIBRATE:=off}"
 : "${CALIBRATE_WINDOWS:=1000}"
 : "${CALIBRATE_TIMEOUT_MINS:=30}"
+: "${CALIBRATE_ACCEPT_FLAGGED:=0}"
 : "${NORMAL_SOURCE_FILE:=}"
 : "${FLASHCROWD_SOURCE_FILE:=}"
 : "${IDLE_INGRESS_MAX_PPS:=300}"
@@ -177,6 +184,11 @@ validate_config() {
         check_value "$name" "${!name}" '^[0-9]{1,6}$'
     done
     [ "$CALIBRATE_WINDOWS" -ge 2 ] || config_error "CALIBRATE_WINDOWS must be at least 2"
+    check_value TTL_REPEATS "$TTL_REPEATS" '^[0-9]{1,3}$'
+    check_value TTL_REPEAT_SECS "$TTL_REPEAT_SECS" '^[0-9]{1,6}$'
+    check_value PATH_SHIFT_SECS "$PATH_SHIFT_SECS" '^[0-9]{1,6}$'
+    check_value PATH_SHIFT_NETEM "$PATH_SHIFT_NETEM" '^[a-z0-9 .%]{1,80}$'
+    check_value PATH_SHIFT_IFACE "$PATH_SHIFT_IFACE" '^[a-z0-9]{1,15}$'
     for name in ATTACK_SWEEP_SECS TYPE_GAP_SECS ATTACK_SOURCES_MIN ATTACK_SOURCES_MAX; do
         check_value "$name" "${!name}" '^[0-9]{1,6}$'
     done
@@ -332,6 +344,8 @@ variant_var() {
 }
 RUN_INDEX=1
 FORCE_ATTACK_VARIANT=""
+FORCE_NORMAL_VARIANT=""
+FORCE_FLASHCROWD_VARIANT=""
 NORMAL_STARTS=0; FLASHCROWD_STARTS=0; ATTACK_STARTS=0
 RUNNING_NORMAL=""; RUNNING_FLASHCROWD=""; RUNNING_ATTACK=""
 
@@ -339,6 +353,8 @@ next_variant() {
     # next_variant <CLASS> <starts so far>
     local class="$1" starts="$2" list
     if [ "$class" = ATTACK ] && [ -n "$FORCE_ATTACK_VARIANT" ]; then echo "$FORCE_ATTACK_VARIANT"; return; fi
+    if [ "$class" = NORMAL ] && [ -n "$FORCE_NORMAL_VARIANT" ]; then echo "$FORCE_NORMAL_VARIANT"; return; fi
+    if [ "$class" = FLASHCROWD ] && [ -n "$FORCE_FLASHCROWD_VARIANT" ]; then echo "$FORCE_FLASHCROWD_VARIANT"; return; fi
     read -ra list <<< "$(get_var "${class}_VARIANTS" default)"
     echo "${list[$(( (starts + RUN_INDEX - 1) % ${#list[@]} ))]}"
 }
@@ -745,6 +761,7 @@ cleanup() {
         stop_normal >/dev/null 2>&1
         stop_flashcrowd >/dev/null 2>&1
         stop_attack >/dev/null 2>&1
+        path_shift_remove
         [ -z "$LIMIT_STEPS_PPS" ] || stop_limit_generators >/dev/null 2>&1
         stop_latency_probe >/dev/null 2>&1
         stop_client_probe >/dev/null 2>&1
@@ -800,6 +817,75 @@ stop_all_generators() {
     RUNNING_NORMAL=""; RUNNING_FLASHCROWD=""; RUNNING_ATTACK=""
 }
 
+# Repeats of Normal with per-source TTL diversity together with a Flash Crowd
+# that has it too, each started from off, so a single lucky or unlucky phase
+# cannot decide whether that traffic is called an attack (docs/known-gaps.md).
+run_ttl_repeats() {
+    local i
+    for i in $(seq 1 "$TTL_REPEATS"); do
+        log "--- TTL crowd repeat $i of $TTL_REPEATS ---"
+        stop_all_generators
+        mark_phase "gap_ttlcrowd_$i"
+        $GW_SSH "$HELPER_REMOTE reset-enforcement $STAGE2_UNIT $BLOCKLIST_SET $RATELIMIT_SET" >/dev/null 2>&1
+        sleep "$TYPE_GAP_SECS"
+        FORCE_NORMAL_VARIANT="baseline_ttl"; FORCE_FLASHCROWD_VARIANT="ttl"
+        goto_phase "ttlcrowd_$i" 1 1 0
+        log "Observing TTL diverse Normal and Flash Crowd for ${TTL_REPEAT_SECS}s..."
+        sleep "$TTL_REPEAT_SECS"
+        FORCE_NORMAL_VARIANT=""; FORCE_FLASHCROWD_VARIANT=""
+    done
+    stop_all_generators
+}
+
+# Network path shift: delay, jitter and loss applied to the generator hosts' own
+# interfaces (never the gateway's capture interface, where tc breaks the
+# sensor's packet counting). Normal with Flash Crowd, then an attack, each
+# measured under the shift. The shaping is always removed afterwards.
+path_shift_hosts() {
+    local seen="" h k
+    for class in NORMAL FLASHCROWD ATTACK; do
+        h=$(get_var "${class}_HOST"); k=$(get_var "${class}_SSH_KEY")
+        case " $seen " in *" $h "*) continue ;; esac
+        seen="$seen $h"
+        printf '%s %s\n' "$h" "$k"
+    done
+}
+
+path_shift_apply() {
+    local h k
+    while read -r h k; do
+        run_remote "$h" "$k" "tc qdisc replace dev $PATH_SHIFT_IFACE root netem $PATH_SHIFT_NETEM" \
+            || { log "netem failed on $h"; return 1; }
+        PATH_SHIFT_APPLIED=1
+    done < <(path_shift_hosts)
+}
+
+path_shift_remove() {
+    local h k
+    [ "$PATH_SHIFT_APPLIED" -eq 1 ] || return 0
+    while read -r h k; do
+        run_remote "$h" "$k" "tc qdisc del dev $PATH_SHIFT_IFACE root 2>/dev/null; true" >/dev/null 2>&1
+    done < <(path_shift_hosts)
+    PATH_SHIFT_APPLIED=0
+}
+
+run_path_shift() {
+    log "--- Network path shift: netem $PATH_SHIFT_NETEM on $PATH_SHIFT_IFACE of the generator hosts ---"
+    stop_all_generators
+    mark_phase "gap_path_shift"
+    $GW_SSH "$HELPER_REMOTE reset-enforcement $STAGE2_UNIT $BLOCKLIST_SET $RATELIMIT_SET" >/dev/null 2>&1
+    sleep "$TYPE_GAP_SECS"
+    if ! path_shift_apply; then path_shift_remove; return 0; fi
+    goto_phase "pathshift_normal_flashcrowd" 1 1 0
+    log "Observing Normal and Flash Crowd under the shift for ${PATH_SHIFT_SECS}s..."
+    sleep "$PATH_SHIFT_SECS"
+    goto_phase "pathshift_attacker" 0 0 1
+    log "Observing the attack under the shift for ${PATH_SHIFT_SECS}s..."
+    sleep "$PATH_SHIFT_SECS"
+    stop_all_generators
+    path_shift_remove
+}
+
 # One pair of phases per attack type, so every type is measured on every run
 # regardless of where the rotation above happens to land: the attack alone,
 # then with Normal traffic (where the spread of source addresses shows up in
@@ -807,7 +893,7 @@ stop_all_generators() {
 # Stage 2 restarts, so a block from one type cannot shorten the next.
 run_attack_sweep() {
     local t
-    for t in $(get_var ATTACK_VARIANTS); do
+    for t in $(get_var ATTACK_SWEEP_VARIANTS "$(get_var ATTACK_VARIANTS)"); do
         log "--- Attack type sweep: $t ---"
         stop_all_generators
         mark_phase "gap_$t"
@@ -863,8 +949,13 @@ run_calibration() {
         return
     fi
     started=$(date +%s)
-    $GW_SSH "python3 $CALIBRATE_REMOTE --windows $CALIBRATE_WINDOWS --timeout $CALIBRATE_TIMEOUT_MINS --partial --auto-debug" > "$dir/calibration.log" 2>&1
+    local strict_flag="--strict"
+    [ "$CALIBRATE_ACCEPT_FLAGGED" = 1 ] && strict_flag="--accept-flagged"
+    $GW_SSH "python3 $CALIBRATE_REMOTE --windows $CALIBRATE_WINDOWS --timeout $CALIBRATE_TIMEOUT_MINS --partial --auto-debug $strict_flag" > "$dir/calibration.log" 2>&1
     rc=$?
+    if [ "$rc" -eq 3 ]; then
+        log "WARNING: calibration refused: a target spent too much of the sample flagged, so its floors would be biased (see calibration.log). Set CALIBRATE_ACCEPT_FLAGGED=1 to apply anyway."
+    fi
     ended=$(date +%s)
     flags=$(tr '\r' '\n' < "$dir/calibration.log" | sed -n '/^Recommended, covering every target:/{n;s/^ *//;p;q}')
     if [ "$rc" -eq 0 ] && [[ "$flags" =~ $FLOORS_LINE_RE ]]; then
@@ -966,6 +1057,9 @@ run_session() {
         echo "flashcrowd_variants=$(get_var FLASHCROWD_VARIANTS default)"
         echo "attack_variants=$(get_var ATTACK_VARIANTS default)"
         echo "attack_sweep_secs=$ATTACK_SWEEP_SECS"
+        echo "ttl_repeats=$TTL_REPEATS"
+        echo "path_shift_secs=$PATH_SHIFT_SECS"
+        echo "path_shift_netem=$PATH_SHIFT_NETEM"
         echo "calibrate=$CALIBRATE"
         echo "probe_target=$LATENCY_PROBE_TARGET"
         echo "probe_clock_offset_secs=$PROBE_CLOCK_OFFSET"
@@ -1011,8 +1105,16 @@ run_session() {
     log "Observing all three for ${ALL_THREE_SECS}s..."
     sleep "$ALL_THREE_SECS"
 
-    if [ "$ATTACK_SWEEP_SECS" -gt 0 ] && [ -n "$(get_var ATTACK_VARIANTS)" ]; then
+    if [ "$ATTACK_SWEEP_SECS" -gt 0 ] && [ -n "$(get_var ATTACK_SWEEP_VARIANTS "$(get_var ATTACK_VARIANTS)")" ]; then
         run_attack_sweep
+    fi
+
+    if [ "$TTL_REPEATS" -gt 0 ]; then
+        run_ttl_repeats
+    fi
+
+    if [ "$PATH_SHIFT_SECS" -gt 0 ]; then
+        run_path_shift
     fi
 
     run_limit_ladder
@@ -1033,6 +1135,9 @@ run_session() {
     $GW_SSH "journalctl -u $STAGE1_UNIT --no-pager -o short-precise --since '$session_start'" > "$dir/stage1.log" 2>&1
     $GW_SSH "journalctl -u $STAGE2_UNIT --no-pager -o short-precise --since '$session_start'" > "$dir/stage2.log" 2>&1
     $GW_SSH "ipset list $BLOCKLIST_SET; echo; ipset list $RATELIMIT_SET" > "$dir/firewall.log" 2>&1
+    local start_epoch
+    start_epoch=$(date -d "$session_start" +%s 2>/dev/null || echo 0)
+    $GW_SSH "awk -F, -v s=$start_epoch 'NR==1 || \$12+0>=s' /var/lib/flod/anomalous_capture.csv 2>/dev/null" > "$dir/anomalous_rows.csv" 2>&1
     $GW_SSH "cat $SAMPLER_OUT_REMOTE 2>/dev/null" > "$dir/system_samples.csv" 2>&1
     $GW_SSH "getconf CLK_TCK" > "$dir/clk_tck.txt" 2>&1
     $GW_SSH "rm -f $SAMPLER_REMOTE $SAMPLER_OUT_REMOTE $SAMPLER_PIDFILE $SAMPLER_LOG_REMOTE $CALIBRATE_REMOTE $REMOTE_DIR/calibration_apply.txt" >/dev/null 2>&1

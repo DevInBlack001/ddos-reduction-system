@@ -443,3 +443,134 @@ cover lines with and without it.
 Any change to a log line that a script reads needs a search for the scripts that
 read it, and a test with a real line.
 
+## A verdict share above 100 percent
+
+`scripts/analyze_live_benchmark.py` divided DDoS verdict log lines by anomaly
+windows and reached 200 percent in the libpcap `overlap` phases. A window with
+no attributable source logs both a `Class-2 window` line and an `Aggregate cap
+fallback` line, and both were counted. The fallback line is no longer counted,
+so one DDoS window is one verdict.
+
+Detection consistency of 11 percent could not say whether the blocks had taken
+effect or detection had lapsed. The report now splits the bins after the first
+verdict into settled (no anomaly flag, traffic back under the boundary) and
+lapsed (anomaly flagged, no verdict). Tests cover both.
+
+The 24 Dec 2026 validation run confirmed it on both backends in the simulated lab
+environment. In every phase where the attack is detected, DDoS verdicts match the
+Stage 1 flagged windows within 3 at the phase edges and within 1 inside them (for
+example 1,797 verdicts against 1,794 flagged windows, libpcap `attacker`), where
+the old counting gave 200 percent. The edge difference is the few windows whose
+Stage 1 flag and Stage 2 verdict fall either side of a phase boundary.
+
+A ratio of counts from two sources needs a check that one event is one line.
+
+## A confidence gate that depended on tree depth, and a labeler that scored nothing
+
+At depth 3 the Random Forest's probability on live DDoS windows topped out near
+0.86, so the 0.90 gate accepted 2.7% to 26% of them depending on the rows a run
+saw. The depth sweep now also measures the share of held-out rows correct at the
+gate and picks the simplest depth within the tolerance of the best share (depth
+10 in the 2.1.0 retrain). On 24 Dec 2026, in the simulated lab environment, the
+deployed forest put 95.0% of 49,881 captured DDoS windows at or above 0.90 and
+the gate accepted 94.9% of them as DDoS. Of 8,278 windows the models doubted
+(`anomalous_capture.csv`) the gate accepted 29.8%: 2,275 as Normal, 158 as Flash
+Crowd and 36 as DDoS. The gate separates windows the models agree on from windows
+they doubt. `scripts/measure_confidence_gate.py` repeats the measurement.
+
+Measuring it exposed two faults, both fixed. `auto_label.py` always built the 14
+column local frame, so with portable models every scoring call failed on the
+feature names and the labeler wrote 0 rows (the gateway log ended each pass with
+"Auto-labeled 0 row(s)"). It now builds the frame the models were trained on. And
+the live path computed `rate_ratio` and `rate_z` without the 1 pps floor on
+`mean_r` that training applies, so a quiet target (`mean_r` below 1 pps, about 18%
+of training rows) got values the models never saw. Training, live scoring and the
+labeler now share `portable_values`, and a test compares it with the training
+function on the same inputs.
+
+A model that loads is not proof that every path using it works. Each consumer of
+a feature set needs a test with a model that rejects the wrong columns.
+
+## A run whose phase boundaries stopped being recorded
+
+In the v1.3.0 live benchmark, `phase_boundaries.tsv` stopped recording four
+phases before the run ended, so for most of it nobody can say which phase
+produced which verdict. The totals are intact, but the run cannot serve as a
+detection accuracy result and its phase by phase breakdown cannot be rebuilt
+from what was kept. Every run from 19 Dec 2026 records every phase boundary, and
+the per phase figures are in [benchmark-backends.md](benchmark-backends.md). The
+v1.3.0 write-up stays as a record of what that run measured; see
+[benchmark-live-v1.3.0.md](benchmark-live-v1.3.0.md#system-health-recording-first-run).
+
+A benchmark's own bookkeeping is part of its result. A run that loses its phase
+boundaries part way has lost the thing that made its numbers interpretable, and
+no later analysis can restore it.
+
+## Calm traffic drawing single window verdicts
+
+In the 20 Dec 2026 runs the TTL diverse Flash Crowd with TTL diverse Normal
+traffic drew 308 and 352 DDoS verdicts in one phase, and the 23 and 24 Dec runs
+showed 1 to 4 verdicts per benign phase with no record of where in the phase they
+fell. The 22 Dec retrain added TTL diverse Normal and Flash Crowd sessions. The
+24 Dec 2026 validation run (both backends, simulated lab environment) covered 14
+benign phases and 6,153 windows. Sixteen verdicts fell mid phase (0.26%), each a
+single window, and none was blocked. The three TTL crowd repeats per backend drew
+2, 5 and 3 verdicts in 375 windows each (kernel) and 2, 0 and 3 in about 298
+(libpcap). The other verdicts sit within 3 seconds of a phase edge, where the
+previous flood is still draining or the next generators start early, and the
+analyzer reports them apart (`--boundary-margin-secs`).
+
+The 14 blocks in the kernel run's `normal_flashcrowd` phase fired in its first
+second against 192.168.15.106 to .137, all aliases of the attacker host, so
+neither pass blocked a benign source. A verdict in a calm phase did put rate
+limit entries on the crowd's sources (156 to 326 per kernel TTL repeat). The
+`ddos_ratelimit` cap is 50 packets per second and the crowd's sources send about
+6, so the entries sit idle. No client probe ran in this run, so that effect is
+inferred from the cap and not measured.
+
+A per window classifier emits an isolated wrong window now and then. What
+protects the traffic is the rule that a block needs two consecutive windows, and
+the measured rate of those windows is the figure to watch.
+
+## An Isolation Forest fitted on the traffic it was meant to flag
+
+The Isolation Forest was fitted on all three labels pooled, so DDoS rows were part
+of what it learned as ordinary. Leave One Session Out on the portable feature set
+gave a held out DDoS recall of 29.4% at a 4.6% false positive rate. Log
+compressing the heavy tails raised it to 32.2% and adding relative deltas lowered
+it to 24.8%, so the features were not what held it back.
+`train_isolation_forest.py` now fits on the Normal and Flash Crowd rows only, and
+the DDoS rows choose `contamination` on sessions held out of each fit. On the
+gateway's 127,733 row training set it selects 0.04: a held out DDoS flag rate of
+53.2% and a benign rate of 4.4%.
+
+The same change settled the sigma floor mismatch between the training set and the
+deployed floors, which had the pooled forest flagging 100% of the gateway's live
+Normal and Flash Crowd windows. The portable feature set carries no absolute sigma
+columns. On 24 Dec 2026 in the simulated lab environment the deployed forest
+flagged 0.0 to 0.6% of windows in each of 14 benign phases (5 of 6,153 windows
+overall), and 87.6% of the 29,845 DDoS verdict windows in the gateway's
+`ddos_capture.csv`. `scripts/measure_if_flags.py` repeats the second measurement.
+It flagged none of the randomized source spoof windows, which the known gaps list
+as open.
+
+An unsupervised detector has to be fitted on what it should call ordinary.
+Whatever shares the fit becomes ordinary.
+
+## A calibration guard that only ran when asked to write
+
+The benchmark calls `calibrate.py` without `--apply` and applies the floors
+through its own helper, so the refusal on a biased sample, which lived inside the
+`--apply` path, never ran. In the 24 Dec 2026 kernel run target 10.0.0.3 spent 41%
+of its sample flagged and its floors were applied anyway. Across the two backends
+the calibration table showed flagged shares of 0.0 to 41.4% per target and rate
+floors of 4.0 to 7.7, so one run's floors cannot be trusted without the share.
+
+`calibrate.py --strict` now refuses a biased sample without `--apply` (exit 3) and
+the benchmark passes it. Live check on the gateway, 25 Dec 2026, simulated lab
+environment: with a randomized source flood running during sampling, targets
+10.0.0.2 (83%) and 10.0.0.4 (41%) exceeded the 25% limit, the script refused with
+exit 3, and `tuning.env` was unchanged. Unit tests cover the same path.
+
+A safety check belongs on the code path that decides, not on the flag that
+happens to write.

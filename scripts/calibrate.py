@@ -544,6 +544,15 @@ def main():
                    default=float(os.environ.get("FLOD_CALIBRATE_CEILING_RATIO", "0.40")),
                    help="the sensor's --rate-sigma-ceiling-ratio, which caps the "
                         "recommended ratio (default: 0.40)")
+    p.add_argument("--max-flagged-share", type=float, default=0.25,
+                   help="refuse --apply when any target spent more than this share of the "
+                        "sample flagged or in cooldown, since floors from that sample are "
+                        "biased (default 0.25, a starting point)")
+    p.add_argument("--accept-flagged", action="store_true",
+                   help="apply even when --max-flagged-share is exceeded")
+    p.add_argument("--strict", action="store_true",
+                   help="exit 3 when --max-flagged-share is exceeded even without --apply, "
+                        "for a caller that applies the floors itself")
     p.add_argument("--apply", action="store_true",
                    help="write the values to %s and restart the sensor" % TUNING_FILE)
     p.add_argument("--clear-baseline", action="store_true",
@@ -601,6 +610,14 @@ def main():
     print("Recommended, covering every target:")
     print("  %s" % flags)
     print()
+
+    biased = sorted(ip for ip, d in results.items() if d["flagged_share"] > args.max_flagged_share)
+    if biased and not args.accept_flagged and (args.apply or args.strict):
+        print("Refusing to apply: %s spent more than %.0f%% of the sample flagged or in "
+              "cooldown, so the floors above are biased. Nothing was written. Find why "
+              "those targets were flagged and calibrate again, or pass --accept-flagged."
+              % (", ".join(biased), args.max_flagged_share * 100.0))
+        return 3
 
     if not args.apply:
         print("Nothing was written. Re-run with --apply to save these and restart, "

@@ -147,6 +147,43 @@ class ConsistencyTests(unittest.TestCase):
         self.assertIsNone(bench.bin_consistency([], self.START, "2026-09-19 08:00:05", expect_attack=False))
 
 
+class LapseTests(unittest.TestCase):
+    START, END = "2026-09-19 08:00:00", "2026-09-19 08:01:00"
+
+    def test_bins_after_the_first_verdict_with_no_anomaly_flag_count_as_settled(self):
+        settled, lapsed = bench.bin_lapse(["2026-09-19 08:00:05"], ["2026-09-19 08:00:05"], self.START, self.END)
+        self.assertAlmostEqual(settled, 100.0 * 5 / 6)
+        self.assertEqual(lapsed, 0.0)
+
+    def test_bins_with_an_anomaly_flag_and_no_verdict_count_as_lapsed(self):
+        anomalies = ["2026-09-19 08:00:05", "2026-09-19 08:00:25", "2026-09-19 08:00:35"]
+        settled, lapsed = bench.bin_lapse(["2026-09-19 08:00:05"], anomalies, self.START, self.END)
+        self.assertAlmostEqual(lapsed, 100.0 * 2 / 6)
+        self.assertAlmostEqual(settled, 100.0 * 3 / 6)
+
+    def test_a_phase_with_no_verdict_has_no_lapse_figure(self):
+        self.assertEqual(bench.bin_lapse([], ["2026-09-19 08:00:05"], self.START, self.END), (None, None))
+
+
+class BoundaryVerdictTests(unittest.TestCase):
+    START, END = "2026-09-19 08:00:00", "2026-09-19 08:02:00"
+
+    def test_verdicts_near_either_end_of_a_phase_count_as_boundary(self):
+        times = ["2026-09-19 08:00:01", "2026-09-19 08:01:00", "2026-09-19 08:01:58"]
+        self.assertEqual(bench.count_boundary_verdicts(times, self.START, self.END, 3.0), 2)
+
+    def test_a_zero_margin_counts_no_boundary_verdicts(self):
+        self.assertEqual(bench.count_boundary_verdicts(["2026-09-19 08:00:01"], self.START, self.END, 0.0), 0)
+
+
+class VerdictCountTests(unittest.TestCase):
+    def test_the_aggregate_fallback_line_is_not_counted_as_a_second_verdict(self):
+        lines = ["[i] Class-2 window 1/2 for victim 192.0.2.10, block actions enabled.",
+                 "[!] Aggregate cap fallback: class-2 verdict but no individual source was attributable"]
+        counted = [l for l in lines if any(p in l for p in bench.CLASS2_PATTERNS)]
+        self.assertEqual(len(counted), 1)
+
+
 class FirewallDropTests(unittest.TestCase):
     def row(self, phase, target, packets, set_name="ddos_blocklist"):
         return (phase, "2026-09-19 08:00:00", "INPUT", set_name, target, str(packets), "0")
@@ -517,3 +554,53 @@ class LimitRunTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CalibrationSpreadTests(unittest.TestCase):
+    TABLE = ("target              windows  flagged   mean pps   peak pps   rate flr   entr flr\r\n"
+             "10.0.0.5               1048     0.0%       24.4       31.0        3.9     0.0793\r\n"
+             "10.0.0.6               1284     40.5%      33.8       42.2        5.0     0.0775\r\n")
+
+    def test_the_table_rows_of_a_calibration_log_are_read(self):
+        rows = bench.calibration_rows(self.TABLE)
+        self.assertEqual(rows["10.0.0.5"], (0.0, 3.9, 0.0793))
+        self.assertEqual(rows["10.0.0.6"][0], 40.5)
+
+    def test_the_spread_covers_every_run_that_calibrated(self):
+        spread = bench.calibration_spread([{"10.0.0.5": (0.0, 3.9, 0.08)}, {"10.0.0.5": (40.0, 6.0, 0.05)}])
+        self.assertEqual(spread["10.0.0.5"]["runs"], 2)
+        self.assertEqual(spread["10.0.0.5"]["flagged"], (0.0, 40.0))
+        self.assertEqual(spread["10.0.0.5"]["rate_floor"], (3.9, 6.0))
+
+
+class PathShiftPhaseTests(unittest.TestCase):
+    def test_the_benign_path_shift_phase_is_known_and_not_an_attack(self):
+        self.assertEqual(bench.phase_info("pathshift_normal_flashcrowd"), (True, False, False, None))
+
+    def test_the_attack_path_shift_phase_starts_from_off(self):
+        known, is_attack, fresh, _ = bench.phase_info("pathshift_attacker")
+        self.assertTrue(known and is_attack and fresh)
+
+
+class TtlCrowdPhaseTests(unittest.TestCase):
+    def test_a_ttl_crowd_repeat_is_a_known_benign_phase(self):
+        self.assertEqual(bench.phase_info("ttlcrowd_3"), (True, False, False, None))
+
+
+class IsolationForestFlagTests(unittest.TestCase):
+    def test_windows_received_adds_the_latency_summary_counts(self):
+        events = [("t", "Latency: summary | interval_secs=30 | handoff_n=117 handoff_mean_ms=1.2"),
+                  ("t", "Latency: summary | interval_secs=30 | handoff_n=83 handoff_mean_ms=1.1"),
+                  ("t", "unrelated line")]
+        self.assertEqual(bench.windows_received(events), 200)
+
+    def test_flags_are_read_from_the_copied_capture_rows(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            with open(os.path.join(d, "anomalous_rows.csv"), "w") as f:
+                f.write("entropy,ewma_rate,mean_h,mean_r,sigma_h,sigma_r,proto_ratio,dominant_ip_ratio,"
+                        "source_port_entropy,ttl_variance,fingerprint_diversity,timestamp,label\n")
+                f.write("0.9,20,0.9,20,0.1,7,1,0.1,0.9,0.1,0.1,1000000.5,\n")
+                f.write("bad row\n")
+            times = bench.load_anomalous_times(d)
+        self.assertEqual(len(times), 1)

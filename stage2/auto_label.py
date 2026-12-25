@@ -30,6 +30,8 @@ import pandas as pd
 import config
 import db
 import storage
+from portable_features import (PORTABLE_COLS, portable_values, rate_floor_pps_from_env,
+                               rate_z_floor_fraction_from_env)
 from storage import _atomic_write
 
 FEATURE_COLS = [
@@ -234,6 +236,29 @@ def _read_appended_rows(path, offset):
         return list(csv.reader(f))
 
 
+def _model_frame(scorable):
+    """The frame the models were trained on, with the (row, features) pairs it
+    covers. Under the portable feature set a row whose divisors are not positive
+    has no portable features, so it is returned in the second list as skipped."""
+    if config.FEATURE_SET != "portable":
+        frame = pd.DataFrame(
+            [[features[c] for c in FEATURE_COLS] for _, features in scorable], columns=FEATURE_COLS
+        )
+        return frame, scorable, []
+    fraction, floor = rate_z_floor_fraction_from_env(), rate_floor_pps_from_env()
+    covered, skipped, values = [], [], []
+    for row, f in scorable:
+        derived = portable_values(f["ewma_rate"], f["mean_r"], f["sigma_r"], f["entropy"],
+                                  f["mean_h"], f["sigma_h"], fraction, floor)
+        if derived is None:
+            skipped.append(row)
+            continue
+        covered.append((row, f))
+        values.append([f["proto_ratio"], f["dominant_ip_ratio"], f["source_port_entropy"],
+                       f["ttl_variance"], f["fingerprint_diversity"], *derived])
+    return pd.DataFrame(values, columns=PORTABLE_COLS), covered, skipped
+
+
 def _score_rows(rows, header, clf, second_clf, model_mtimes):
     """Split rows into (kept, labeled, corrupt_count). Eligible rows are
     scored in one batch per model; a row that is not eligible, is degenerate,
@@ -269,9 +294,11 @@ def _score_rows(rows, header, clf, second_clf, model_mtimes):
 
     labeled = []
     if scorable:
-        features_df = pd.DataFrame(
-            [[features[c] for c in FEATURE_COLS] for _, features in scorable], columns=FEATURE_COLS
-        )
+        features_df, scorable, skipped = _model_frame(scorable)
+        kept.extend(skipped)
+        if features_df.empty:
+            scorable = []
+    if scorable:
         rf_probas = clf.predict_proba(features_df)
         second_probas = second_clf.predict_proba(features_df)
         for (row, _), rf_proba, second_proba in zip(scorable, rf_probas, second_probas):
