@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 146" width="900" height="146" font-family="sans-serif" role="img" aria-label="Leave one session out accuracy">
+<rect width="900" height="146" fill="#ffffff"/>
+<text x="70" y="22" font-size="15" font-weight="600" fill="#24292f">Leave one session out accuracy</text>
+<text x="70" y="40" font-size="11" fill="#6e7781">25 Dec 2026 retrain, simulated lab environment. The Isolation Forest is unlabelled and has none.</text>
+<text x="240" y="79" font-size="12" text-anchor="end" fill="#24292f">Random Forest (depth 10)</text><rect x="250" y="64" width="511.2" height="22" rx="3" fill="#2a6fdb"/><text x="767.2" y="80" font-size="12" fill="#6e7781">91.3%</text>
+<text x="240" y="113" font-size="12" text-anchor="end" fill="#24292f">Second model (7 leaf nodes)</text><rect x="250" y="98" width="512.5" height="22" rx="3" fill="#d9822b"/><text x="768.5" y="114" font-size="12" fill="#6e7781">91.5%</text></svg>

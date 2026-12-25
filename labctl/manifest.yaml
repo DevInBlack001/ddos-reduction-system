@@ -356,6 +356,15 @@ entries:
       - {name: results, type: path, position: 1, required: true, help: Benchmark results JSON}
       - {name: outdir, type: path, position: 2, required: true, help: Folder for the SVG files}
       - {name: live_model, type: path, position: 3, help: Live model JSON from the statistics step}
+  - id: make-model-charts
+    title: Charts of the model statistics
+    description: Draw accuracy, recall, confusion matrices and Isolation Forest rates as SVG files.
+    group: train
+    kind: script
+    command: scripts/make_model_charts.py
+    params:
+      - {name: stats, type: path, position: 1, required: true, help: Model statistics JSON}
+      - {name: outdir, type: path, position: 2, required: true, help: Folder for the SVG files}
   - id: label-from-benchmark
     title: Label captures from a benchmark session
     description: Turn benchmark captures into labelled rows.

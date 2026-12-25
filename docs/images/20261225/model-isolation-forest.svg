@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 146" width="900" height="146" font-family="sans-serif" role="img" aria-label="Isolation Forest outlier rate on held out sessions">
+<rect width="900" height="146" fill="#ffffff"/>
+<text x="70" y="22" font-size="15" font-weight="600" fill="#24292f">Isolation Forest outlier rate on held out sessions</text>
+<text x="70" y="40" font-size="11" fill="#6e7781">25 Dec 2026 retrain, simulated lab environment. Contamination 0.04, fitted on 88,400 benign rows.</text>
+<text x="240" y="79" font-size="12" text-anchor="end" fill="#24292f">Benign windows flagged</text><rect x="250" y="64" width="22.4" height="22" rx="3" fill="#2f9e5b"/><text x="278.4" y="80" font-size="12" fill="#6e7781">4.0%</text>
+<text x="240" y="113" font-size="12" text-anchor="end" fill="#24292f">DDoS windows flagged</text><rect x="250" y="98" width="305.2" height="22" rx="3" fill="#c23b3b"/><text x="561.2" y="114" font-size="12" fill="#6e7781">54.5%</text></svg>
