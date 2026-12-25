@@ -6,12 +6,22 @@ Notable changes to the FLOD System, starting from this file's introduction at
 in this repository's own contribution conventions: a patch bump is a fix, a
 minor bump adds a feature, milestones are numbered separately from tags.
 
-## Unreleased
+## 2.5.0, 2026-12-25
 
 ### Added
 
 - `scripts/make_model_charts.py`: accuracy, recall, confusion matrix and Isolation
   Forest charts of the deployed models.
+- `lab/training_data_merged_v9_20261225.csv` (129,317 rows, the set the 25 Dec models
+  were trained on) and `lab/spoof_training_20261225.csv` (the 1,584 randomized source
+  spoof rows it adds to the v8 set).
+
+### Notes
+
+- Releases 1.15.2 and 2.0.1 (both 23 Dec) added a setting and a script under patch
+  numbers; by the versioning rule they were minor releases. Their tags stay as
+  published. Earlier patches with the same fault (1.6.1, 1.14.3, 1.15.1) are listed in
+  the audit in `docs/lessons-learned.md`.
 
 ## 2.4.1, 2026-12-25
 
