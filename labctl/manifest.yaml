@@ -337,6 +337,25 @@ entries:
     params:
       - {name: capture, type: path, position: 1, required: true, help: Capture CSV such as the DDoS or anomalous capture}
       - {name: limit, type: int, flag: --limit, default: "50000"}
+  - id: parse-live-model-stats
+    title: Model statistics of a benchmark session
+    description: Window level recall, precision and error rates per phase from a benchmark report.
+    group: train
+    kind: script
+    command: scripts/parse_live_model_stats.py
+    params:
+      - {name: report, type: path, position: 1, required: true, help: Session report.txt}
+      - {name: output, type: path, position: 2, required: true, help: JSON file to write}
+  - id: make-benchmark-charts
+    title: Charts of a benchmark session
+    description: Draw the benchmark and live model charts as SVG files.
+    group: train
+    kind: script
+    command: scripts/make_benchmark_charts.py
+    params:
+      - {name: results, type: path, position: 1, required: true, help: Benchmark results JSON}
+      - {name: outdir, type: path, position: 2, required: true, help: Folder for the SVG files}
+      - {name: live_model, type: path, position: 3, help: Live model JSON from the statistics step}
   - id: label-from-benchmark
     title: Label captures from a benchmark session
     description: Turn benchmark captures into labelled rows.

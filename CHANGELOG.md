@@ -6,6 +6,13 @@ Notable changes to the FLOD System, starting from this file's introduction at
 in this repository's own contribution conventions: a patch bump is a fix, a
 minor bump adds a feature, milestones are numbered separately from tags.
 
+## 2.4.1, 2026-12-25
+
+### Fixed
+
+- Lab Control lists the benchmark statistics and chart scripts, so the manifest
+  test passes again.
+
 ## 2.4.0, 2026-12-25
 
 ### Fixed
