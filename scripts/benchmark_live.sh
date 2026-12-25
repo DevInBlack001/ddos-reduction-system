@@ -321,7 +321,7 @@ ssh_retry() {
 run_remote() {
     # run_remote <host> <key> <command...>
     local host="$1" key="$2"; shift 2
-    ssh_retry "$host: $*" ssh -i "$key" -o BatchMode=yes -o ConnectTimeout=10 "$host" "$@"
+    ssh_retry "$host: $*" ssh -n -i "$key" -o BatchMode=yes -o ConnectTimeout=10 "$host" "$@"
 }
 
 # --- Traffic classes and their variants. Each class (NORMAL, FLASHCROWD,

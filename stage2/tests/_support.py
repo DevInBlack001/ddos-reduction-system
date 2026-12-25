@@ -148,11 +148,13 @@ class RecordingRun:
 
     def __init__(self, returncode=0, stdout=""):
         self.calls = []
+        self.inputs = []
         self.returncode = returncode
         self.stdout = stdout
 
     def __call__(self, argv, **kwargs):
         self.calls.append(list(argv))
+        self.inputs.append(kwargs.get("input"))
         return FakeCompleted(self.returncode, self.stdout)
 
     def argv_containing(self, needle):

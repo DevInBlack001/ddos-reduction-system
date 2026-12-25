@@ -58,7 +58,7 @@ def _maybe_alert_block(ip, victim_ip, rate, cfg):
 
 def apply_safety_overrides(pred_class, ewma_rate, mean_r, sigma_r, mean_h, sigma_h,
                             dominant_rate, entropy, dominant_ip_ratio, k_multiplier, cfg,
-                            calm_rate=None):
+                            calm_rate=None, previous_bar=None, flagged=False):
     """Deterministic, non-ML threshold checks that can force pred_class to
     Flash Crowd (1) or DDoS (2). Never skipped, including during Stage 1's
     warm-up: unlike the RandomForest and Isolation Forest, nothing here
@@ -75,7 +75,7 @@ def apply_safety_overrides(pred_class, ewma_rate, mean_r, sigma_r, mean_h, sigma
     the two can never drift apart from each other.
     """
     rate_anomaly_boundary = mean_r + k_multiplier * sigma_r
-    extreme_dominant_rate_boundary = block_rate_bar(cfg, mean_r, sigma_r, calm_rate)
+    extreme_dominant_rate_boundary = block_rate_bar(cfg, mean_r, sigma_r, calm_rate, previous_bar, flagged)
     entropy_anomaly_boundary = mean_h - k_multiplier * sigma_h
 
     if pred_class in (0, 1) and ewma_rate > rate_anomaly_boundary:
@@ -337,11 +337,17 @@ def block_rate_ceiling(cfg, calm_rate=None):
     return max(ceiling, cfg["block_rate_floor_pps"])
 
 
-def block_rate_bar(cfg, mean_r, sigma_r, calm_rate=None):
+def block_rate_bar(cfg, mean_r, sigma_r, calm_rate=None, previous_bar=None, flagged=False):
     """Per-source rate that earns a block: the learned bar, kept between the
-    configured floor and the ceiling."""
+    configured floor and the ceiling. It may fall at once. While the sensor
+    has the target flagged it rises by at most block_bar_max_rise_ratio per
+    window above previous_bar."""
     bar = max(cfg["block_rate_floor_pps"], mean_r + cfg["block_sigma_multiplier"] * sigma_r)
-    return min(bar, block_rate_ceiling(cfg, calm_rate))
+    bar = min(bar, block_rate_ceiling(cfg, calm_rate))
+    ratio = cfg.get("block_bar_max_rise_ratio", 0.0)
+    if flagged and previous_bar is not None and ratio >= 1.0:
+        bar = min(bar, previous_bar * ratio)
+    return max(bar, cfg["block_rate_floor_pps"])
 
 
 def update_calm_rate(calm, victim_ip, ewma_rate, cfg):
@@ -721,8 +727,11 @@ def run_ipc_receiver():
                     pred_class, ewma_rate, mean_r, sigma_r, mean_h, sigma_h,
                     dominant_rate, entropy, dominant_ip_ratio, k_multiplier, cfg,
                     state.calm_rate.get(victim_ip_str),
+                    state.block_bar.get(victim_ip_str),
+                    cooldown_counter > 0,
                 )
-                if pred_class == 0 and not is_warmup:
+                state.block_bar[victim_ip_str] = extreme_dominant_rate_boundary
+                if pred_class == 0 and not is_warmup and cooldown_counter <= 0:
                     update_calm_rate(state.calm_rate, victim_ip_str, ewma_rate, cfg)
 
                 class_names = {0: "Normal", 1: "Flash Crowd", 2: "DDoS"}
@@ -916,13 +925,12 @@ def run_ipc_receiver():
                         # below the hard-block bar (the original Cluster Block
                         # Mode). NOT gated by hysteresis, this is the
                         # intentionally-immediate, reversible tier.
-                        for f_ip, agg_rate in per_source_rate.items():
-                            if f_ip in acted_on:
-                                continue
-                            if agg_rate >= flow_threshold:
-                                _timed_enforcement(timestamp, enforcement.ratelimit_ip, f_ip, victim_ip=victim_ip_str, duration=cfg["ratelimit_duration_seconds"], src_rate=agg_rate, entropy=entropy)
-                                acted_on.add(f_ip)
-                                state.last_tier_reached[victim_ip_str] = max(state.last_tier_reached[victim_ip_str], 3)
+                        tier3 = [(f_ip, agg_rate) for f_ip, agg_rate in per_source_rate.items()
+                                 if f_ip not in acted_on and agg_rate >= flow_threshold]
+                        if tier3:
+                            _timed_enforcement(timestamp, enforcement.ratelimit_ips, tier3, duration=cfg["ratelimit_duration_seconds"], victim_ip=victim_ip_str, entropy=entropy)
+                            acted_on.update(f_ip for f_ip, _ in tier3)
+                            state.last_tier_reached[victim_ip_str] = max(state.last_tier_reached[victim_ip_str], 3)
 
                         # Tier 4, aggregate cap fallback. Class-2 verdict but
                         # nothing above matched any single source individually
@@ -942,8 +950,7 @@ def run_ipc_receiver():
                                 f"Victim {victim_ip_str}: DDoS verdict with no individually-attributable source, "
                                 f"rate-limited {len(per_source_rate)} active flows as a fallback."
                             )
-                            for f_ip, f_rate in per_source_rate.items():
-                                _timed_enforcement(timestamp, enforcement.ratelimit_ip, f_ip, victim_ip=victim_ip_str, duration=cfg["ratelimit_duration_seconds"], src_rate=f_rate, entropy=entropy)
+                            _timed_enforcement(timestamp, enforcement.ratelimit_ips, list(per_source_rate.items()), duration=cfg["ratelimit_duration_seconds"], victim_ip=victim_ip_str, entropy=entropy)
                             state.last_tier_reached[victim_ip_str] = max(state.last_tier_reached[victim_ip_str], 4)
                         elif not per_source_rate and not acted_on:
                             logging.warning("[!] Class-2 verdict but no active flow data available to act on.")

@@ -9,24 +9,27 @@ resource-dependent last.
 only gap tied to a milestone is distributed low rate flow state pressure (V16);
 it is done in that milestone's time. Every other gap is addressed before V13.
 
-**Randomized source spoofing is not detected.** V7 added the features meant to
-close this: source port entropy, TTL variance, and TCP option fingerprint
-diversity, all invariant under address forgery, computed and sent over the wire
-on both capture backends. On the current training set, `source_port_entropy`
-ranks fourth of fourteen features by importance, and `ttl_variance` and
-`fingerprint_diversity` contribute almost nothing, consistent with a
-single-topology capture, one hop count, one attack tool's TCP stack. See
-[detection.md](detection.md).
+**Randomized source spoofing is detected but never blocked, and the fixed variant
+only in part.** The spoof retrain of 25 Dec 2026 closed the detection side: in the
+simulated lab environment the varied variant (a TTL and window per worker) drew a
+DDoS verdict on 75 to 100% of windows and the fixed variant (one TTL and window) on
+16 to 36%, against 0 and 38 verdicts on 24 Dec (see
+[the 25 Dec section](benchmark-backends.md#results)). Spoof phases draw rate limits
+and no blocks: each spoofed source sends about one packet, so no single source
+reaches a per source block bar. `source_port_entropy`, `ttl_variance` and
+`fingerprint_diversity` stay weak features on a single-topology capture, one hop
+count and one attack tool's TCP stack; `ttl_variance` has a permutation importance of
+0.05 in the RandomForest. Open: a mitigation that works on the aggregate (a victim
+level limit on the spoofed traffic) and a capture with more than one TTL and attack
+tool. The owner set this aside on 25 Dec 2026. See [detection.md](detection.md).
 
-The 24 Dec 2026 validation run measured it in the simulated lab environment. A
-`hping3 --rand-source` SYN flood with one TTL and window drew 0 DDoS verdicts and
-no enforcement on both backends: Stage 1 flagged every window and Stage 2 called
-them ordinary. The variant with a TTL and window per worker drew 38 verdicts
-(kernel) and 58 (libpcap) in a 92 second phase, rate limited and never blocked.
-The Isolation Forest flagged none of these windows. The training set holds no
-randomized source DDoS session, so no model has seen this traffic. Closing it
-takes a capture of those sessions (`lab/run_spoof_campaign.sh`), a retrain, and a
-rerun of the attack sweep.
+**The block bar can sit above real attack sources.** The Stage 2 per source bar is
+capped at 20 times the victim's calm rate, and the calm rate rises with sustained
+Normal crowd traffic. In the 25 Dec 2026 kernel validation runs the bar entering the
+shaped attack phase was about 2,100 pps and the sources sent about 680 pps, so the
+phase drew 818 verdicts, 51 rate limits and about 2,000,000 firewall drops, and no
+blocks (280 in the earlier run, when the bar was 300). Open until the ceiling
+follows attack sources, not only the calm rate.
 
 **CIC-DDoS2019 has no Flash Crowd class.** The zero-shot benchmark covers
 Normal-versus-DDoS only, so it cannot show whether the models leave a legitimate
@@ -37,17 +40,6 @@ The Mendeley Flash Crowd dataset holds HTTP request logs with no packet level
 features, so it cannot be replayed; see
 [benchmark-results.md](benchmark-results.md#mendeley-flash-crowd-dataset-assessment).
 Flash Crowd behaviour is measured on the simulated lab environment only.
-
-**The network path shift stage has run once with help.** `tc` is installed on
-the generator hosts, and the benchmark applies `netem` (40 ms delay, 10 ms
-jitter, 0.5% loss by default) to their own interfaces, never the gateway's
-capture interface. In the 24 Dec 2026 validation run, in the simulated lab
-environment, Normal plus Flash Crowd drew 0 verdicts under the shift on both
-backends, and the attack drew 828 verdicts and 315 blocks (kernel) and 921
-verdicts and 315 blocks (libpcap). The stage's host loop shaped only the first
-host, because `ssh` read the host list from standard input, so the attacker was
-shaped by hand in that run. Open until the loop is fixed and the stage runs
-unaided with both hosts shaped.
 
 **Distributed, low rate connection and flow state pressure is not
 detected.** A low rate accumulation of long lived or half open

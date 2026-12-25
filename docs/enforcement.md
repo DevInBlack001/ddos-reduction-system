@@ -62,6 +62,10 @@ dominant_rate > min(max(block_rate_floor_pps, mean_r + block_sigma_multiplier * 
 ceiling = max(block_rate_floor_pps, block_rate_ceiling_multiplier * calm_rate)
 ```
 
+While the sensor has the victim flagged, the bar is also limited to rise by at most
+`block_bar_max_rise_ratio` per window above its previous value for the same victim. The calm rate takes only windows
+classified Normal that Stage 1 had not flagged (cooldown at zero).
+
 This checks the busiest single source, not aggregate volume. Aggregate volume
 cannot separate one attacker producing an extreme rate from many legitimate
 sources each producing a normal trickle, because a flash crowd's total scales with
@@ -138,6 +142,7 @@ which also shows active blocks and rate limits as they stand:
 | `dominant_ip_ratio_extreme_threshold` | 0.75 | Above this, forced to attack regardless of entropy |
 | `block_rate_floor_pps` | 300.0 | Absolute floor under the block threshold |
 | `block_rate_ceiling_multiplier` | 20.0 | Ceiling over the block threshold as a multiple of the victim's calm rate (the smoothed rate of its Normal windows), so an attack learned into the baseline cannot lift the bar above every source. 0 uses only the fixed ceiling |
+| `block_bar_max_rise_ratio` | 1.0 | Most the block bar may rise in one window while the sensor has the target flagged (a factor; 1.0 holds it, it falls at once, and a calm target follows the learned bar freely). A baseline that accepts a flood after a long run of flagged windows would otherwise lift the bar above every source. Values near 1000 switch it off |
 | `block_rate_ceiling_pps` | 1000.0 | Fixed ceiling, used until a victim has a calm rate and when the multiplier is 0 |
 | `calm_rate_weight` | 0.02 | Weight of each Normal window in the calm rate |
 | `calm_rate_update_ratio` | 2.0 | A window above this multiple of the calm rate is not counted as calm |

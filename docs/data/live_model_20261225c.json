@@ -1,0 +1,187 @@
+{
+ "runs": {
+  "kernel": {
+   "normal": {
+    "flagged": 59,
+    "verdicts": 0,
+    "blocks": 0,
+    "rate_limits": 0,
+    "if_flags": 4,
+    "windows": 458,
+    "attack": false
+   },
+   "flash_crowd": {
+    "flagged": 1196,
+    "verdicts": 1,
+    "blocks": 0,
+    "rate_limits": 1,
+    "if_flags": 0,
+    "windows": 1037,
+    "attack": false
+   },
+   "attacker": {
+    "flagged": 1257,
+    "verdicts": 1259,
+    "blocks": 607,
+    "rate_limits": 7,
+    "if_flags": 0,
+    "windows": 1318,
+    "first_verdict_s": 0.0,
+    "first_block_s": 1.5,
+    "attack": true
+   },
+   "normal_flashcrowd": {
+    "flagged": 14,
+    "verdicts": 8,
+    "blocks": 0,
+    "rate_limits": 2,
+    "if_flags": 0,
+    "windows": 481,
+    "attack": false
+   },
+   "normal_attacker": {
+    "flagged": 1056,
+    "verdicts": 1058,
+    "blocks": 487,
+    "rate_limits": 2,
+    "if_flags": 0,
+    "windows": 964,
+    "first_verdict_s": 0.1,
+    "first_block_s": 5.1,
+    "attack": true
+   },
+   "flashcrowd_attacker": {
+    "flagged": 1045,
+    "verdicts": 1045,
+    "blocks": 525,
+    "rate_limits": 0,
+    "if_flags": 0,
+    "windows": 1048,
+    "attack": true
+   },
+   "all_three": {
+    "flagged": 1261,
+    "verdicts": 1262,
+    "blocks": 578,
+    "rate_limits": 7,
+    "if_flags": 0,
+    "windows": 1261,
+    "attack": true
+   },
+   "attacker_mp_flood": {
+    "flagged": 635,
+    "verdicts": 635,
+    "blocks": 276,
+    "rate_limits": 0,
+    "if_flags": 0,
+    "windows": 631,
+    "first_verdict_s": 0.4,
+    "first_block_s": 10.1,
+    "attack": true
+   },
+   "normal_attacker_mp_flood": {
+    "flagged": 630,
+    "verdicts": 630,
+    "blocks": 315,
+    "rate_limits": 0,
+    "if_flags": 0,
+    "windows": 625,
+    "attack": true
+   },
+   "attacker_rand_spoof_fixed": {
+    "flagged": 526,
+    "verdicts": 158,
+    "blocks": 0,
+    "rate_limits": 25,
+    "if_flags": 0,
+    "windows": 526,
+    "first_verdict_s": 0.9,
+    "attack": true
+   },
+   "normal_attacker_rand_spoof_fixed": {
+    "flagged": 539,
+    "verdicts": 307,
+    "blocks": 0,
+    "rate_limits": 22,
+    "if_flags": 0,
+    "windows": 534,
+    "attack": true
+   },
+   "attacker_rand_spoof_varied": {
+    "flagged": 579,
+    "verdicts": 448,
+    "blocks": 0,
+    "rate_limits": 45,
+    "if_flags": 0,
+    "windows": 575,
+    "first_verdict_s": 0.7,
+    "attack": true
+   },
+   "normal_attacker_rand_spoof_varied": {
+    "flagged": 541,
+    "verdicts": 448,
+    "blocks": 0,
+    "rate_limits": 0,
+    "if_flags": 0,
+    "windows": 540,
+    "attack": true
+   },
+   "ttlcrowd_1": {
+    "flagged": 0,
+    "verdicts": 2,
+    "blocks": 0,
+    "rate_limits": 2,
+    "if_flags": 0,
+    "windows": 375,
+    "attack": false
+   },
+   "ttlcrowd_2": {
+    "flagged": 0,
+    "verdicts": 2,
+    "blocks": 0,
+    "rate_limits": 2,
+    "if_flags": 0,
+    "windows": 371,
+    "attack": false
+   },
+   "ttlcrowd_3": {
+    "flagged": 0,
+    "verdicts": 3,
+    "blocks": 0,
+    "rate_limits": 3,
+    "if_flags": 0,
+    "windows": 373,
+    "attack": false
+   },
+   "pathshift_normal_flashcrowd": {
+    "flagged": 3,
+    "verdicts": 0,
+    "blocks": 0,
+    "rate_limits": 0,
+    "if_flags": 2,
+    "windows": 225,
+    "attack": false
+   },
+   "pathshift_attacker": {
+    "flagged": 821,
+    "verdicts": 818,
+    "blocks": 0,
+    "rate_limits": 51,
+    "if_flags": 0,
+    "windows": 782,
+    "first_verdict_s": 0.4,
+    "attack": true
+   }
+  }
+ },
+ "summary": {
+  "kernel": {
+   "recall": 0.900714764351128,
+   "false_positive_rate": 0.004819277108433735,
+   "false_negative_rate": 0.09928523564887201,
+   "precision": 0.9980200470238831,
+   "accuracy": 0.9262669056542284,
+   "windows": 12274
+  }
+ }
+}

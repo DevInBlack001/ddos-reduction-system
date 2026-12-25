@@ -574,3 +574,56 @@ exit 3, and `tuning.env` was unchanged. Unit tests cover the same path.
 
 A safety check belongs on the code path that decides, not on the flag that
 happens to write.
+
+## A host loop that read its own host list
+
+The network path shift stage applied `netem` to the generator hosts with a
+`while read` loop over the host list. `run_remote` called `ssh` without `-n`, so
+the first `ssh` read the rest of the list from standard input and only the first
+host was shaped. In the 24 Dec 2026 validation run the attacker host was shaped by
+hand, so that run did not show the stage working unaided.
+
+`run_remote` now passes `-n`, and a stub of the loop confirmed both hosts run.
+Live check, 25 Dec 2026, simulated lab environment: the benchmark applied `netem`
+(40 ms delay, 10 ms jitter, 0.5% loss) to the crowd host and the attacker host
+with no manual help, and removed it afterwards. Under the shift the attack phase
+drew 815 verdicts and 280 blocks on the kernel backend and 917 verdicts and 295
+blocks on libpcap. The Normal plus Flash Crowd phase drew 2 and 1 single window
+verdicts and no blocks. One run per backend.
+
+Any command run inside a loop that reads standard input needs its own input
+closed.
+
+## Per window enforcement that cost a process per source
+
+Under a randomized source flood Stage 2's handoff latency reached 10,285 and 55,026
+ms in the 24 Dec 2026 kernel run, because Tier 3 and Tier 4 started one `ipset`
+process, read the local address and whitelist files, and committed one database
+transaction for every source in every window. `ratelimit_ips` now makes one
+`ipset restore`, one transaction and one log line per window, and still honours the
+10 second cooldown. Live check, 25 Dec 2026, simulated lab environment: handoff
+latency in the spoof phases was 130 to 380 ms mean on both backends, and one
+"later windows queue" warning appeared in the whole run. A per item side effect in a
+per window loop is a cost that scales with the attack.
+
+## A trainer that ran from the deployed copy
+
+The retrain on the gateway promoted a Random Forest and a second model but refused
+the Isolation Forest (13.3% held-out DDoS outlier rate against 57.1% deployed). The
+cause was `scripts/train.sh` running the trainers from `/opt/flod/stage2`, a copy
+older than the checkout. After `update.sh` copied the new trainer the Isolation Forest
+was promoted (held-out DDoS flag rate 49.8%, benign 4.5%). Run `update.sh` before a
+retrain that follows a trainer change.
+
+## A baseline that learned the flood and raised the block bar
+
+After more than 400 consecutive flagged windows the Stage 1 baseline accepts current
+traffic as normal. In the 25 Dec 2026 run that lifted the Stage 2 per source block bar
+to 7,439 to 10,637 pps, and the multi-port flood phases drew 0 blocks (the 24 Dec run
+drew 224 and 252). A rate limit on how fast the bar rises let a long attack creep it
+up instead. The bar is now held while Stage 1 has the target flagged
+(`block_bar_max_rise_ratio` 1.0) and follows the learned value when calm, and the
+calm rate takes only unflagged windows. Live check, kernel backend, one run: 276 and
+315 blocks in the two multi-port flood phases. A limit on how fast a value may change
+needs a condition for when it applies.
+

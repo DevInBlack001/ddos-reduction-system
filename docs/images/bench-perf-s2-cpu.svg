@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 380" width="900" height="380" font-family="sans-serif" role="img" aria-label="Stage 2 CPU per phase">
+<rect width="900" height="380" fill="#ffffff"/>
+<text x="70" y="22" font-size="15" font-weight="600" fill="#24292f">Stage 2 CPU per phase</text>
+<text x="70" y="40" font-size="11" fill="#6e7781">session_20261224T201449Z, one run per backend, simulated lab environment</text>
+<line x1="70" x2="880" y1="260.0" y2="260.0" stroke="#d8dee4"/>
+<text x="64" y="264.0" font-size="10" text-anchor="end" fill="#6e7781">0</text>
+<line x1="70" x2="880" y1="207.5" y2="207.5" stroke="#d8dee4"/>
+<text x="64" y="211.5" font-size="10" text-anchor="end" fill="#6e7781">25</text>
+<line x1="70" x2="880" y1="155.0" y2="155.0" stroke="#d8dee4"/>
+<text x="64" y="159.0" font-size="10" text-anchor="end" fill="#6e7781">50</text>
+<line x1="70" x2="880" y1="102.5" y2="102.5" stroke="#d8dee4"/>
+<text x="64" y="106.5" font-size="10" text-anchor="end" fill="#6e7781">75</text>
+<line x1="70" x2="880" y1="50.0" y2="50.0" stroke="#d8dee4"/>
+<text x="64" y="54.0" font-size="10" text-anchor="end" fill="#6e7781">100</text>
+<text x="14" y="155.0" font-size="10" fill="#6e7781" transform="rotate(-90 14 155.0)" text-anchor="middle">percent of one core</text>
+<rect x="76.5" y="248.0" width="15.0" height="12.0" fill="#2a6fdb"><title>normal, kernel: 5.7</title></rect>
+<rect x="92.5" y="248.9" width="15.0" height="11.1" fill="#d9822b"><title>normal, libpcap: 5.3</title></rect>
+<text x="92.5" y="272" font-size="9" fill="#24292f" text-anchor="end" transform="rotate(-40 92.5 272)">normal</text>
+<rect x="121.5" y="203.1" width="15.0" height="56.9" fill="#2a6fdb"><title>flash_crowd, kernel: 27.1</title></rect>
+<rect x="137.5" y="199.7" width="15.0" height="60.3" fill="#d9822b"><title>flash_crowd, libpcap: 28.7</title></rect>
+<text x="137.5" y="272" font-size="9" fill="#24292f" text-anchor="end" transform="rotate(-40 137.5 272)">flash_crowd</text>
+<rect x="166.5" y="216.7" width="15.0" height="43.3" fill="#2a6fdb"><title>attacker, kernel: 20.6</title></rect>
+<rect x="182.5" y="188.6" width="15.0" height="71.4" fill="#d9822b"><title>attacker, libpcap: 34</title></rect>
+<text x="182.5" y="272" font-size="9" fill="#24292f" text-anchor="end" transform="rotate(-40 182.5 272)">attacker</text>
+<rect x="211.5" y="246.8" width="15.0" height="13.2" fill="#2a6fdb"><title>normal_flashcrowd, kernel: 6.3</title></rect>
+<rect x="227.5" y="245.1" width="15.0" height="14.9" fill="#d9822b"><title>normal_flashcrowd, libpcap: 7.1</title></rect>
+<text x="227.5" y="272" font-size="9" fill="#24292f" text-anchor="end" transform="rotate(-40 227.5 272)">normal_flashcrowd</text>
+<rect x="256.5" y="214.0" width="15.0" height="46.0" fill="#2a6fdb"><title>normal_attacker, kernel: 21.9</title></rect>
+<rect x="272.5" y="184.6" width="15.0" height="75.4" fill="#d9822b"><title>normal_attacker, libpcap: 35.9</title></rect>
+<text x="272.5" y="272" font-size="9" fill="#24292f" text-anchor="end" transform="rotate(-40 272.5 272)">normal_attacker</text>
+<rect x="301.5" y="211.3" width="15.0" height="48.7" fill="#2a6fdb"><title>flashcrowd_attacker, kernel: 23.2</title></rect>
+<rect x="317.5" y="182.1" width="15.0" height="77.9" fill="#d9822b"><title>flashcrowd_attacker, libpcap: 37.1</title></rect>
+<text x="317.5" y="272" font-size="9" fill="#24292f" text-anchor="end" transform="rotate(-40 317.5 272)">flashcrowd_attacker</text>
+<rect x="346.5" y="211.9" width="15.0" height="48.1" fill="#2a6fdb"><title>all_three, kernel: 22.9</title></rect>
+<rect x="362.5" y="178.3" width="15.0" height="81.7" fill="#d9822b"><title>all_three, libpcap: 38.9</title></rect>
+<text x="362.5" y="272" font-size="9" fill="#24292f" text-anchor="end" transform="rotate(-40 362.5 272)">all_three</text>
+<rect x="391.5" y="218.8" width="15.0" height="41.2" fill="#2a6fdb"><title>attacker_mp_flood, kernel: 19.6</title></rect>
+<rect x="407.5" y="186.3" width="15.0" height="73.7" fill="#d9822b"><title>attacker_mp_flood, libpcap: 35.1</title></rect>
+<text x="407.5" y="272" font-size="9" fill="#24292f" text-anchor="end" transform="rotate(-40 407.5 272)">attacker_mp_flood</text>
+<rect x="436.5" y="215.7" width="15.0" height="44.3" fill="#2a6fdb"><title>normal_attacker_mp_flood, kernel: 21.1</title></rect>
+<rect x="452.5" y="179.8" width="15.0" height="80.2" fill="#d9822b"><title>normal_attacker_mp_flood, libpcap: 38.2</title></rect>
+<text x="452.5" y="272" font-size="9" fill="#24292f" text-anchor="end" transform="rotate(-40 452.5 272)">normal_attacker_mp_flood</text>
+<rect x="481.5" y="173.7" width="15.0" height="86.3" fill="#2a6fdb"><title>attacker_rand_spoof_fixed, kernel: 41.1</title></rect>
+<rect x="497.5" y="103.8" width="15.0" height="156.2" fill="#d9822b"><title>attacker_rand_spoof_fixed, libpcap: 74.4</title></rect>
+<text x="497.5" y="272" font-size="9" fill="#24292f" text-anchor="end" transform="rotate(-40 497.5 272)">attacker_rand_spoof_fixed</text>
+<rect x="526.5" y="174.5" width="15.0" height="85.5" fill="#2a6fdb"><title>normal_attacker_rand_spoof_fixed, kernel: 40.7</title></rect>
+<rect x="542.5" y="103.8" width="15.0" height="156.2" fill="#d9822b"><title>normal_attacker_rand_spoof_fixed, libpcap: 74.4</title></rect>
+<text x="542.5" y="272" font-size="9" fill="#24292f" text-anchor="end" transform="rotate(-40 542.5 272)">normal_attacker_rand_spoof_fixed</text>
+<rect x="571.5" y="201.8" width="15.0" height="58.2" fill="#2a6fdb"><title>attacker_rand_spoof_varied, kernel: 27.7</title></rect>
+<rect x="587.5" y="209.4" width="15.0" height="50.6" fill="#d9822b"><title>attacker_rand_spoof_varied, libpcap: 24.1</title></rect>
+<text x="587.5" y="272" font-size="9" fill="#24292f" text-anchor="end" transform="rotate(-40 587.5 272)">attacker_rand_spoof_varied</text>
+<rect x="616.5" y="201.8" width="15.0" height="58.2" fill="#2a6fdb"><title>normal_attacker_rand_spoof_varied, kernel: 27.7</title></rect>
+<rect x="632.5" y="185.0" width="15.0" height="75.0" fill="#d9822b"><title>normal_attacker_rand_spoof_varied, libpcap: 35.7</title></rect>
+<text x="632.5" y="272" font-size="9" fill="#24292f" text-anchor="end" transform="rotate(-40 632.5 272)">normal_attacker_rand_spoof_varied</text>
+<rect x="661.5" y="246.4" width="15.0" height="13.6" fill="#2a6fdb"><title>ttlcrowd_1, kernel: 6.5</title></rect>
+<rect x="677.5" y="244.7" width="15.0" height="15.3" fill="#d9822b"><title>ttlcrowd_1, libpcap: 7.3</title></rect>
+<text x="677.5" y="272" font-size="9" fill="#24292f" text-anchor="end" transform="rotate(-40 677.5 272)">ttlcrowd_1</text>
+<rect x="706.5" y="247.4" width="15.0" height="12.6" fill="#2a6fdb"><title>ttlcrowd_2, kernel: 6</title></rect>
+<rect x="722.5" y="247.2" width="15.0" height="12.8" fill="#d9822b"><title>ttlcrowd_2, libpcap: 6.1</title></rect>
+<text x="722.5" y="272" font-size="9" fill="#24292f" text-anchor="end" transform="rotate(-40 722.5 272)">ttlcrowd_2</text>
+<rect x="751.5" y="248.0" width="15.0" height="12.0" fill="#2a6fdb"><title>ttlcrowd_3, kernel: 5.7</title></rect>
+<rect x="767.5" y="246.8" width="15.0" height="13.2" fill="#d9822b"><title>ttlcrowd_3, libpcap: 6.3</title></rect>
+<text x="767.5" y="272" font-size="9" fill="#24292f" text-anchor="end" transform="rotate(-40 767.5 272)">ttlcrowd_3</text>
+<rect x="796.5" y="245.5" width="15.0" height="14.5" fill="#2a6fdb"><title>pathshift_normal_flashcrowd, kernel: 6.9</title></rect>
+<rect x="812.5" y="245.1" width="15.0" height="14.9" fill="#d9822b"><title>pathshift_normal_flashcrowd, libpcap: 7.1</title></rect>
+<text x="812.5" y="272" font-size="9" fill="#24292f" text-anchor="end" transform="rotate(-40 812.5 272)">pathshift_normal_flashcrowd</text>
+<rect x="841.5" y="206.0" width="15.0" height="54.0" fill="#2a6fdb"><title>pathshift_attacker, kernel: 25.7</title></rect>
+<rect x="857.5" y="189.0" width="15.0" height="71.0" fill="#d9822b"><title>pathshift_attacker, libpcap: 33.8</title></rect>
+<text x="857.5" y="272" font-size="9" fill="#24292f" text-anchor="end" transform="rotate(-40 857.5 272)">pathshift_attacker</text>
+<line x1="70" x2="880" y1="260" y2="260" stroke="#6e7781"/>
+<rect x="710" y="12" width="10" height="10" fill="#2a6fdb"/><text x="725" y="21" font-size="11" fill="#24292f">kernel</text><rect x="780" y="12" width="10" height="10" fill="#d9822b"/><text x="795" y="21" font-size="11" fill="#24292f">libpcap</text>
+</svg>

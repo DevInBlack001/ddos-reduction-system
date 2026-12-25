@@ -83,6 +83,26 @@ def connect() -> sqlite3.Connection:
     return sqlite3.connect(config.DB_PATH, timeout=30.0)
 
 
+def log_incidents(rows):
+    """Record many enforcement actions in one transaction.
+
+    `rows` holds (timestamp, src_ip, victim_ip, src_rate, entropy, classification).
+    """
+    if not rows:
+        return
+    with _lock:
+        try:
+            conn = _open()
+            conn.executemany(
+                "INSERT INTO logs (timestamp, src_ip, dst_ip, proto, rate, entropy, classification) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                [(ts, ip, victim, "MIXED", rate, entropy, cls) for ts, ip, victim, rate, entropy, cls in rows],
+            )
+            conn.commit()
+        except Exception as e:
+            _close()
+            logging.error(f"[-] Failed to write incidents to SQLite: {e}")
+
+
 def log_incident(timestamp, src_ip, classification, victim_ip="Unknown", src_rate=None,
                  entropy=None):
     """Record one enforcement action.

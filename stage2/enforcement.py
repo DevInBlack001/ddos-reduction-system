@@ -303,11 +303,20 @@ def _in_networks(addr, entries):
     return False
 
 
-def never_enforce_reason(ip):
+def _enforce_context():
+    """Local addresses, protected host entries and the whitelist, read once."""
+    victims = load_json_file(config.VICTIMS_PATH, [])
+    return (_local_addresses(),
+            [v.get("ip", "") for v in victims if isinstance(v, dict)],
+            load_whitelist())
+
+
+def never_enforce_reason(ip, context=None):
     """Why this address must not be blocked or rate limited, or None.
 
     A forged source address could otherwise turn enforcement against the
-    protected hosts, this gateway or the operator.
+    protected hosts, this gateway or the operator. A caller checking many
+    addresses passes one `context` from `_enforce_context()`.
     """
     try:
         addr = ipaddress.ip_address(str(ip).strip())
@@ -315,12 +324,12 @@ def never_enforce_reason(ip):
         return "not a valid address"
     if addr.is_loopback or addr.is_unspecified or addr.is_multicast or addr.is_link_local:
         return "loopback, unspecified, multicast or link local"
-    if str(addr) in _local_addresses():
+    local, victims, whitelist = context if context is not None else _enforce_context()
+    if str(addr) in local:
         return "an address of this gateway"
-    victims = load_json_file(config.VICTIMS_PATH, [])
-    if _in_networks(addr, [v.get("ip", "") for v in victims if isinstance(v, dict)]):
+    if _in_networks(addr, victims):
         return "a protected host"
-    if _in_networks(addr, load_whitelist()):
+    if _in_networks(addr, whitelist):
         return "whitelisted"
     return None
 
@@ -408,6 +417,56 @@ def ratelimit_ip(ip, duration=3600, victim_ip="Unknown", src_rate=None,
         logging.error(f"[-] Error calling ipset: {e}")
     finally:
         state.recently_blocked[ip] = now
+
+def ratelimit_ips(entries, duration=3600, victim_ip="Unknown",
+                  classification=CLASS_RATELIMITED, entropy=None):
+    """Rate limit many addresses with one ipset call and one database write.
+
+    `entries` is a list of (ip, src_rate). Doing this per address cost seconds
+    per window under a randomized source flood: an ipset process, two file
+    reads and a database commit for every source. Returns the number of
+    addresses added.
+    """
+    now = time.time()
+    victim_ip = resolve_victim_ip(victim_ip)
+    context = _enforce_context()
+    accepted = []
+    skipped = 0
+    for ip, src_rate in entries:
+        recent = state.recently_blocked.get(ip)
+        if recent is not None and now - recent < 10.0:
+            continue
+        if never_enforce_reason(ip, context):
+            skipped += 1
+            continue
+        accepted.append((str(ip).strip(), src_rate))
+    if not accepted:
+        return 0
+
+    script = "".join(
+        f"add ddos_ratelimit {ip} timeout {int(duration)} -exist\n" for ip, _ in accepted
+    )
+    try:
+        res = subprocess.run(["ipset", "restore", "-exist"], input=script,
+                             capture_output=True, text=True)
+    except Exception as e:
+        logging.error(f"[-] Error calling ipset: {e}")
+        return 0
+    if res.returncode != 0:
+        logging.error(f"[-] Failed to rate-limit {len(accepted)} addresses: {res.stderr.strip()}")
+        return 0
+
+    rl_cap = config.get_enforcement_config()["ratelimit_hashlimit_pps"]
+    logging.warning(
+        f"[!!!] MITIGATION TRIGGERED: Rate-limited {len(accepted)} offending IPs "
+        f"(duration: {duration}s, {rl_cap}pps cap), {skipped} never-enforce addresses skipped."
+    )
+    db.log_incidents([(now, ip, victim_ip, rate, entropy, classification) for ip, rate in accepted])
+    for ip, rate in accepted:
+        record_ddos_source(ip, classification, victim_ip, rate, now)
+        state.recently_blocked[ip] = now
+    return len(accepted)
+
 
 def unblock_ip(ip, victim_ip="Unknown"):
     """Remove IP from both ddos_blocklist and ddos_ratelimit."""
