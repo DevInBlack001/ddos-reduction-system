@@ -49,6 +49,16 @@ host, because `ssh` read the host list from standard input, so the attacker was
 shaped by hand in that run. Open until the loop is fixed and the stage runs
 unaided with both hosts shaped.
 
+**Stage 2 falls behind the sensor under a randomized source flood.** In the 24 Dec
+2026 validation run, in the simulated lab environment, Stage 2's handoff latency
+(window closed in Stage 1 to window received in Stage 2) reached a mean of 10,285
+ms and 55,026 ms in the two kernel `rand_spoof_varied` phases, and 2,185 ms in the
+libpcap run's first one, against 6 to 40 ms in the other phases. Stage 1 CPU in
+those phases was 42 to 45% on the kernel backend at about 21,000 packets per
+second. The cause is not established; the flood fills the per source tables and
+the queue between the stages backs up. Open until a rerun after the spoof retrain
+shows the latency and its cause.
+
 **Distributed, low rate connection and flow state pressure is not
 detected.** A low rate accumulation of long lived or half open
 connections, or an equivalent build up of low rate UDP pseudo flows,
