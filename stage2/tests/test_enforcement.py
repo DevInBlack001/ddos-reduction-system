@@ -229,6 +229,52 @@ class RateLimitIpTests(EnforcementTestCase):
         self.assertEqual(self.logged(), [])
 
 
+class RateLimitIpsTests(EnforcementTestCase):
+    SOURCES = [("198.51.100.%d" % n, 1.5) for n in range(10, 20)]
+
+    def test_adds_every_address_with_one_ipset_call(self):
+        added = enforcement.ratelimit_ips(self.SOURCES, victim_ip="192.0.2.3")
+        self.assertEqual(added, 10)
+        self.assertEqual(self.run.calls, [["ipset", "restore", "-exist"]])
+        lines = self.run.inputs[0].splitlines()
+        self.assertEqual(len(lines), 10)
+        self.assertIn("add ddos_ratelimit 198.51.100.10 timeout 3600 -exist", lines)
+
+    def test_passes_the_requested_duration(self):
+        enforcement.ratelimit_ips(self.SOURCES[:1], duration=120, victim_ip="192.0.2.3")
+        self.assertIn("timeout 120", self.run.inputs[0])
+
+    def test_records_one_incident_per_address(self):
+        enforcement.ratelimit_ips(self.SOURCES[:2], victim_ip="192.0.2.3")
+        self.assertEqual(self.logged(), [
+            ("198.51.100.10", "192.0.2.3", 1.5, "Rate Limited"),
+            ("198.51.100.11", "192.0.2.3", 1.5, "Rate Limited"),
+        ])
+
+    def test_skips_whitelisted_and_protected_addresses(self):
+        self.write_json(self.whitelist, ["198.51.100.10"])
+        self.write_json(self.victims, [{"ip": "198.51.100.11", "active": True}])
+        added = enforcement.ratelimit_ips(self.SOURCES[:3], victim_ip="192.0.2.3")
+        self.assertEqual(added, 1)
+        self.assertEqual(self.run.inputs[0].splitlines(),
+                         ["add ddos_ratelimit 198.51.100.12 timeout 3600 -exist"])
+
+    def test_a_repeat_within_the_cooldown_is_suppressed(self):
+        enforcement.ratelimit_ips(self.SOURCES[:2], victim_ip="192.0.2.3")
+        self.run.calls.clear()
+        self.assertEqual(enforcement.ratelimit_ips(self.SOURCES[:2], victim_ip="192.0.2.3"), 0)
+        self.assertEqual(self.run.calls, [])
+
+    def test_a_failed_ipset_call_records_nothing(self):
+        self.run.returncode = 1
+        self.assertEqual(enforcement.ratelimit_ips(self.SOURCES[:2], victim_ip="192.0.2.3"), 0)
+        self.assertEqual(self.logged(), [])
+
+    def test_an_empty_list_runs_nothing(self):
+        self.assertEqual(enforcement.ratelimit_ips([], victim_ip="192.0.2.3"), 0)
+        self.assertEqual(self.run.calls, [])
+
+
 class UnblockIpTests(EnforcementTestCase):
     def test_removes_from_both_sets(self):
         enforcement.unblock_ip("198.51.100.9", victim_ip="192.0.2.3")

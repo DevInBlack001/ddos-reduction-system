@@ -916,13 +916,12 @@ def run_ipc_receiver():
                         # below the hard-block bar (the original Cluster Block
                         # Mode). NOT gated by hysteresis, this is the
                         # intentionally-immediate, reversible tier.
-                        for f_ip, agg_rate in per_source_rate.items():
-                            if f_ip in acted_on:
-                                continue
-                            if agg_rate >= flow_threshold:
-                                _timed_enforcement(timestamp, enforcement.ratelimit_ip, f_ip, victim_ip=victim_ip_str, duration=cfg["ratelimit_duration_seconds"], src_rate=agg_rate, entropy=entropy)
-                                acted_on.add(f_ip)
-                                state.last_tier_reached[victim_ip_str] = max(state.last_tier_reached[victim_ip_str], 3)
+                        tier3 = [(f_ip, agg_rate) for f_ip, agg_rate in per_source_rate.items()
+                                 if f_ip not in acted_on and agg_rate >= flow_threshold]
+                        if tier3:
+                            _timed_enforcement(timestamp, enforcement.ratelimit_ips, tier3, duration=cfg["ratelimit_duration_seconds"], victim_ip=victim_ip_str, entropy=entropy)
+                            acted_on.update(f_ip for f_ip, _ in tier3)
+                            state.last_tier_reached[victim_ip_str] = max(state.last_tier_reached[victim_ip_str], 3)
 
                         # Tier 4, aggregate cap fallback. Class-2 verdict but
                         # nothing above matched any single source individually
@@ -942,8 +941,7 @@ def run_ipc_receiver():
                                 f"Victim {victim_ip_str}: DDoS verdict with no individually-attributable source, "
                                 f"rate-limited {len(per_source_rate)} active flows as a fallback."
                             )
-                            for f_ip, f_rate in per_source_rate.items():
-                                _timed_enforcement(timestamp, enforcement.ratelimit_ip, f_ip, victim_ip=victim_ip_str, duration=cfg["ratelimit_duration_seconds"], src_rate=f_rate, entropy=entropy)
+                            _timed_enforcement(timestamp, enforcement.ratelimit_ips, list(per_source_rate.items()), duration=cfg["ratelimit_duration_seconds"], victim_ip=victim_ip_str, entropy=entropy)
                             state.last_tier_reached[victim_ip_str] = max(state.last_tier_reached[victim_ip_str], 4)
                         elif not per_source_rate and not acted_on:
                             logging.warning("[!] Class-2 verdict but no active flow data available to act on.")
