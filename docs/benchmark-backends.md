@@ -412,6 +412,19 @@ orange is libpcap. One run per backend, so none of them shows run to run spread.
 ![Inference time, 95th percentile](images/bench-perf-inf-p95.svg)
 ![NIC receive drops](images/bench-perf-rx-drops.svg)
 
+Model statistics of the three deployed models during this run (from each model's
+metadata file; the spoof rows were scored with the same models):
+
+| Model | Rows fitted | Held out accuracy | File size | Other |
+|-|-|-|-|-|
+| Random Forest | 115,943 | 90.9% (depth 10) | 9.29 MB | |
+| Second model | 115,943 | 91.9% (7 leaf nodes) | 0.28 MB | |
+| Isolation Forest | 88,400 (benign only) | none (unlabelled) | 1.23 MB | contamination 0.04, held out: 4.0% benign and 57.1% DDoS flagged |
+
+The Random Forest gave 83.4% of 1,572 randomized spoof flood rows the class Normal,
+11.2% Flash Crowd and 5.4% DDoS, against 98.7% DDoS on ordinary DDoS rows from the
+training file. The tables are refreshed after the 25 Dec retrain.
+
 The libpcap handoff latency has no value for `normal_attacker_rand_spoof_varied`:
 no Stage 2 latency summary landed inside that phase's window.
 
