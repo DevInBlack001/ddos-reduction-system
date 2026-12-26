@@ -154,7 +154,7 @@ poisoning happens before the hash. Each milestone adds its own
 - **Model integrity.** A signed manifest for published and deployed models,
   verified at load, and research into a serialization that cannot execute code
   on load (the models are joblib files today). Builds on the `models-*` release
-  assets and the promotion gate. Started: released models are signed (1.17.0),
+  assets and the promotion gate. Started: released models are signed (1.16.0),
   and every promoted model records a SHA-256 that Stage 2 checks at load (see
   [security.md](security.md)), and a `models.manifest.json` covers the
   deployed set, checked at load and by `verify_models.sh --manifest`. Still to

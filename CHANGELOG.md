@@ -181,7 +181,7 @@ minor bump adds a feature, milestones are numbered separately from tags.
 
 - Dashboard: the sensor protocol version on the Interfaces page.
 
-## 1.20.0, 2026-12-23
+## 1.19.0, 2026-12-23
 
 ### Security
 
@@ -215,7 +215,7 @@ minor bump adds a feature, milestones are numbered separately from tags.
   Log and Reports pages, and a note on alert target rules on the Alerting page.
 - Lab dashboard: a playbook for `scripts/validate_datapath_integrity.sh`.
 
-## 1.19.1, 2026-12-23
+## 1.18.1, 2026-12-23
 
 ### Security
 
@@ -233,7 +233,7 @@ minor bump adds a feature, milestones are numbered separately from tags.
 - Enforcement and playbook numbers are bounded on save. The CSV export is
   streamed and capped at 100000 rows (`FLOD_CSV_EXPORT_MAX_ROWS`). The
   capacity monitor also warns on `ddos_ratelimit` above 80 percent.
-## 1.19.0, 2026-12-23
+## 1.18.0, 2026-12-23
 
 ### Added
 
@@ -253,7 +253,7 @@ minor bump adds a feature, milestones are numbered separately from tags.
   starts with a dash is rejected before it reaches `ssh`.
 - `SECURITY.md` lists the 1.15.x line as supported.
 
-## 1.18.0, 2026-12-22
+## 1.17.0, 2026-12-22
 
 ### Added
 
@@ -263,7 +263,7 @@ minor bump adds a feature, milestones are numbered separately from tags.
   without `FLOD_ALLOW_UNSIGNED_MODELS=1`. The next `models-*` release is the
   first one signed.
 
-## 1.17.0, 2026-12-21
+## 1.16.0, 2026-12-21
 
 First part of the model integrity milestone.
 
@@ -285,7 +285,7 @@ First part of the model integrity milestone.
 - The README, `docs/training.md` and both GitHub releases (`models-1.15.0`,
   `lab-datasets-20261219`) link to the published training set and to each other.
 
-## 1.16.0, 2026-12-21
+## 1.15.3, 2026-12-21
 
 Third set of fixes from the 1.15.0 security review.
 
