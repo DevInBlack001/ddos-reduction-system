@@ -264,7 +264,10 @@ scripts/*.env
 # Thesis synopsis drafts
 /synopsis/
 lab/lab.conf
-# Unsplit captures stay local; the per-phase files under lab/pcaps/ are published.
+# Unsplit captures stay local; the per-phase files under lab/pcaps/ are published
+# as release assets (lab-datasets-*), so the local copies are not tracked.
+lab/pcaps/*/kernel/
+lab/pcaps/*/pcap/
 lab/raw/
 lab/campaign_training.csv
 

@@ -130,6 +130,8 @@ the sensor's XDP program drops blocked sources before the capture point, so
 the attack files in `kernel/` hold fewer packets than the same phases in
 `pcap/`. Each backend's files cover the same generators and phase lengths.
 
+The capture files are assets of the `lab-datasets-20261219` release and are not
+kept in git; a local copy under `lab/pcaps/` is ignored.
 `lab/pcaps/benchmark_20261219/SHA256SUMS` lists a checksum for every file,
 using `kernel/` and `pcap/` folder paths. The release carries its own
 `SHA256SUMS` for the flat asset names, which `sha256sum -c` checks after
