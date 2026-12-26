@@ -189,7 +189,7 @@ The check happens before any kernel call, so a whitelisted address produces no
 enforcement and no incident record. Entries may be single addresses or ranges
 in CIDR form, IPv4 or IPv6.
 
-Since 1.14.2 the same check also refuses these addresses, because a forged
+Since 1.15.2 the same check also refuses these addresses, because a forged
 source address could otherwise turn enforcement against them:
 
 - every protected host in the target list

@@ -769,7 +769,7 @@ sessions, a RandomForest retrain took 6h26m for the full 11 depth sweep and
 sweep and 13 minutes with a cached leaf count of 7. The Isolation Forest
 sweep took seconds both ways.
 
-Since 1.13.0 that scoring uses a sample of the held out sessions, which
+Since 1.14.0 that scoring uses a sample of the held out sessions, which
 brought the RandomForest run to 6 minutes 30 seconds on the same 771
 sessions with a 100 session cap. The sample is now a share of each label's
 sessions, `FLOD_LOSO_FOLD_FRACTION` (default 0.5, 1 for all, or
@@ -929,7 +929,7 @@ would have accepted 20,642. On the 26,316 DDoS windows the 2026-09-19 benchmark
 captured in its attack phases, 64% of those depth 3 calls reach 0.90, against 90%
 at depth 5 and 96% at depth 6.
 
-After the 2.1.0 retrain the sweep picked depth 10, and 95.0% of 49,881 captured DDoS
+After the 2.2.0 retrain the sweep picked depth 10, and 95.0% of 49,881 captured DDoS
 windows clear 0.90, with the gate accepting 94.9% of them. Of the windows the models
 doubted it accepted 29.8% (see
 [Lessons Learned](lessons-learned.md#a-confidence-gate-that-depended-on-tree-depth-and-a-labeler-that-scored-nothing)).
@@ -1022,7 +1022,7 @@ after step 5 or a real event, and the published models carry the site until then
 
 ## Portable features
 
-The portable set is the default since 1.14.0, and every model is trained on it.
+The portable set is the default since 1.15.0, and every model is trained on it.
 Raw rate and entropy values make a model learn the scale of the network it was
 captured on, so `train.py`, `train_isolation_forest.py` and `train_second_model.py`
 train on baseline-relative features. `FLOD_FEATURE_SET=local` selects the raw set

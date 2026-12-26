@@ -5,7 +5,7 @@
 # Usage: scripts/publish_models.sh <MODEL_DIR> <TAG>
 #   MODEL_DIR  directory holding ddos_rf_model.joblib, ddos_if_model.joblib and
 #              ddos_gb_model.joblib with their .meta.json files
-#   TAG        release tag, models-<version>, for example models-1.14.0
+#   TAG        release tag, models-<version>, for example models-1.15.0
 #
 # Refuses a model that was not trained with the portable feature set. Signs
 # SHA256SUMS with the key in FLOD_SIGNING_KEY (an ssh ed25519 private key whose
@@ -20,7 +20,7 @@ DIR="$1"; TAG="$2"
 MODELS=(ddos_rf_model.joblib ddos_if_model.joblib ddos_gb_model.joblib)
 
 if [[ ! "$TAG" =~ ^models-[A-Za-z0-9._-]+$ ]]; then
-    echo "[-] The tag must look like models-1.14.0, got: $TAG" >&2; exit 1
+    echo "[-] The tag must look like models-1.15.0, got: $TAG" >&2; exit 1
 fi
 
 STAGE="$(mktemp -d)"

@@ -36,15 +36,15 @@ works, and the tag follows the merge.
   unsupervised Isolation Forest, runs alongside the RandomForest and
   surfaces an `Anomalous` state. See [detection.md](detection.md) and
   [training.md](training.md#the-isolation-forest).
-- **V8, confidence gated automatic labeling (1.3.0-1.6.1).** Passively
+- **V8, confidence gated automatic labeling (1.3.0-1.7.0).** Passively
   captured traffic is auto-labeled after a configurable delay once a
   RandomForest and a second, structurally different model agree and clear
   a confidence threshold; anything ambiguous still goes to a human-reviewed
   queue. See [training.md](training.md#confidence-gated-automatic-labeling).
-- **V9, relative sigma floors (1.7.0).** The rate sigma floor scales
+- **V9, relative sigma floors (1.8.0).** The rate sigma floor scales
   against each target's own mean, backstopped by an absolute floor during
   warm-up.
-- **V10, operator playbooks, incident reporting, web redesign (1.8.0).**
+- **V10, operator playbooks, incident reporting, web redesign (1.9.0).**
   Playbooks sequence staged responses on a trigger; incident reports gained
   a timeline and per-source breakdown; the whole web interface was
   redesigned; Telegram and webhook alerting added. See
@@ -115,7 +115,7 @@ open dependency is blocked until that dependency's row is done.
 Closed stages: A, B, C, D, E and G are done. F is skipped (no second lab at a
 different traffic scale). J did not reproduce on 24 Dec (the `attacker` phase drew
 1,223 to 1,856 verdicts in all three runs). K is done: the block bar has a
-ceiling that is a multiple of the victim's calm rate (2.2.0). L is dropped by the
+ceiling that is a multiple of the victim's calm rate (2.3.0). L is dropped by the
 owner, who put IPv6 work out of scope.
 
 Open: I (the TTL Flash Crowd fix needs repeat runs) and M (the parser check
@@ -154,7 +154,7 @@ poisoning happens before the hash. Each milestone adds its own
 - **Model integrity.** A signed manifest for published and deployed models,
   verified at load, and research into a serialization that cannot execute code
   on load (the models are joblib files today). Builds on the `models-*` release
-  assets and the promotion gate. Started: released models are signed (1.15.0),
+  assets and the promotion gate. Started: released models are signed (1.17.0),
   and every promoted model records a SHA-256 that Stage 2 checks at load (see
   [security.md](security.md)), and a `models.manifest.json` covers the
   deployed set, checked at load and by `verify_models.sh --manifest`. Still to
@@ -190,7 +190,7 @@ poisoning happens before the hash. Each milestone adds its own
   window over `--loss-quarantine-ratio` skips the entropy check and the baseline
   update. The loss ratio is on the wire (version 3) and the dashboard. See
   [detection.md](detection.md#receive-path-loss). Validated live on the gateway
-  on 24 Dec 2026 (`scripts/validate_v12_loss.sh`, 8 of 8) and released in 2.1.0.
+  on 24 Dec 2026 (`scripts/validate_v12_loss.sh`, 8 of 8) and released in 2.2.0.
 - **V13, attacker-resistant source counting.** Replaces `SOURCES`'s exact
   hash map with a Count-Min Sketch plus a heavy-hitter structure, so a
   randomized-source flood degrades gracefully instead of hitting a hard
@@ -244,7 +244,7 @@ poisoning happens before the hash. Each milestone adds its own
 
   The hyperparameter cache was validated for all three scripts in the
   simulated lab environment: a second run reused the cached value and was
-  promoted. Released as 1.12.0 and deployed to the sensor VM, where
+  promoted. Released as 1.13.0 and deployed to the sensor VM, where
   `scripts/validate_model_lifecycle.sh` passed 16 of 16 checks.
   No new hardware needed, so it can be built ahead of V12.
 - **V19, out-of-band mirror-port deployment.** A second deployment mode:
