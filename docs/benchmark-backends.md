@@ -557,7 +557,7 @@ no Stage 2 latency summary landed inside that phase's window.
 
 ### 24 Dec 2026: V12 loss correction, block bar ceiling and mixed-data models
 
-Release 2.0.2 plus the V12 changes ran on the gateway with models retrained on
+Release 2.1.1 plus the V12 changes ran on the gateway with models retrained on
 the 127,733 row set that adds Normal plus Flash Crowd sessions (RandomForest
 depth 10, leave one session out accuracy 0.909, second model 0.919 on the
 sampled sessions, Isolation Forest contamination 0.1). The sensor runs on `aya`
@@ -593,7 +593,7 @@ The mixed-data retrain did not remove these (see [Known Gaps](known-gaps.md)).
 
 Calibration failed in both kernel runs: V12 added a `loss=` field to the
 per-window debug line and `scripts/calibrate.py` no longer matched it, so no
-window was usable. The fix is in release 2.1.0, and the libpcap run's
+window was usable. The fix is in release 2.2.0, and the libpcap run's
 calibration applied (829 seconds, 1,284 windows for 10.0.0.6). The 10.0.0.6
 anomaly did not recur.
 
@@ -607,16 +607,16 @@ first run of that script had read one window at 0.109 on the default map sizes a
 the end of a flood (the packet counters and the source histogram are read a
 moment apart), and the check now allows a single such window.
 
-### 23 Dec 2026: release 2.0.1, models retrained under scikit-learn 1.10
+### 23 Dec 2026: release 2.1.0, models retrained under scikit-learn 1.10
 
-Release 2.0.1 ran on the gateway with the models retrained on the same 124,630
+Release 2.1.0 ran on the gateway with the models retrained on the same 124,630
 row set under scikit-learn 1.10 (RandomForest leave one session out accuracy
 0.897, second model 0.907, Isolation Forest contamination 0.1). The saved models
 from before the upgrade could not be loaded under 1.10, so Stage 2 had run on
 its safety rules alone from the first redeploy of the day until the retrain; an
 earlier attempt at this benchmark ran in that state and was stopped, and its
 results are not used. Each backend ran twice in the simulated lab environment,
-with calibration applied in every run (the 2.0.1 fix to the floor pattern means
+with calibration applied in every run (the 2.1.0 fix to the floor pattern means
 the calibrated floors are now accepted). Kernel runs 1 and 2 and the first
 libpcap run are in `session_20261223T165036Z`. A host reboot interrupted the
 second libpcap run, which was rerun on its own in `session_20261223T194218Z`;
@@ -735,12 +735,12 @@ and Normal traffic with TTL diversity (`baseline_ttl`), the first run's uses the
 positive that the retrain did not introduce. The cause is not yet established
 (see [Known Gaps](known-gaps.md)).
 
-### 20 Dec 2026: release 1.13.0 with retrained models
+### 20 Dec 2026: release 1.14.0 with retrained models
 
 Session `session_20261220T104036Z`, kernel then libpcap backend, one run
 each, with the same phases, generators and calibration as the 19 Dec session.
 The difference is the models: the gateway's three models were retrained on the
-lab training set (120,975 rows, 771 sessions) before this run, using the 1.13.0
+lab training set (120,975 rows, 771 sessions) before this run, using the 1.14.0
 capped evaluation at depth 10, 7 leaf nodes and contamination 0.1. The 19 Dec
 session ran the gateway's earlier models, dated 15 Dec. Both runs finished
 cleanly and the rollback restored `tuning.env` unchanged. There was no pcap
@@ -748,7 +748,7 @@ recording this time.
 
 The retrain scored the RandomForest at 0.888 and the second model at 0.886 on
 a 100 session sample. The RandomForest figure is under the 0.90 gate floor and
-passed only through the sample margin added in 1.13.0.
+passed only through the sample margin added in 1.14.0.
 
 Calibration:
 
@@ -794,14 +794,14 @@ Each backend has one run, so the differences between the sessions and between
 the backends are not established beyond this lab setup, and flood rates differ
 between runs because the generator does not repeat exactly.
 
-### 19 Dec 2026: release 1.12.0 on the gateway, with pcap recording
+### 19 Dec 2026: release 1.13.0 on the gateway, with pcap recording
 
-This session ran the 1.12.0 code with the gateway's earlier models (dated 15
+This session ran the 1.13.0 code with the gateway's earlier models (dated 15
 Dec, before the model registry existed), so it is not a post-retrain run. The
 20 Dec session above is.
 
 Session `session_20261219T210704Z`, kernel then libpcap backend, one run
-each, on 1.12.0 freshly deployed to the gateway VM. Every phase ran for both
+each, on 1.13.0 freshly deployed to the gateway VM. Every phase ran for both
 backends: the seven base phases, then the six attack variants (`mixed`,
 `shapeb`, `syn_flood`, `mp_flood`, `single_mp`, `overlap`) each alone and
 with Normal traffic added. Both runs finished without error and the
@@ -912,7 +912,7 @@ the 19 Sep and 20 Sep sessions below describe), and the two combined-attack
 phases (`flashcrowd_attacker`, `all_three`) stay quiet on verdict while
 still enforcing via rate limit, the same hysteresis-gated pattern. This
 run used the same phase set the 25 Sep session reached 17 of 17 verdict
-agreement on (see `CHANGELOG.md`'s 1.8.0 entry and the Live Benchmark
+agreement on (see `CHANGELOG.md`'s 1.9.0 entry and the Live Benchmark
 artifact; that session's own write-up never landed in this doc). Read
 this 15 Dec figure as the current benchmark for detection agreement too,
 not just for the gateway-matters question this session was run to

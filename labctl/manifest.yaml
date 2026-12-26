@@ -294,7 +294,7 @@ entries:
     command: scripts/publish_models.sh
     params:
       - {name: model_dir, type: path, position: 1, required: true, help: Folder with the three models and their metadata}
-      - {name: tag, type: str, position: 2, required: true, help: "Release tag, for example models-1.14.0"}
+      - {name: tag, type: str, position: 2, required: true, help: "Release tag, for example models-1.15.0"}
   - id: calibrate
     title: Calibrate sigma floors from the sensor journal
     description: Measure sensor thresholds from live traffic.

@@ -45,7 +45,7 @@ if [[ ! "$REPO" =~ ^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ ]]; then
     echo "[-] Invalid repository: $REPO" >&2; exit 1
 fi
 if [[ -n "$TAG" && ! "$TAG" =~ ^models-[A-Za-z0-9._-]+$ ]]; then
-    echo "[-] The tag must look like models-1.14.0, got: $TAG" >&2; exit 1
+    echo "[-] The tag must look like models-1.15.0, got: $TAG" >&2; exit 1
 fi
 
 present=0

@@ -6,7 +6,7 @@ Notable changes to the FLOD System, starting from this file's introduction at
 in this repository's own contribution conventions: a patch bump is a fix, a
 minor bump adds a feature, milestones are numbered separately from tags.
 
-## 2.5.0, 2026-12-25
+## 2.6.0, 2026-12-25
 
 ### Added
 
@@ -18,19 +18,20 @@ minor bump adds a feature, milestones are numbered separately from tags.
 
 ### Notes
 
-- Releases 1.15.2 and 2.0.1 (both 23 Dec) added a setting and a script under patch
-  numbers; by the versioning rule they were minor releases. Their tags stay as
-  published. Earlier patches with the same fault (1.6.1, 1.14.3, 1.15.1) are listed in
-  the audit in `docs/lessons-learned.md`.
+- On 25 Dec 2026 the releases from 1.7.0 up were renumbered so that every patch
+  carries only fixes and every feature is a minor bump (27 tags changed; the
+  release dates and the commits they point at did not). The old and new numbers
+  are in the table in `docs/lessons-learned.md`. Changelog dates now match the
+  release publish dates.
 
-## 2.4.1, 2026-12-25
+## 2.5.1, 2026-12-25
 
 ### Fixed
 
 - Lab Control lists the benchmark statistics and chart scripts, so the manifest
   test passes again.
 
-## 2.4.0, 2026-12-25
+## 2.5.0, 2026-12-25
 
 ### Fixed
 
@@ -53,7 +54,7 @@ minor bump adds a feature, milestones are numbered separately from tags.
 - `scripts/make_benchmark_charts.py` and `scripts/parse_live_model_stats.py`:
   charts of a live benchmark and of the models as they ran.
 
-## 2.3.0, 2026-12-25
+## 2.4.0, 2026-12-25
 
 ### Fixed
 
@@ -74,13 +75,13 @@ minor bump adds a feature, milestones are numbered separately from tags.
 - `--boundary-margin-secs`, `--max-flagged-share` and `--accept-flagged`, exposed
   in Lab Control.
 
-## 2.2.0, 2026-12-24
+## 2.3.0, 2026-12-24
 
 ### Changed
 
 - The per-source block bar's ceiling is now a multiple of each victim's calm rate (`block_rate_ceiling_multiplier`, default 20, with `calm_rate_weight` and `calm_rate_update_ratio`). The fixed `block_rate_ceiling_pps` applies until a victim has a calm rate. All three are on the firewall page.
 
-## 2.1.0, 2026-12-24
+## 2.2.0, 2026-12-24
 
 ### Added
 
@@ -122,7 +123,7 @@ minor bump adds a feature, milestones are numbered separately from tags.
 - Attack phases that mixed Flash Crowd or Normal traffic with an attack
   blocked no address because the block bar followed the baseline upward.
 
-## 2.0.2, 2026-12-23
+## 2.1.1, 2026-12-23
 
 ### Fixed
 
@@ -130,7 +131,7 @@ minor bump adds a feature, milestones are numbered separately from tags.
   write it only while blocks were held back by hysteresis, so a benchmark
   counted 0 verdicts for phases that were being rate limited at full effect.
 
-## 2.0.1, 2026-12-23
+## 2.1.0, 2026-12-23
 
 ### Fixed
 
@@ -180,7 +181,7 @@ minor bump adds a feature, milestones are numbered separately from tags.
 
 - Dashboard: the sensor protocol version on the Interfaces page.
 
-## 1.16.0, 2026-12-23
+## 1.20.0, 2026-12-23
 
 ### Security
 
@@ -214,7 +215,7 @@ minor bump adds a feature, milestones are numbered separately from tags.
   Log and Reports pages, and a note on alert target rules on the Alerting page.
 - Lab dashboard: a playbook for `scripts/validate_datapath_integrity.sh`.
 
-## 1.15.3, 2026-12-23
+## 1.19.1, 2026-12-23
 
 ### Security
 
@@ -232,7 +233,7 @@ minor bump adds a feature, milestones are numbered separately from tags.
 - Enforcement and playbook numbers are bounded on save. The CSV export is
   streamed and capped at 100000 rows (`FLOD_CSV_EXPORT_MAX_ROWS`). The
   capacity monitor also warns on `ddos_ratelimit` above 80 percent.
-## 1.15.2, 2026-12-23
+## 1.19.0, 2026-12-23
 
 ### Added
 
@@ -252,7 +253,7 @@ minor bump adds a feature, milestones are numbered separately from tags.
   starts with a dash is rejected before it reaches `ssh`.
 - `SECURITY.md` lists the 1.15.x line as supported.
 
-## 1.15.1, 2026-12-22
+## 1.18.0, 2026-12-22
 
 ### Added
 
@@ -262,7 +263,7 @@ minor bump adds a feature, milestones are numbered separately from tags.
   without `FLOD_ALLOW_UNSIGNED_MODELS=1`. The next `models-*` release is the
   first one signed.
 
-## 1.15.0, 2026-12-21
+## 1.17.0, 2026-12-21
 
 First part of the model integrity milestone.
 
@@ -278,15 +279,15 @@ First part of the model integrity milestone.
 
 - `fetch_models.sh` refuses a release without a valid signature.
   `FLOD_ALLOW_UNSIGNED_MODELS=1` installs it anyway after a warning. Until the
-  project key is added to `scripts/models_allowed_signers` and `models-1.14.0`
+  project key is added to `scripts/models_allowed_signers` and `models-1.15.0`
   is republished signed, a fresh install needs that variable or
   `FLOD_SKIP_MODEL_DOWNLOAD=1`.
-- The README, `docs/training.md` and both GitHub releases (`models-1.14.0`,
+- The README, `docs/training.md` and both GitHub releases (`models-1.15.0`,
   `lab-datasets-20261219`) link to the published training set and to each other.
 
-## 1.14.3, 2026-12-21
+## 1.16.0, 2026-12-21
 
-Third set of fixes from the 1.14.0 security review.
+Third set of fixes from the 1.15.0 security review.
 
 ### Fixed
 
@@ -299,9 +300,9 @@ Third set of fixes from the 1.14.0 security review.
   `Referrer-Policy` and a `Content-Security-Policy` limited to framing,
   plugins and the base URL.
 
-## 1.14.2, 2026-12-21
+## 1.15.2, 2026-12-21
 
-Second set of fixes from the 1.14.0 security review.
+Second set of fixes from the 1.15.0 security review.
 
 ### Fixed
 
@@ -311,9 +312,9 @@ Second set of fixes from the 1.14.0 security review.
 - Whitelist entries accept CIDR ranges and IPv6 addresses. Before, only an
   exact string match counted.
 
-## 1.14.1, 2026-12-21
+## 1.15.1, 2026-12-21
 
-First set of fixes from the 1.14.0 security review.
+First set of fixes from the 1.15.0 security review.
 
 ### Fixed
 
@@ -329,7 +330,7 @@ First set of fixes from the 1.14.0 security review.
 - The retrain log's summary line reports the full evaluation figure as the peak
   after a borderline sample is rescored.
 
-## 1.14.0, 2026-12-20
+## 1.15.0, 2026-12-20
 
 ### Added
 
@@ -354,9 +355,9 @@ First set of fixes from the 1.14.0 security review.
   the deployed accuracy less the tolerance now triggers a full evaluation of
   the remaining held out sessions in `train.py` and `train_second_model.py`,
   and the gate decides on the full figure. This closes the known gap from
-  1.13.0 and replaces its looser gate.
+  1.14.0 and replaces its looser gate.
 
-## 1.13.0, 2026-12-20
+## 1.14.0, 2026-12-20
 
 ### Added
 
@@ -391,7 +392,7 @@ First set of fixes from the 1.14.0 security review.
   reads the request before answering, so closing the connection no longer
   resets it and truncates the response.
 
-## 1.12.0, 2026-12-19
+## 1.13.0, 2026-12-20
 
 ### Added
 
@@ -423,7 +424,7 @@ First set of fixes from the 1.14.0 security review.
   sweep results show up in a redirected log as they finish. Before, a sweep
   of several hours could show nothing past its banner.
 
-## 1.11.0, 2026-12-16
+## 1.12.0, 2026-12-16
 
 ### Added
 
@@ -478,7 +479,7 @@ First set of fixes from the 1.14.0 security review.
   scales the sigma ceiling, plus `--rate-mean-cap-floor` (the old flat
   value) used before a target has a peacetime reference yet.
 
-## 1.10.0, 2026-12-14
+## 1.11.0, 2026-12-14
 
 ### Added
 
@@ -507,7 +508,7 @@ First set of fixes from the 1.14.0 security review.
   artifacts instead of genuine DDoS rows. Fixed with `FLOD_RATE_FLOOR_PPS`
   (default 1.0 pps) in `stage2/portable_features.py`.
 
-## 1.9.0, 2026-12-13
+## 1.10.0, 2026-12-14
 
 ### Added
 
@@ -556,7 +557,7 @@ First set of fixes from the 1.14.0 security review.
 - The DDoS generator's concurrency is capped, and TTL is randomized in every
   scenario, not just two of them.
 
-## 1.8.2, 2026-09-29
+## 1.9.2, 2026-09-29
 
 ### Fixed
 
@@ -591,7 +592,7 @@ First set of fixes from the 1.14.0 security review.
   its own startup. `PYTHONWARNINGS` is now set for the same rule, reaching
   workers the prior fix couldn't.
 
-## 1.8.1, 2026-09-25
+## 1.9.1, 2026-09-25
 
 ### Fixed
 
@@ -608,7 +609,7 @@ First set of fixes from the 1.14.0 security review.
   pointed detection at a nonexistent subnet until a later restart
   surfaced it.
 
-## 1.8.0, 2026-09-25
+## 1.9.0, 2026-09-25
 
 ### Added
 
@@ -659,7 +660,7 @@ First set of fixes from the 1.14.0 security review.
   down to 0.5%/1.3%, latency down to double digit milliseconds, backend
   agreement on DDoS verdicts up from 14 of 17 phases to 17 of 17.
 
-## 1.7.0, 2026-09-24
+## 1.8.0, 2026-09-25
 
 ### Added
 
@@ -671,7 +672,7 @@ First set of fixes from the 1.14.0 security review.
   insensitive or flagging a busy one continuously. A startup check now
   warns if the floor ratio is not kept below the ceiling ratio.
 
-## 1.6.1, 2026-09-20
+## 1.7.0, 2026-09-20
 
 ### Added
 
@@ -889,7 +890,7 @@ First set of fixes from the 1.14.0 security review.
   backend's own existing periodic log line, no new instrumentation
   needed there.
 
-## 1.3.0, 2026-09-15
+## 1.3.0, 2026-09-18
 
 ### Added
 

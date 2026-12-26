@@ -471,7 +471,7 @@ At depth 3 the Random Forest's probability on live DDoS windows topped out near
 0.86, so the 0.90 gate accepted 2.7% to 26% of them depending on the rows a run
 saw. The depth sweep now also measures the share of held-out rows correct at the
 gate and picks the simplest depth within the tolerance of the best share (depth
-10 in the 2.1.0 retrain). On 24 Dec 2026, in the simulated lab environment, the
+10 in the 2.2.0 retrain). On 24 Dec 2026, in the simulated lab environment, the
 deployed forest put 95.0% of 49,881 captured DDoS windows at or above 0.90 and
 the gate accepted 94.9% of them as DDoS. Of 8,278 windows the models doubted
 (`anomalous_capture.csv`) the gate accepted 29.8%: 2,275 as Normal, 158 as Flash
@@ -630,9 +630,45 @@ needs a condition for when it applies.
 ## Patch releases that carried a feature
 
 The versioning rule is that a feature is a minor bump and a fix is a patch. An audit of
-the 34 changelog releases on 25 Dec 2026 found five patches with an "Added" section:
-1.6.1 (a latency log line and the benchmark script), 1.14.3 (security headers), 1.15.1
-(a pinned model signing key), 1.15.2 (a log retention setting and a CI workflow) and
-2.0.1 (a lab prepare script and boot service). The tags are public, so they stay as
-published; the rule is checked against the changelog section before every tag.
+the changelog on 25 Dec 2026 found five patches with an "Added" section: 1.6.1 (a
+latency log line and the benchmark script), 1.14.3 (security headers), 1.15.1 (a pinned
+model signing key), 1.15.2 (a log retention setting and a CI workflow) and 2.0.1 (a lab
+prepare script and boot service). Correcting them pushes every later release up a
+number, so 27 tags were renumbered the same day. Each new tag points at the same commit
+as the old one and carries the original tag time, so every release keeps its publish
+date and its place in the timeline. The `models-*` releases named after a code version
+moved with it (`models-1.14.0` to `models-1.15.0`, `models-2.1.0` to `models-2.2.0`,
+`models-2.3.0` to `models-2.4.0`). The commit behind each renamed tag still has its old
+number in `version.json`.
 
+| Old number | New number | Published |
+|-|-|-|
+| 1.6.1 | 1.7.0 | 2026-09-20 |
+| 1.7.0 | 1.8.0 | 2026-09-25 |
+| 1.8.0 | 1.9.0 | 2026-09-25 |
+| 1.8.1 | 1.9.1 | 2026-09-25 |
+| 1.8.2 | 1.9.2 | 2026-09-29 |
+| 1.9.0 | 1.10.0 | 2026-12-14 |
+| 1.10.0 | 1.11.0 | 2026-12-14 |
+| 1.11.0 | 1.12.0 | 2026-12-16 |
+| 1.12.0 | 1.13.0 | 2026-12-20 |
+| 1.13.0 | 1.14.0 | 2026-12-20 |
+| 1.14.0 | 1.15.0 | 2026-12-20 |
+| 1.14.1 | 1.15.1 | 2026-12-21 |
+| 1.14.2 | 1.15.2 | 2026-12-21 |
+| 1.14.3 | 1.16.0 | 2026-12-21 |
+| 1.15.0 | 1.17.0 | 2026-12-21 |
+| 1.15.1 | 1.18.0 | 2026-12-22 |
+| 1.15.2 | 1.19.0 | 2026-12-23 |
+| 1.15.3 | 1.19.1 | 2026-12-23 |
+| 1.16.0 | 1.20.0 | 2026-12-23 |
+| 2.0.1 | 2.1.0 | 2026-12-23 |
+| 2.0.2 | 2.1.1 | 2026-12-23 |
+| 2.1.0 | 2.2.0 | 2026-12-24 |
+| 2.2.0 | 2.3.0 | 2026-12-24 |
+| 2.3.0 | 2.4.0 | 2026-12-25 |
+| 2.4.0 | 2.5.0 | 2026-12-25 |
+| 2.4.1 | 2.5.1 | 2026-12-25 |
+| 2.5.0 | 2.6.0 | 2026-12-25 |
+
+The rule is checked against the changelog section before every tag.
