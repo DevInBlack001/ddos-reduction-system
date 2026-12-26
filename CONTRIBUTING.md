@@ -185,7 +185,9 @@ comments, or documentation. Leave attribution trailers such as
 lives, plus the git tag. A fix is a patch bump and a new feature is a minor
 bump, even a small one. Release titles read `v<version>: <short description>`,
 with the description in sentence case, for example
-`v1.3.0: Confidence gated automatic labeling`. Maintainers cut releases, so a
+`v1.3.0: Confidence gated automatic labeling`. Release notes describe what the
+release does and link to its changelog entry for the details. They carry no
+"Next" section or other plans for later releases. Maintainers cut releases, so a
 pull request does not need to bump the version.
 
 ## Submitting a Change
