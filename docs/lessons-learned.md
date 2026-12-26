@@ -633,13 +633,15 @@ The versioning rule is that a feature is a minor bump and a fix is a patch. An a
 the changelog on 25 Dec 2026 found five patches with an "Added" section: 1.6.1 (a
 latency log line and the benchmark script), 1.14.3 (security headers), 1.15.1 (a pinned
 model signing key), 1.15.2 (a log retention setting and a CI workflow) and 2.0.1 (a lab
-prepare script and boot service). Correcting them pushes every later release up a
-number, so 27 tags were renumbered the same day. Each new tag points at the same commit
-as the old one and carries the original tag time, so every release keeps its publish
-date and its place in the timeline. The `models-*` releases named after a code version
-moved with it (`models-1.14.0` to `models-1.15.0`, `models-2.1.0` to `models-2.2.0`,
-`models-2.3.0` to `models-2.4.0`). The commit behind each renamed tag still has its old
-number in `version.json`.
+prepare script and boot service). The security headers belong to the third of three
+security fix releases, so 1.14.3 stays a patch; the other four became minor releases.
+That pushed every later release up a number, so 27 tags were renumbered the same
+day. Each new tag points at the same commit as the old one and carries the original tag
+time, so every release keeps its publish date and its place in the timeline. The
+`models-*` releases named after a code version moved with it (`models-1.14.0` to
+`models-1.15.0`, `models-2.1.0` to `models-2.2.0`, `models-2.3.0` to `models-2.4.0`).
+The commit behind each renamed tag still has its old number in `version.json`, and each
+release's notes and changelog entry use the new number and the publish date.
 
 | Old number | New number | Published |
 |-|-|-|
@@ -656,12 +658,12 @@ number in `version.json`.
 | 1.14.0 | 1.15.0 | 2026-12-20 |
 | 1.14.1 | 1.15.1 | 2026-12-21 |
 | 1.14.2 | 1.15.2 | 2026-12-21 |
-| 1.14.3 | 1.16.0 | 2026-12-21 |
-| 1.15.0 | 1.17.0 | 2026-12-21 |
-| 1.15.1 | 1.18.0 | 2026-12-22 |
-| 1.15.2 | 1.19.0 | 2026-12-23 |
-| 1.15.3 | 1.19.1 | 2026-12-23 |
-| 1.16.0 | 1.20.0 | 2026-12-23 |
+| 1.14.3 | 1.15.3 | 2026-12-21 |
+| 1.15.0 | 1.16.0 | 2026-12-21 |
+| 1.15.1 | 1.17.0 | 2026-12-22 |
+| 1.15.2 | 1.18.0 | 2026-12-23 |
+| 1.15.3 | 1.18.1 | 2026-12-23 |
+| 1.16.0 | 1.19.0 | 2026-12-23 |
 | 2.0.1 | 2.1.0 | 2026-12-23 |
 | 2.0.2 | 2.1.1 | 2026-12-23 |
 | 2.1.0 | 2.2.0 | 2026-12-24 |
