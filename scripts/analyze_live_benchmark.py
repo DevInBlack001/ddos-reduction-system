@@ -166,6 +166,8 @@ def events_in(events, start_ts, end_ts):
     return [(ts, line) for ts, line in events if start_ts <= ts < end_ts]
 
 
+VICTIM_LIMIT_RELEASED_RE = re.compile(r"Victim limit on \S+ released after dropping (\d+) packets")
+
 CAPTURE_STATUS_RE = re.compile(
     r"Capture: status \| interface=(\S+) \| raw_captured=(\d+) \| timeouts=(\d+) "
     r"\| parse_failed=(\d+) \| non_ip=(\d+) \| truncated=(\d+) \| forwarded=(\d+)"
@@ -955,6 +957,11 @@ def analyze_run(run_dir, capture_pct=ZERO_LOSS_CAPTURE_PCT, probe_pct=ZERO_LOSS_
             m["firewall_dropped_by_set"] = firewall[name]
             if duration > 0:
                 m["firewall_drop_pps"] = m["firewall_dropped"] / duration
+        limit_releases = [int(hit.group(1)) for _, line in s2
+                          if (hit := VICTIM_LIMIT_RELEASED_RE.search(line))]
+        installed = sum(1 for _, line in s2 if "Victim limit on" in line and " pps for " in line)
+        m["victim_limits_installed"] = installed
+        m["victim_limit_dropped"] = sum(limit_releases)
         m["latency"] = latency_metrics(s2)
         if probe_samples:
             m["probe"] = probe_metrics(probe_samples, start_ts, end_ts, probe_offset)
@@ -1151,6 +1158,9 @@ def print_run_report(result):
         if "firewall_dropped" in m:
             print(f"  Firewall drops (DROP rules on the ddos ipsets): {m['firewall_dropped']} packets "
                   f"({fmt(m.get('firewall_drop_pps'), ',.1f')} pps)")
+        if m.get("victim_limits_installed"):
+            print(f"  Victim limits: {m['victim_limits_installed']} installed, "
+                  f"{m['victim_limit_dropped']} packets dropped by limits released in this phase")
 
         for label, key in (("Stage 1", "stage1"), ("Stage 2", "stage2")):
             summary = m.get(key)

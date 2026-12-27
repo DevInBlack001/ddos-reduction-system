@@ -47,6 +47,24 @@ class VictimLimitDueTests(unittest.TestCase):
         self.assertFalse(ipc_receiver.victim_limit_due(c, 1000))
 
 
+class AggregateFallbackTests(unittest.TestCase):
+    RATES = {"198.51.100.5": 12.0}
+
+    def test_the_fallback_runs_for_an_unattributable_flood_with_no_victim_limit(self):
+        self.assertTrue(ipc_receiver.aggregate_fallback_needed("192.0.2.10", set(), self.RATES, {}))
+
+    def test_the_fallback_stands_down_while_a_victim_limit_covers_the_victim(self):
+        limits = {"192.0.2.10": {"pps": 500, "remaining_seconds": 90}}
+        self.assertFalse(ipc_receiver.aggregate_fallback_needed("192.0.2.10", set(), self.RATES, limits))
+
+    def test_a_limit_on_another_victim_does_not_stop_the_fallback(self):
+        limits = {"192.0.2.99": {"pps": 500, "remaining_seconds": 90}}
+        self.assertTrue(ipc_receiver.aggregate_fallback_needed("192.0.2.10", set(), self.RATES, limits))
+
+    def test_the_fallback_is_not_needed_when_a_source_was_already_actioned(self):
+        self.assertFalse(ipc_receiver.aggregate_fallback_needed("192.0.2.10", {"198.51.100.5"}, self.RATES, {}))
+
+
 class VictimLimitPpsTests(unittest.TestCase):
     def test_the_cap_follows_the_calm_rate(self):
         c = cfg()
@@ -103,6 +121,39 @@ class VictimLimitRuleTests(unittest.TestCase):
     def test_something_that_is_not_an_address_is_refused(self):
         self.assertFalse(enforcement.limit_victim("192.0.2.10; reboot", 800, 120))
         self.assertEqual(self.calls, [])
+
+
+LISTING = (
+    "Chain {chain} (policy ACCEPT 0 packets, 0 bytes)\n"
+    "    pkts      bytes target     prot opt in     out     source               destination\n"
+    "  {a:>6} {b:>10} DROP       0    --  *      *       0.0.0.0/0            192.0.2.10"
+    "           #  flod-victim-limit\n"
+    "     900      54000 DROP       0    --  *      *       0.0.0.0/0            192.0.2.99"
+    "           #  flod-victim-limit\n"
+)
+
+
+class VictimLimitDroppedTests(unittest.TestCase):
+    def setUp(self):
+        enforcement._victim_limits.clear()
+        self.addCleanup(enforcement._victim_limits.clear)
+
+        def fake_run(argv, **kwargs):
+            out = LISTING.format(chain=argv[-1], a=1200, b=72000) if "-nvxL" in argv else ""
+            return subprocess.CompletedProcess(argv, 0, stdout=out, stderr="")
+
+        patcher = mock.patch("enforcement.subprocess.run", side_effect=fake_run)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_drops_are_summed_over_both_chains_for_that_victim_only(self):
+        self.assertEqual(enforcement.victim_limit_dropped("192.0.2.10"), 2400)
+
+    def test_releasing_a_limit_logs_how_many_packets_it_dropped(self):
+        enforcement.limit_victim("192.0.2.10", 800, 120, now=1000.0)
+        with self.assertLogs(level="INFO") as captured:
+            enforcement.release_victim_limit("192.0.2.10")
+        self.assertIn("released after dropping 2400 packets", "\n".join(captured.output))
 
 
 if __name__ == "__main__":

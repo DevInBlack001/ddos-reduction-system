@@ -235,6 +235,14 @@ entries:
     command: scripts/validate_v13_sketch.sh
     needs: [gateway, attacker]
     dangerous: true
+  - id: validate-victim-limit
+    title: Validate the victim limit
+    description: Flood a warmed up target with forged sources and check that a limit is placed on the target, that it drops packets, and that it is released afterwards.
+    group: validate
+    kind: script
+    command: scripts/validate_victim_limit.sh
+    needs: [gateway, attacker, crowd]
+    dangerous: true
   - id: validate-training-data-trust
     title: Validate the training data screens
     description: Check that a label swapped or copied batch is caught before a merge.

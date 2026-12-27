@@ -385,6 +385,13 @@ def victim_limit_due(cfg, unblocked_windows):
     return needed > 0 and unblocked_windows >= needed
 
 
+def aggregate_fallback_needed(victim_ip, acted_on, per_source_rate, active_limits):
+    """True when a DDoS window had no attributable source and no victim limit
+    already covers the victim. Under a victim limit the per-flow fallback only
+    fills the rate-limit set with forged addresses."""
+    return bool(per_source_rate) and not acted_on and victim_ip not in active_limits
+
+
 def class2_window_message(consecutive, hysteresis, victim_ip, block_ready, block_bar=None):
     """The log line for one DDoS window, written for every such window so the
     count of verdicts does not depend on whether blocks are held back."""
@@ -963,7 +970,8 @@ def run_ipc_receiver():
                         # every currently-active flow to the victim as a last
                         # resort so a class-2 verdict never silently goes
                         # unhandled.
-                        if not acted_on and per_source_rate:
+                        if aggregate_fallback_needed(victim_ip_str, acted_on, per_source_rate,
+                                                     enforcement.active_victim_limits()):
                             logging.warning(
                                 "[!] Aggregate cap fallback: class-2 verdict but no individual "
                                 "source was attributable, rate-limiting all active flows."
@@ -977,6 +985,8 @@ def run_ipc_receiver():
                             state.last_tier_reached[victim_ip_str] = max(state.last_tier_reached[victim_ip_str], 4)
                         elif not per_source_rate and not acted_on:
                             logging.warning("[!] Class-2 verdict but no active flow data available to act on.")
+                        elif not acted_on:
+                            logging.debug(f"[i] Victim limit already covers {victim_ip_str}, no per-flow fallback.")
                 elif pred_class == 1:
                     # Log flash crowd (or, if the Isolation Forest flagged
                     # it, Anomalous) incident. The row names the dominant

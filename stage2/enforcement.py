@@ -640,14 +640,29 @@ def limit_victim(victim_ip, pps, duration, now=None):
     return True
 
 
+def victim_limit_dropped(victim_ip):
+    """Packets the victim's limit rules have dropped so far, both chains."""
+    total = 0
+    for chain in ("INPUT", "FORWARD"):
+        listing = subprocess.run(["iptables", "-w", "2", "-nvxL", chain],
+                                 capture_output=True, text=True)
+        for line in listing.stdout.splitlines():
+            fields = line.split()
+            if (_VICTIM_LIMIT_COMMENT in line and len(fields) > 8
+                    and fields[8] == victim_ip and fields[0].isdigit()):
+                total += int(fields[0])
+    return total
+
+
 def release_victim_limit(victim_ip):
     active = _victim_limits.pop(victim_ip, None)
     if active is None:
         return
+    dropped = victim_limit_dropped(victim_ip)
     for chain in ("INPUT", "FORWARD"):
         subprocess.run(_victim_rule("-D", victim_ip, active[0], chain),
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    logging.info(f"[+] Victim limit on {victim_ip} released.")
+    logging.info(f"[+] Victim limit on {victim_ip} released after dropping {dropped} packets.")
 
 
 def release_expired_victim_limits(now=None):

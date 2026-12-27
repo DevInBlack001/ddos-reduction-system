@@ -6,6 +6,24 @@ Notable changes to the FLOD System, starting from this file's introduction at
 in this repository's own contribution conventions: a patch bump is a fix, a
 minor bump adds a feature, milestones are numbered separately from tags.
 
+## 2.8.0, 2026-12-27
+
+### Fixed
+
+- The packets a victim limit dropped were never counted, so the live benchmark showed 0
+  firewall drops for forged source floods. Stage 2 now logs the count when it releases
+  a limit, and `analyze_live_benchmark.py` totals it per phase.
+- Under a victim limit the per flow fallback kept rate limiting every forged address for
+  an hour, filled the rate limit set and logged a warning and sent an alert on every
+  window (265 warnings in 45 seconds on the gateway). It now stands down for a host a
+  limit already covers (15 warnings in the same flood).
+
+### Added
+
+- `scripts/validate_victim_limit.sh` and its Lab Control entry: a live flood on the
+  gateway checking that a limit is installed, drops packets, cuts forwarded traffic and
+  is released, with no limit during Normal traffic.
+
 ## 2.7.0, 2026-12-27
 
 ### Added
