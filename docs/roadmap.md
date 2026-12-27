@@ -98,6 +98,24 @@ works, and the tag follows the merge.
   does not establish. Full numbers in
   [benchmark-results.md](benchmark-results.md#isolation-forest-portable-feature-set-leave-one-session-out).
 
+- **V13, attacker-resistant source counting.** Sources are counted exactly
+  up to `--max-sources`; past that a Count-Min Sketch plus a heavy hitter set
+  summarise them, so a randomized-source flood degrades gracefully instead of
+  hitting a hard capacity wall. Built on both backends (eBPF maps `SKETCH`,
+  `HEAVY`, `SOURCE_TAIL`, `TAIL_BY_VICTIM`; `stage1/src/sketch.rs` for libpcap).
+  A full source table is no longer read as V12 loss. See
+  [architecture.md](architecture.md) and
+  [detection.md](detection.md#source-counting-under-a-wide-flood). Validated live
+  on the gateway on 27 Dec 2026 (`scripts/validate_v13_sketch.sh`, 8 of 8, and a
+  full kernel and libpcap benchmark) and released in 2.7.0.
+- **Aggregate mitigation for forged source floods.** A per host victim limit
+  (`victim_limit_*`) caps a protected host after three DDoS windows with no source
+  blocked, and the per source block bar follows a calm source rate as well as the
+  calm host rate (`block_rate_source_multiplier`), so a paced attack source is
+  blocked. Validated live on 27 Dec 2026: the limit was in place within 2 seconds of a
+  forged flood, dropped 982,134 packets and cut forwarded traffic by 92%, and a
+  paced attack had 33 sources blocked where the earlier gap drew none.
+  Released in 2.7.0.
 - **Lab Control.** A local web console (`labctl/`) that orchestrates the lab
   scripts and VMs. See [labctl.md](labctl.md).
 
@@ -191,15 +209,6 @@ poisoning happens before the hash. Each milestone adds its own
   update. The loss ratio is on the wire (version 3) and the dashboard. See
   [detection.md](detection.md#receive-path-loss). Validated live on the gateway
   on 24 Dec 2026 (`scripts/validate_v12_loss.sh`, 8 of 8) and released in 2.2.0.
-- **V13, attacker-resistant source counting.** Sources are counted exactly
-  up to `--max-sources`; past that a Count-Min Sketch plus a heavy hitter set
-  summarise them, so a randomized-source flood degrades gracefully instead of
-  hitting a hard capacity wall. Built on both backends (eBPF maps `SKETCH`,
-  `HEAVY`, `SOURCE_TAIL`, `TAIL_BY_VICTIM`; `stage1/src/sketch.rs` for libpcap).
-  A full source table is no longer read as V12 loss. See
-  [architecture.md](architecture.md) and
-  [detection.md](detection.md#source-counting-under-a-wide-flood). Validated live
-  on the gateway on 27 Dec 2026 (`scripts/validate_v13_sketch.sh`).
 - **V14, firewall backend abstraction.** Detects and uses whatever ruleset
   (`iptables` or `nftables`) actually manages the host, with an XDP-based
   blocking path as a third, conditional option when the kernel capture

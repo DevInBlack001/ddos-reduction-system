@@ -17,8 +17,30 @@ minor bump adds a feature, milestones are numbered separately from tags.
   the exact counts plus the estimated tail, and the dominant source is still found
   after the table fills. New flags `--sketch-width` and `--sketch-promote-packets`.
 - `scripts/validate_v13_sketch.sh`.
+- A victim limit for forged source floods. After `victim_limit_windows` (default 3)
+  DDoS windows in a row with no source blocked, Stage 2 caps the protected host with
+  a per host `hashlimit` rule for `victim_limit_duration_seconds` (120). The cap is
+  `victim_limit_multiplier` (5) times the host's calm rate, never below
+  `victim_limit_floor_pps` (500). The rule is removed on expiry and any a previous
+  Stage 2 left behind are cleared at start.
+- A per source ceiling on the block bar, `block_rate_source_multiplier` (10) times the
+  calm rate of one ordinary source, so a paced attack source is blocked when the
+  host's calm rate has risen with a crowd.
+- The firewall page shows the five new settings.
+- `lab/campaign/attack_raw_spoof`, a second forged source attack tool with six TCP
+  stack profiles, and the `mixed` mode of `attack_rand_spoof` and `spoof.sh`, for a
+  capture with more than one TTL and attack tool.
+- `scripts/run.sh` takes `--sketch-width` and `--sketch-promote-packets`.
+- Lab Control lists `validate_v13_sketch.sh`.
 
 ### Changed
+
+- `update.sh` starts both services at the end of every update, including a service
+  that was stopped when it began. It refuses to start with under 1,500 MB free
+  (`FLOD_UPDATE_MIN_FREE_MB`), and puts the previous sensor binary back when the
+  eBPF object fails to build, so the binary and object stay a matching pair.
+- The installer tests stop after the argument checks (`FLOD_ARGS_CHECK_ONLY`), so
+  running them as root no longer runs the real `update.sh`.
 
 - A full kernel source table is no longer reported as receive path loss (V12), since
   the sketch summarises the sources past it. `scripts/validate_v12_loss.sh` now uses

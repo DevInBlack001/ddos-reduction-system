@@ -47,6 +47,8 @@ K_MULTIPLIER="2.0"
 LOG_LEVEL="info"
 MAX_SOURCES=""
 MAX_FLOWS=""
+SKETCH_WIDTH=""
+SKETCH_PROMOTE=""
 MAX_PROTECTED_HOSTS=""
 RUN_STAGE2="yes"
 SOCKET_PATH="/run/ddos_stage1/stage1.sock"
@@ -71,7 +73,9 @@ Options:
   -m, --capture-mode <MODE>     pcap or kernel               [default: $CAPTURE_MODE]
   -k, --multiplier <VAL>        Anomaly multiplier k         [default: $K_MULTIPLIER]
   -l, --log-level <LEVEL>       RUST_LOG value               [default: $LOG_LEVEL]
-      --max-sources <N>         Kernel source table size
+      --max-sources <N>         Exact source table size, both backends
+      --sketch-width <N>        Count-Min Sketch row width for sources past the table
+      --sketch-promote-packets <N>  Packets before a sketch source is tracked exactly
       --max-flows <N>           Flow table size, both backends
       --max-protected-hosts <N> Kernel protected host table size
       --stage2 <yes|no>         Also run Stage 2             [default: $RUN_STAGE2]
@@ -92,6 +96,8 @@ while [[ $# -gt 0 ]]; do
         -l|--log-level)          LOG_LEVEL="$2"; shift 2 ;;
         --max-sources)           MAX_SOURCES="$2"; shift 2 ;;
         --max-flows)             MAX_FLOWS="$2"; shift 2 ;;
+        --sketch-width)          SKETCH_WIDTH="$2"; shift 2 ;;
+        --sketch-promote-packets) SKETCH_PROMOTE="$2"; shift 2 ;;
         --max-protected-hosts)   MAX_PROTECTED_HOSTS="$2"; shift 2 ;;
         --stage2)                RUN_STAGE2="$2"; shift 2 ;;
         -y|--defaults)           ASSUME_DEFAULTS=true; shift ;;
@@ -225,6 +231,8 @@ STAGE1_ARGS=(
 [[ -n "$EXCLUDE_IPS" ]]         && STAGE1_ARGS+=(--exclude-ips "$EXCLUDE_IPS")
 [[ -n "$MAX_SOURCES" ]]         && STAGE1_ARGS+=(--max-sources "$MAX_SOURCES")
 [[ -n "$MAX_FLOWS" ]]           && STAGE1_ARGS+=(--max-flows "$MAX_FLOWS")
+[[ -n "$SKETCH_WIDTH" ]]        && STAGE1_ARGS+=(--sketch-width "$SKETCH_WIDTH")
+[[ -n "$SKETCH_PROMOTE" ]]      && STAGE1_ARGS+=(--sketch-promote-packets "$SKETCH_PROMOTE")
 [[ -n "$MAX_PROTECTED_HOSTS" ]] && STAGE1_ARGS+=(--max-protected-hosts "$MAX_PROTECTED_HOSTS")
 
 echo ""

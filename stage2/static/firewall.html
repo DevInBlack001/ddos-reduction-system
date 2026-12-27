@@ -204,6 +204,31 @@
                             <span class="threshold-hint">Most a learned baseline can raise the block bar, as a multiple of the victim's calm rate. 0 uses the fixed ceiling only.</span>
                         </div>
                         <div class="threshold-field">
+                            <label for="th_block_src_mult">Block ceiling, times calm source rate</label>
+                            <input type="number" id="th_block_src_mult" class="form-input" step="0.5" min="0" required>
+                            <span class="threshold-hint">Most the block bar may sit above what one ordinary source sends, as a multiple of that source's calm rate. 0 turns it off.</span>
+                        </div>
+                        <div class="threshold-field">
+                            <label for="th_vl_windows">Victim limit after (windows)</label>
+                            <input type="number" id="th_vl_windows" class="form-input" step="1" min="0" required>
+                            <span class="threshold-hint">Attack windows in a row with no source blocked before the whole target is capped. 0 turns the victim limit off.</span>
+                        </div>
+                        <div class="threshold-field">
+                            <label for="th_vl_mult">Victim limit, times calm rate</label>
+                            <input type="number" id="th_vl_mult" class="form-input" step="0.5" min="1" required>
+                            <span class="threshold-hint">Packets per second allowed to a capped target, as a multiple of its calm rate.</span>
+                        </div>
+                        <div class="threshold-field">
+                            <label for="th_vl_floor">Victim limit floor (pps)</label>
+                            <input type="number" id="th_vl_floor" class="form-input" step="1" min="1" required>
+                            <span class="threshold-hint">The cap never goes below this, so a quiet target is not starved.</span>
+                        </div>
+                        <div class="threshold-field">
+                            <label for="th_vl_dur">Victim limit duration (seconds)</label>
+                            <input type="number" id="th_vl_dur" class="form-input" step="10" min="1" required>
+                            <span class="threshold-hint">How long a cap stays after the last attack window.</span>
+                        </div>
+                        <div class="threshold-field">
                             <label for="th_block_rise">Block bar rise per window</label>
                             <input type="number" id="th_block_rise" class="form-input" step="0.005" min="1" max="1000" required>
                             <span class="threshold-hint">Most the block bar may rise in one window while the target is flagged, as a factor (1.0 holds it). It falls at once and follows freely when calm. A very large value turns the limit off.</span>
@@ -405,6 +430,11 @@
             th_block_floor: 'block_rate_floor_pps',
             th_block_ceiling: 'block_rate_ceiling_pps',
             th_block_ceiling_mult: 'block_rate_ceiling_multiplier',
+            th_block_src_mult: 'block_rate_source_multiplier',
+            th_vl_windows: 'victim_limit_windows',
+            th_vl_mult: 'victim_limit_multiplier',
+            th_vl_floor: 'victim_limit_floor_pps',
+            th_vl_dur: 'victim_limit_duration_seconds',
             th_block_rise: 'block_bar_max_rise_ratio',
             th_calm_weight: 'calm_rate_weight',
             th_calm_ratio: 'calm_rate_update_ratio',
