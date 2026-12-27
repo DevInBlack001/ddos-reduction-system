@@ -435,6 +435,9 @@ if [[ -f "$EBPF_OBJ" ]]; then
     # code. Root owned directory, not writable by anyone else.
     install -d -o root -g root -m 755 "$BPF_OBJECT_DIR"
     install -o root -g root -m 644 "$EBPF_OBJ" "$BPF_OBJECT_DIR/ddos-stage1.o"
+    # Run by root after each sensor start, to pin the XDP block map where
+    # Stage 2 can open it (the sensor account cannot reach /sys/fs/bpf).
+    install -o root -g root -m 755 "$SCRIPT_DIR/pin-block-map.sh" "$BPF_OBJECT_DIR/pin-block-map.sh"
     success "eBPF object installed to $BPF_OBJECT_DIR/ddos-stage1.o"
     EBPF_READY=true
 else
@@ -867,8 +870,7 @@ RestrictSUIDSGID=true
 RestrictRealtime=true
 LockPersonality=true
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
-# CAP_BPF and CAP_PERFMON let bpftool write the XDP block map the sensor pins.
-CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_RAW CAP_CHOWN CAP_FOWNER CAP_DAC_OVERRIDE CAP_BPF CAP_PERFMON
+CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_RAW CAP_CHOWN CAP_FOWNER CAP_DAC_OVERRIDE
 # Everything mutable (database, JSON config, models, logs, the anomalous
 # traffic review CSV) lives outside $STAGE2_INSTALL_DIR on purpose: see
 # config.py's FLOD_STATE_DIR comment. DB_PATH is set explicitly alongside
@@ -993,6 +995,14 @@ EOF
             info "Skipping the retrain timer: no --training-csv given. Pass one to enable periodic retraining of all three models."
             RETRAIN_TIMER_INSTALLED=false
         fi
+    fi
+
+    if [[ "$EBPF_READY" == true ]]; then
+        mkdir -p "$SERVICE_DIR/ddos-stage1.service.d"
+        cat > "$SERVICE_DIR/ddos-stage1.service.d/flod-block-map.conf" << EOF
+[Service]
+ExecStartPost=-+$BPF_OBJECT_DIR/pin-block-map.sh
+EOF
     fi
 
     systemctl daemon-reload

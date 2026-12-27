@@ -393,8 +393,7 @@ RestrictSUIDSGID=true
 RestrictRealtime=true
 LockPersonality=true
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
-# CAP_BPF and CAP_PERFMON let bpftool write the XDP block map the sensor pins.
-CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_RAW CAP_CHOWN CAP_FOWNER CAP_DAC_OVERRIDE CAP_BPF CAP_PERFMON
+CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_RAW CAP_CHOWN CAP_FOWNER CAP_DAC_OVERRIDE
 Environment="FLOD_STATE_DIR=$STAGE2_STATE_DIR"
 Environment="FLOD_FEATURE_SET=portable"
 Environment="DB_PATH=$STAGE2_STATE_DIR/stage2.db"
@@ -509,10 +508,6 @@ EOF
             RETRAIN_TIMER_INSTALLED=false
         fi
 
-        # An earlier build of this change wrote a drop-in for a bpffs pin
-        # directory. Nothing pins any more, so remove it where it was written.
-        rm -f "$SERVICE_DIR/$SERVICE_NAME.service.d/flod-bpf-pin.conf"
-
         systemctl daemon-reload
     fi
 
@@ -549,6 +544,15 @@ if [[ -f "$BPF_OBJECT_DIR/ddos-stage1.o" ]]; then
     if [[ -f "$EBPF_OBJ" ]]; then
         install -o root -g root -m 644 "$EBPF_OBJ" "$BPF_OBJECT_DIR/ddos-stage1.o"
         success "eBPF object updated."
+        # Root pins the XDP block map after each sensor start, because the
+        # sensor account cannot reach /sys/fs/bpf. Stage 2 opens the pin.
+        install -o root -g root -m 755 "$SCRIPT_DIR/pin-block-map.sh" "$BPF_OBJECT_DIR/pin-block-map.sh"
+        mkdir -p "$SERVICE_DIR/$SERVICE_NAME.service.d"
+        cat > "$SERVICE_DIR/$SERVICE_NAME.service.d/flod-block-map.conf" << EOF
+[Service]
+ExecStartPost=-+$BPF_OBJECT_DIR/pin-block-map.sh
+EOF
+        systemctl daemon-reload
     else
         # A new binary against the old object can refuse to start (it expects
         # maps the old object lacks), so the previous binary goes back and

@@ -398,30 +398,32 @@ class XdpBackendTests(unittest.TestCase):
         self.assertEqual(_key_hex("198.51.100.7"), ["c6", "33", "64", "07"])
         self.assertEqual(_value_hex(1), ["01"] + ["00"] * 7)
 
-    def loaded(self, map_id=7):
+    def setUp(self):
+        patcher = mock.patch("firewall_xdp.pin_identity", return_value=5)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def loaded(self):
         backend = XdpBackend()
-        backend._map_id = map_id
+        backend._pinned = 5
         return backend
 
-    def test_a_block_updates_the_map_by_id(self):
+    def test_a_block_updates_the_pinned_map(self):
         fake = Fake()
         with patched(fake):
             self.assertTrue(self.loaded().add(KIND_BLOCK, ["198.51.100.7"], 600))
-        self.assertTrue(fake.ran("bpftool map update id 7"))
+        self.assertTrue(fake.ran("bpftool map update pinned /sys/fs/bpf/flod/block_v4"))
         self.assertTrue(fake.ran("key hex c6 33 64 07"))
 
-    def test_the_map_is_found_by_name_among_the_loaded_maps(self):
-        import firewall_xdp
-        listing = json.dumps([{"id": 3, "name": "SOURCES", "type": "percpu_hash"},
-                              {"id": 9, "name": "BLOCK_V4", "type": "hash"}])
-        with patched(Fake(answers={"map show": (0, listing)})):
-            self.assertEqual(firewall_xdp.find_map_id(), 9)
-
-    def test_a_map_of_the_wrong_type_is_not_taken(self):
-        import firewall_xdp
-        listing = json.dumps([{"id": 9, "name": "BLOCK_V4", "type": "array"}])
-        with patched(Fake(answers={"map show": (0, listing)})):
-            self.assertIsNone(firewall_xdp.find_map_id())
+    def test_the_backend_never_enumerates_maps_by_id(self):
+        fake = Fake()
+        with patched(fake):
+            backend = self.loaded()
+            backend.add(KIND_BLOCK, ["198.51.100.7"], 600)
+            backend.members(KIND_BLOCK)
+            backend.flush()
+        self.assertFalse(fake.ran("map show"))
+        self.assertFalse(fake.ran(" id "))
 
     def test_it_never_claims_a_rate_cap(self):
         fake = Fake()
@@ -448,25 +450,25 @@ class XdpBackendTests(unittest.TestCase):
 
     def test_a_replaced_map_after_a_sensor_restart_counts_as_a_lost_hook(self):
         backend = XdpBackend()
-        with mock.patch("firewall_xdp.find_map_id", side_effect=[11, 12]):
+        with mock.patch("firewall_xdp.pin_identity", side_effect=[11, 12]):
             self.assertTrue(backend._setup())
             self.assertFalse(backend._hooks_ok())
 
     def test_an_unchanged_map_is_a_healthy_hook(self):
         backend = XdpBackend()
-        with mock.patch("firewall_xdp.find_map_id", return_value=11):
+        with mock.patch("firewall_xdp.pin_identity", return_value=11):
             backend._setup()
             self.assertTrue(backend._hooks_ok())
 
-    def test_a_vanished_map_is_a_lost_hook(self):
+    def test_a_vanished_pin_is_a_lost_hook(self):
         backend = XdpBackend()
-        with mock.patch("firewall_xdp.find_map_id", side_effect=[11, None]):
+        with mock.patch("firewall_xdp.pin_identity", side_effect=[11, None]):
             backend._setup()
             self.assertFalse(backend._hooks_ok())
 
-    def test_without_a_loaded_map_it_is_not_usable(self):
+    def test_without_a_pinned_map_it_is_not_usable(self):
         with mock.patch("firewall_xdp.tool_present", return_value=True), \
-                mock.patch("firewall_xdp.find_map_id", return_value=None):
+                mock.patch("firewall_xdp.pin_identity", return_value=None):
             self.assertFalse(XdpBackend.detect().available)
 
     def test_without_bpftool_it_is_not_usable(self):
@@ -604,11 +606,12 @@ class FlushAndCliTests(unittest.TestCase):
             return subprocess.CompletedProcess(argv, 0, out, "")
 
         calls = []
-        with mock.patch("firewall_base.subprocess.run", side_effect=lambda a, **k: (calls.append(" ".join(a)), answer(a, **k))[1]):
+        with mock.patch("firewall_xdp.pin_identity", return_value=5), \
+                mock.patch("firewall_base.subprocess.run", side_effect=lambda a, **k: (calls.append(" ".join(a)), answer(a, **k))[1]):
             backend = XdpBackend()
-            backend._map_id = 7
+            backend._pinned = 5
             self.assertTrue(backend.flush())
-        self.assertTrue(any("map delete id 7" in c and "key hex c6 33 64 07" in c for c in calls))
+        self.assertTrue(any("map delete pinned" in c and "key hex c6 33 64 07" in c for c in calls))
 
     def test_the_manager_flushes_every_active_backend(self):
         a, b = ManagerFanOutTests.Stub(), ManagerFanOutTests.Stub()
