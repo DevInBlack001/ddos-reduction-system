@@ -84,6 +84,15 @@
                     <canvas id="trafficCanvas"></canvas>
                 </div>
             </div>
+
+            <div class="hud-panel">
+                <div class="hud-panel-header">
+                    <div class="hud-panel-title">Sources by protected host, last hour</div>
+                </div>
+                <div id="heatmapWrap" style="overflow-x: auto;">
+                    <div class="empty-state">Loading...</div>
+                </div>
+            </div>
         </div>
     </div>
 
@@ -424,8 +433,39 @@
 
         resizeCanvasWidth();
         updateCanvasHeight();
+        async function refreshHeatmap() {
+            const wrap = document.getElementById('heatmapWrap');
+            try {
+                const res = await fetch('/api/heatmap?minutes=60&sources=12');
+                const data = await res.json();
+                if (!data.sources.length) {
+                    wrap.innerHTML = '<div class="empty-state">No windows logged in the last hour.</div>';
+                    return;
+                }
+                let peak = 1;
+                data.counts.forEach(function (row) { row.forEach(function (n) { if (n > peak) peak = n; }); });
+                let html = '<table class="data-table"><thead><tr><th>Source</th>'
+                    + data.targets.map(function (t) { return '<th>' + FlodSafe.escapeHtml(t) + '</th>'; }).join('')
+                    + '</tr></thead><tbody>';
+                data.sources.forEach(function (src, i) {
+                    html += '<tr><td>' + FlodSafe.escapeHtml(src) + '</td>';
+                    data.counts[i].forEach(function (n) {
+                        const alpha = n ? (0.15 + 0.85 * n / peak).toFixed(2) : 0;
+                        html += '<td style="text-align: center; background: rgba(224, 82, 82, ' + alpha + ');">'
+                            + (n || '') + '</td>';
+                    });
+                    html += '</tr>';
+                });
+                wrap.innerHTML = html + '</tbody></table>';
+            } catch (err) {
+                wrap.innerHTML = '<div class="empty-state">Could not load the heat map.</div>';
+            }
+        }
+
         refreshTrafficData();
         setInterval(refreshTrafficData, 5000);
+        refreshHeatmap();
+        setInterval(refreshHeatmap, 30000);
         loop();
     </script>
 </body>

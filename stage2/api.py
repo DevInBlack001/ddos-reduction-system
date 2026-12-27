@@ -6,6 +6,7 @@ management, and the enforcement-config editor.
 import os
 import json
 import math
+import time
 import logging
 from typing import Optional
 
@@ -356,6 +357,50 @@ def update_enforcement_config(payload: EnforcementConfigPayload):
             raise HTTPException(status_code=500, detail="Config saved but the iptables rule update failed. See the server log.")
 
     return new_config
+
+
+HEATMAP_MAX_SOURCES = 25
+HEATMAP_MAX_MINUTES = 1440
+
+
+@router.get("/api/heatmap")
+def get_heatmap(minutes: int = 60, sources: int = 12):
+    """Logged windows per source and protected host over the last `minutes`,
+    for the busiest `sources` addresses."""
+    minutes = max(1, min(minutes, HEATMAP_MAX_MINUTES))
+    sources = max(1, min(sources, HEATMAP_MAX_SOURCES))
+    since = time.time() - minutes * 60
+    try:
+        conn = db.connect()
+        try:
+            top = conn.execute(
+                "SELECT src_ip, COUNT(*) AS n FROM logs "
+                "WHERE timestamp >= ? AND dst_ip IS NOT NULL "
+                "GROUP BY src_ip ORDER BY n DESC LIMIT ?",
+                (since, sources),
+            ).fetchall()
+            src_list = [r[0] for r in top]
+            cells = []
+            if src_list:
+                marks = ",".join("?" for _ in src_list)
+                cells = conn.execute(
+                    f"SELECT src_ip, dst_ip, COUNT(*) FROM logs "
+                    f"WHERE timestamp >= ? AND dst_ip IS NOT NULL AND src_ip IN ({marks}) "
+                    f"GROUP BY src_ip, dst_ip",
+                    (since, *src_list),
+                ).fetchall()
+        finally:
+            conn.close()
+    except Exception as e:
+        logging.error(f"[-] Heat map query failed: {e}")
+        raise HTTPException(status_code=500, detail="Internal error.")
+    targets = sorted({c[1] for c in cells})
+    index = {t: i for i, t in enumerate(targets)}
+    grid = [[0] * len(targets) for _ in src_list]
+    row = {s: i for i, s in enumerate(src_list)}
+    for src, dst, n in cells:
+        grid[row[src]][index[dst]] = n
+    return {"sources": src_list, "targets": targets, "counts": grid, "minutes": minutes}
 
 
 # Logs API

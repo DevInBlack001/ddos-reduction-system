@@ -54,6 +54,66 @@ def list_pending_runs():
     }
 
 
+CORRELATION_ROW_LIMIT = 200000
+CORRELATION_SKIP_COLS = {"timestamp", "label"}
+
+
+def pearson_matrix(columns):
+    """Pearson correlation between every pair of equal length columns. A column
+    with no spread correlates with nothing and reads None."""
+    stats = []
+    for col in columns:
+        n = len(col)
+        mean = sum(col) / n if n else 0.0
+        var = sum((v - mean) ** 2 for v in col)
+        stats.append((mean, var ** 0.5))
+    size = len(columns)
+    out = [[None] * size for _ in range(size)]
+    for i in range(size):
+        for j in range(i, size):
+            mi, si = stats[i]
+            mj, sj = stats[j]
+            if si == 0 or sj == 0:
+                value = 1.0 if i == j and si else None
+            else:
+                cov = sum((a - mi) * (b - mj) for a, b in zip(columns[i], columns[j]))
+                value = max(-1.0, min(1.0, cov / (si * sj)))
+            out[i][j] = out[j][i] = None if value is None else round(value, 3)
+    return out
+
+
+@router.get("/api/training/correlation")
+def training_correlation(label: int = -1):
+    """Feature correlation over the training set, all rows or one label
+    (0 Normal, 1 Flash Crowd, 2 DDoS)."""
+    if not config.TRAINING_CSV_PATH:
+        return {"configured": False, "features": [], "matrix": [], "rows": 0}
+    try:
+        header, rows = _read_training_csv(config.TRAINING_CSV_PATH)
+    except (OSError, ValueError):
+        raise HTTPException(status_code=500, detail="The training set could not be read.")
+    if header is None:
+        return {"configured": True, "features": [], "matrix": [], "rows": 0}
+    if "label" in header and label in (0, 1, 2):
+        li = header.index("label")
+        rows = [r for r in rows if len(r) > li and r[li].strip() == str(label)]
+    rows = rows[-CORRELATION_ROW_LIMIT:]
+    names = [h for h in header if h not in CORRELATION_SKIP_COLS]
+    columns = []
+    for name in names:
+        idx = header.index(name)
+        col = []
+        for r in rows:
+            try:
+                col.append(float(r[idx]))
+            except (ValueError, IndexError):
+                col.append(0.0)
+        columns.append(col)
+    if not rows or not names:
+        return {"configured": True, "features": names, "matrix": [], "rows": len(rows)}
+    return {"configured": True, "features": names, "matrix": pearson_matrix(columns), "rows": len(rows)}
+
+
 @router.get("/api/models/integrity")
 def model_integrity():
     """Whether each deployed model still matches its recorded checksum."""

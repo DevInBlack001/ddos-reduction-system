@@ -151,6 +151,21 @@
 
             <div class="hud-panel">
                 <div class="hud-panel-header">
+                    <div class="hud-panel-title">Feature correlation</div>
+                    <select id="corrLabel" onchange="loadCorrelation()">
+                        <option value="-1">All rows</option>
+                        <option value="0">Normal</option>
+                        <option value="1">Flash Crowd</option>
+                        <option value="2">DDoS</option>
+                    </select>
+                </div>
+                <div id="corrWrap" class="review-table-wrap">
+                    <div class="empty-state">Loading...</div>
+                </div>
+            </div>
+
+            <div class="hud-panel">
+                <div class="hud-panel-header">
                     <div class="hud-panel-title">Staged rows</div>
                 </div>
                 <div id="reviewTableWrap" class="review-table-wrap">
@@ -220,6 +235,42 @@
                 }).join('');
             } catch (err) {
                 container.innerHTML = '<div class="empty-state">Could not load the model checks.</div>';
+            }
+        }
+
+        async function loadCorrelation() {
+            const wrap = document.getElementById('corrWrap');
+            const label = document.getElementById('corrLabel').value;
+            try {
+                const res = await fetch('/api/training/correlation?label=' + encodeURIComponent(label));
+                const data = await res.json();
+                if (!data.configured) {
+                    wrap.innerHTML = '<div class="empty-state">No training set is configured.</div>';
+                    return;
+                }
+                if (!data.matrix.length) {
+                    wrap.innerHTML = '<div class="empty-state">No rows to compare.</div>';
+                    return;
+                }
+                let html = '<table class="data-table"><thead><tr><th>' + data.rows + ' rows</th>'
+                    + data.features.map(function (f) { return '<th>' + FlodSafe.escapeHtml(f) + '</th>'; }).join('')
+                    + '</tr></thead><tbody>';
+                data.features.forEach(function (f, i) {
+                    html += '<tr><td>' + FlodSafe.escapeHtml(f) + '</td>';
+                    data.matrix[i].forEach(function (v) {
+                        if (v === null) {
+                            html += '<td style="text-align: center;">n/a</td>';
+                        } else {
+                            const color = v >= 0 ? '224, 82, 82' : '70, 130, 220';
+                            html += '<td style="text-align: center; background: rgba(' + color + ', '
+                                + Math.abs(v).toFixed(2) + ');">' + v.toFixed(2) + '</td>';
+                        }
+                    });
+                    html += '</tr>';
+                });
+                wrap.innerHTML = html + '</tbody></table>';
+            } catch (err) {
+                wrap.innerHTML = '<div class="empty-state">Could not load the correlation.</div>';
             }
         }
 

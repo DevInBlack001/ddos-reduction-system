@@ -149,6 +149,14 @@ last, not because they are the hardest, but because neither has a path to
 validate against yet: V18 needs a second gateway to test federation with,
 V19 needs mirror/SPAN-capable hardware.
 
+Two dashboard additions are planned with the visual redesign of the web
+interface. A source by destination heat map on the traffic page shows which
+sources reach which protected hosts, so a spread across hosts or a focus on one
+is visible at a glance. A feature correlation view belongs on a training and
+review page, not on a live page: it reads the training set and the staged
+captures, so it answers whether a feature adds information before a retrain.
+Each new page also gets its Lab Control entry in the same change.
+
 Four security milestones come first, in this order, except where noted. They separate three properties that are easy to run together: data
 integrity (can someone modify the datasets without detection), model integrity
 (can a compromised model reach enforcement), and datapath integrity (can
