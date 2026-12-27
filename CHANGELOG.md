@@ -6,6 +6,44 @@ Notable changes to the FLOD System, starting from this file's introduction at
 in this repository's own contribution conventions: a patch bump is a fix, a
 minor bump adds a feature, milestones are numbered separately from tags.
 
+## 2.9.0, 2026-12-27
+
+### Added
+
+- A source by protected host heat map on the Traffic page (`/api/heatmap`): the logged
+  windows of the busiest sources over the last hour.
+- A feature correlation view on the Auto Label page (`/api/training/correlation`), for
+  all rows or one label of the training set.
+- `scripts/validate_single_ttl_spoof.sh` and its Lab Control entry: a forged source
+  flood with one TTL and one TCP window on each capture backend, checking that most
+  flagged windows get a DDoS verdict.
+- `lab/training_data_merged_v10_20261227.csv` (133,147 rows) and
+  `lab/spoof_training_20261227_clean.csv` (3,830 rows): 12 forged source sessions, 6
+  with one TTL and window and 6 with a second attack tool, added to the 25 Dec set.
+
+### Changed
+
+- The Trim DDoS to cap button and `scripts/trim_ddos_class.py` drop the most redundant
+  DDoS sessions first instead of choosing at random, never drop the last session (the
+  old trim could empty the class when one session was larger than the cap), show a
+  preview, ask for confirmation and write a dated backup before changing the file. The
+  script no longer takes `--seed`.
+- The Random Forest, the second model and the Isolation Forest were retrained on the
+  new set with their cached hyperparameters (Random Forest held-out accuracy 0.908,
+  second model 0.922, Isolation Forest DDoS outlier rate 61.6% at a 4.0% benign rate).
+
+### Fixed
+
+- `lab/campaign/spoof.sh` killed its own ssh shell with `pkill -f`, so its check that
+  no flood process was left never ran.
+
+### Notes
+
+- In the simulated lab environment a forged flood with one TTL and one TCP window drew a
+  DDoS verdict on 33.6% (kernel) and 7.0% (libpcap) of flagged windows on 27 Dec. After
+  the retrain the same phase gave 99.1% and 73.3% (alone) and 99.8% and 97.6% (with
+  Normal traffic), one run per backend. See `docs/benchmark-backends.md`.
+
 ## 2.8.0, 2026-12-27
 
 ### Fixed

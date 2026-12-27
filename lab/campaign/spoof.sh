@@ -26,7 +26,7 @@ session_spoof() {
     set_label 2
     sleep 100
     set_label 0
-    attacker 'pkill -9 -f attack_raw_spoof 2>/dev/null; killall -9 attack_rand_spoof hping3 2>/dev/null; sleep 1; killall -9 hping3 2>/dev/null; ! pidof hping3 >/dev/null' || log "hping3 still running on the attacker"
+    attacker 'pkill -9 -f "[a]ttack_raw_spoof" 2>/dev/null; killall -9 attack_rand_spoof hping3 2>/dev/null; sleep 1; killall -9 hping3 2>/dev/null; ! pidof hping3 >/dev/null' || log "hping3 still running on the attacker"
     sleep 20
     crowd 'pkill -9 -f normal_mix 2>/dev/null; pkill -9 curl 2>/dev/null; pkill -9 nc 2>/dev/null; sleep 1; pkill -9 curl 2>/dev/null' || true
     stop_stage1

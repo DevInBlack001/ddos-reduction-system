@@ -116,6 +116,13 @@ works, and the tag follows the merge.
   forged flood, dropped 982,134 packets and cut forwarded traffic by 92%, and a
   paced attack had 33 sources blocked where the earlier gap drew none.
   Released in 2.7.0.
+- **Single TTL forged flood detection, heat map and correlation view.** The models
+  were retrained with 12 more forged source sessions (one TTL and window, and a
+  second attack tool); a source by protected host heat map is on the Traffic page and
+  a feature correlation view on the Auto Label page; the DDoS trim drops the most
+  redundant sessions first, previews and backs up. The single TTL flood drew a verdict
+  on 99.1% (kernel) and 73.3% (libpcap) of flagged windows alone, up from 33.6% and
+  7.0%, one run per backend. Released in 2.9.0.
 - **Lab Control.** A local web console (`labctl/`) that orchestrates the lab
   scripts and VMs. See [labctl.md](labctl.md).
 

@@ -348,6 +348,32 @@ benchmark for recency purposes even when it tests a narrower question than
 an older session did; a run that returns real figures is read for whatever
 it shows, not skipped because its own write-up was scoped elsewhere.
 
+### 27 Dec 2026, single TTL forged flood after the spoof retrain
+
+`session_20261227T151420Z` ran the kernel backend (15:14 to 16:00 UTC) and then
+libpcap (16:01 to 16:47 UTC), one run each, in the simulated lab environment. It is
+a trimmed session: the seven standard phases and the single TTL forged flood
+(`rand_spoof_fixed`) alone and with Normal traffic, with per host calibration first.
+The models were retrained that day on 133,147 rows, which add 12 forged source
+sessions (6 with one TTL and window, 6 with a second attack tool). DDoS verdicts from
+Stage 2, with the windows the sensor flagged in brackets, against the full 27 Dec
+session below:
+
+| Phase | Kernel before | Kernel now | libpcap before | libpcap now |
+|-|-|-|-|-|
+| Flood alone | 178 (530) | 562 (567) | 63 (900) | 660 (900) |
+| Flood with Normal | 529 (545) | 551 (552) | 722 (902) | 883 (905) |
+
+That is 99.1% and 99.8% on the kernel backend and 73.3% and 97.6% on libpcap, with no
+Isolation Forest flags in any of the four phases. libpcap with the flood alone is the
+lowest figure and the one to watch. The comparison has two limits: it is one run per
+backend, and the earlier session did not use this trimmed sequence, so it does not
+separate the effect of the retrain from the effect of the run. A clean test on a fresh
+baseline (`scripts/validate_single_ttl_spoof.sh`) gave 99.3% (kernel) and 99.7%
+(libpcap) with the new models and 99.4% and 100% with the previous ones, and the
+previous models logged 5 DDoS verdicts during the Normal only period on libpcap where
+the new ones logged none.
+
 ### 27 Dec 2026, V13 sketch source counting and the victim limit
 
 `session_20261227T073259Z` ran the kernel backend (07:33 to 08:40 UTC) and then
@@ -375,8 +401,8 @@ The forged floods ran at 19,000 to 28,000 packets per second. The kernel backend
 counted them with no map drain errors, entropy at 1.000 and no receive loss, so the
 sketch kept the entropy signal where the 65,536 entry source table alone would have
 filled. The TTL crowd repeats and the Flash Crowd path shift drew no attack verdicts
-and no Isolation Forest flags on either backend. The single TTL variant stays the
-weak case (see [known gaps](known-gaps.md)).
+and no Isolation Forest flags on either backend. The single TTL variant was the weak
+case in this session; the section above reruns it after a retrain.
 
 The benchmark's firewall counters read only the two ipsets, so they showed 0 drops for
 these floods; the victim limit rules were not counted. Stage 2 now logs the packets a

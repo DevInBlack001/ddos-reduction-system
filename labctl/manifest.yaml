@@ -243,6 +243,14 @@ entries:
     command: scripts/validate_victim_limit.sh
     needs: [gateway, attacker, crowd]
     dangerous: true
+  - id: validate-single-ttl-spoof
+    title: Validate forged flood detection with one TTL
+    description: Flood a warmed up target with forged sources that all share one TTL and TCP window, on each capture backend, and check that most flagged windows get a DDoS verdict.
+    group: validate
+    kind: script
+    command: scripts/validate_single_ttl_spoof.sh
+    needs: [gateway, attacker, crowd]
+    dangerous: true
   - id: validate-training-data-trust
     title: Validate the training data screens
     description: Check that a label swapped or copied batch is caught before a merge.
@@ -436,8 +444,7 @@ entries:
     command: scripts/trim_ddos_class.py
     dangerous: true
     params:
-      - {name: csv_path, type: path, position: 1, required: true, help: Edited in place}
-      - {name: seed, type: int, flag: --seed, default: "42"}
+      - {name: csv_path, type: path, position: 1, required: true, help: Edited in place after a dated backup is written beside it}
       - {name: dry_run, type: bool, flag: --dry-run, default: "true"}
   - id: evaluate-against-scaled
     title: Score a model against a held-out CSV
