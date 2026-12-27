@@ -238,6 +238,10 @@ class IpsetBackend(FirewallBackend):
             self._ipt("-D", *self._block_rule(chain))
             self._ipt("-D", *self._rate_rule(chain, self.ratelimit_pps))
 
+    def _flush(self):
+        results = [run(["ipset", "flush", name]).returncode == 0 for name in (BLOCK_SET, RATE_SET)]
+        return all(results)
+
 
 class IptablesNftBackend(IpsetBackend):
     name = "iptables-nft"

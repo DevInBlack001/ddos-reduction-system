@@ -129,7 +129,22 @@ class FirewallBackend:
     def _teardown(self):
         return None
 
+    def _flush(self):
+        """Empty every block and rate cap entry. Hooks stay in place."""
+        return False
+
     # public interface
+
+    def flush(self):
+        try:
+            ok = bool(self._flush())
+        except Exception as exc:
+            self.last_error = str(exc)
+            return False
+        with self._lock:
+            for table in self._ledger.values():
+                table.clear()
+        return ok
 
     def setup(self, ratelimit_pps):
         self.ratelimit_pps = ratelimit_pps

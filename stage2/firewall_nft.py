@@ -205,3 +205,8 @@ class NftBackend(FirewallBackend):
 
     def _teardown(self):
         run(["nft", "delete", "table", FAMILY, TABLE])
+
+    def _flush(self):
+        names = list(SETS.values()) + list(METERS.values())
+        results = [run(["nft", "flush", "set", FAMILY, TABLE, name]).returncode == 0 for name in names]
+        return all(results)

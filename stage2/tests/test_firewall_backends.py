@@ -528,5 +528,83 @@ class LedgerTests(unittest.TestCase):
         self.assertNotIn("198.51.100.7", backend._ledger[KIND_BLOCK])
 
 
+class FlushAndCliTests(unittest.TestCase):
+    def test_flush_empties_the_ipset_sets_and_the_ledger(self):
+        backend = IpsetBackend()
+        fake = Fake()
+        with patched(fake):
+            backend.add(KIND_BLOCK, ["198.51.100.7"], 600)
+            self.assertTrue(backend.flush())
+        self.assertTrue(fake.ran("ipset flush ddos_blocklist"))
+        self.assertTrue(fake.ran("ipset flush ddos_ratelimit"))
+        self.assertEqual(backend._ledger[KIND_BLOCK], {})
+
+    def test_flush_empties_every_nft_set(self):
+        fake = Fake()
+        with patched(fake):
+            self.assertTrue(NftBackend().flush())
+        for name in ("blocklist", "blocklist6", "ratelimit", "ratelimit6", "rl_meter"):
+            self.assertTrue(fake.ran(f"nft flush set inet flod {name}"), name)
+
+    def test_xdp_flush_deletes_every_dumped_key(self):
+        entry = {"key": ["0xc6", "0x33", "0x64", "0x07"], "value": ["0x00"] * 8}
+        dumps = iter([json.dumps([entry]), json.dumps([])])
+
+        def answer(argv, **kwargs):
+            out = next(dumps) if "dump" in argv else ""
+            return subprocess.CompletedProcess(argv, 0, out, "")
+
+        calls = []
+        with mock.patch("firewall_base.subprocess.run", side_effect=lambda a, **k: (calls.append(" ".join(a)), answer(a, **k))[1]):
+            self.assertTrue(XdpBackend().flush())
+        self.assertTrue(any("map delete pinned" in c and "key hex c6 33 64 07" in c for c in calls))
+
+    def test_the_manager_flushes_every_active_backend(self):
+        a, b = ManagerFanOutTests.Stub(), ManagerFanOutTests.Stub()
+        a._flush = lambda: True
+        b._flush = lambda: True
+        m = firewall.FirewallManager()
+        m._backends = [a, b]
+        m.configured = True
+        self.assertTrue(m.flush())
+
+    def test_the_cli_counts_entries_through_adopted_backends(self):
+        import firewall_cli
+        stub = ManagerFanOutTests.Stub()
+        with mock.patch.object(firewall.manager, "adopt", return_value=["stub"]), \
+                mock.patch.object(firewall.manager, "members", return_value=[{"ip": "x"}, {"ip": "y"}]), \
+                mock.patch("builtins.print") as shown:
+            self.assertEqual(firewall_cli.main(["cli", "count", "block"]), 0)
+        shown.assert_called_with(2)
+        del stub
+
+    def test_the_cli_refuses_an_unusable_backend_name(self):
+        import firewall_cli
+        with mock.patch("firewall.detect_all", return_value=[det("nftables", True), det("ufw", False)]), \
+                mock.patch("builtins.print"):
+            self.assertEqual(firewall_cli.main(["cli", "select", "ufw"]), 2)
+
+    def test_the_cli_rejects_a_bad_count_kind(self):
+        import firewall_cli
+        with mock.patch("builtins.print"):
+            self.assertEqual(firewall_cli.main(["cli", "count", "bogus"]), 2)
+
+
+class ChoicePayloadTests(unittest.TestCase):
+    def test_a_known_mode_is_accepted(self):
+        from models import FirewallChoicePayload
+        self.assertEqual(FirewallChoicePayload(mode="list", backends=["nftables"]).mode, "list")
+
+    def test_an_unknown_mode_is_rejected(self):
+        from models import FirewallChoicePayload
+        with self.assertRaises(ValueError):
+            FirewallChoicePayload(mode="ask me", backends=[])
+
+    def test_too_many_backends_are_rejected(self):
+        from models import FirewallChoicePayload
+        with self.assertRaises(ValueError):
+            FirewallChoicePayload(mode="list", backends=["nftables"] * 9)
+
+
 if __name__ == "__main__":
     unittest.main()

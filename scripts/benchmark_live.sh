@@ -1134,7 +1134,7 @@ run_session() {
     log "--- Capturing logs and firewall state ---"
     $GW_SSH "journalctl -u $STAGE1_UNIT --no-pager -o short-precise --since '$session_start'" > "$dir/stage1.log" 2>&1
     $GW_SSH "journalctl -u $STAGE2_UNIT --no-pager -o short-precise --since '$session_start'" > "$dir/stage2.log" 2>&1
-    $GW_SSH "ipset list $BLOCKLIST_SET; echo; ipset list $RATELIMIT_SET" > "$dir/firewall.log" 2>&1
+    $GW_SSH "ipset list $BLOCKLIST_SET; echo; ipset list $RATELIMIT_SET; echo; /opt/flod/stage2/venv/bin/python /opt/flod/stage2/firewall_cli.py status; echo; nft list table inet flod 2>/dev/null" > "$dir/firewall.log" 2>&1
     local start_epoch
     start_epoch=$(date -d "$session_start" +%s 2>/dev/null || echo 0)
     $GW_SSH "awk -F, -v s=$start_epoch 'NR==1 || \$12+0>=s' /var/lib/flod/anomalous_capture.csv 2>/dev/null" > "$dir/anomalous_rows.csv" 2>&1

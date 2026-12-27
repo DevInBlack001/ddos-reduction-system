@@ -32,6 +32,26 @@ def _validate_host_ip_or_400(ip: str) -> str:
         raise HTTPException(status_code=400, detail=f"'{ip}' is not a valid IP address.")
 
 
+class FirewallChoicePayload(BaseModel):
+    """The operator's firewall backend choice: auto, all, or a list of names."""
+    mode: str
+    backends: List[str] = []
+
+    @field_validator("mode")
+    @classmethod
+    def _check_mode(cls, v):
+        if v not in ("auto", "all", "list"):
+            raise ValueError("mode must be auto, all or list")
+        return v
+
+    @field_validator("backends")
+    @classmethod
+    def _check_backends(cls, v):
+        if len(v) > 8:
+            raise ValueError("too many backends")
+        return v
+
+
 class IpPayload(BaseModel):
     ip: str
     victim_ip: Optional[str] = None

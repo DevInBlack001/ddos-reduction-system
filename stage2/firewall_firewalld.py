@@ -156,6 +156,13 @@ class FirewalldBackend(FirewallBackend):
     def _clear_stale_victim_limits(self):
         self._limits._clear_stale_victim_limits()
 
+    def _flush(self):
+        entries = (_cmd(f"--ipset={IPSET}", "--get-entries").stdout or "").split()
+        for ip in entries:
+            _cmd(f"--ipset={IPSET}", f"--remove-entry={ip}")
+        self._expiry.clear()
+        return self._limits._flush()
+
     def _teardown(self):
         _cmd("--zone=drop", f"--remove-source=ipset:{IPSET}")
         _cmd("--permanent", "--zone=drop", f"--remove-source=ipset:{IPSET}")

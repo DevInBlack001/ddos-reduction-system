@@ -123,6 +123,15 @@ class XdpBackend(FirewallBackend):
         except ValueError:
             return []
 
+    def _flush(self):
+        for entry in self._dump():
+            try:
+                key = [f"{int(b, 16):02x}" for b in entry["key"]]
+            except (KeyError, ValueError, TypeError):
+                continue
+            run(["bpftool", "map", "delete", "pinned", self._path, "key", "hex", *key])
+        return not self._dump()
+
     def reconcile(self):
         now = monotonic_ns()
         for entry in self._dump():

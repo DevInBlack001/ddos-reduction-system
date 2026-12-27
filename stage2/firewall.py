@@ -206,6 +206,26 @@ class FirewallManager:
             logging.error("[Firewall] No enforcement backend is active: blocks and rate caps will not be applied.")
         return [b.name for b in ready]
 
+    def adopt(self):
+        """Instantiate the backends the saved choice would use, without
+        setting anything up. For tools that inspect or empty enforcement state
+        while Stage 2 is stopped."""
+        with self._lock:
+            self.detections = detect_all()
+            request, self.source = load_choice()
+            mode = "auto" if request["mode"] == "ask" else request["mode"]
+            names, self.note = resolve_names(mode, request["backends"], self.detections)
+            self._backends = [BY_NAME[n]() for n in names]
+            self.configured = True
+            return names
+
+    def flush(self):
+        """Empty every active backend's block and rate cap entries."""
+        return all([b.flush() for b in self.active()])
+
+    def count(self, kind):
+        return len(self.members(kind))
+
     def select(self, mode, backends=()):
         save_choice(mode, list(backends))
         self.source = "operator"

@@ -124,7 +124,7 @@
                 <!-- Blocked IPs -->
                 <div class="hud-panel">
                     <div class="hud-panel-header">
-                        <div class="hud-panel-title">Active Blocks (ipset: ddos_blocklist)</div>
+                        <div class="hud-panel-title">Active Blocks</div>
                     </div>
 
                     <table>
@@ -147,7 +147,7 @@
                 <div class="hud-panel">
                     <div class="hud-panel-header">
                         <!-- The cap is appended once the configured value arrives. -->
-                        <div class="hud-panel-title" id="ratelimitPanelTitle">Active Rate Limits (ipset: ddos_ratelimit)</div>
+                        <div class="hud-panel-title" id="ratelimitPanelTitle">Active Rate Limits</div>
                     </div>
 
                     <table>
@@ -164,6 +164,38 @@
                             </tr>
                         </tbody>
                     </table>
+                </div>
+            </div>
+
+            <!-- Firewall backends -->
+            <div class="hud-panel" style="margin-top: 20px;">
+                <div class="hud-panel-header">
+                    <div class="hud-panel-title">Firewalls</div>
+                </div>
+                <div id="backendPending" style="display:none; font-size: 0.78rem; margin-bottom: 12px; color: var(--warning, #e0a030);">
+                    A choice is waiting. Pick the firewalls below and apply.
+                </div>
+                <div id="backendNote" style="font-size: 0.78rem; color: var(--text-secondary); margin-bottom: 12px;"></div>
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Use</th>
+                            <th>Firewall</th>
+                            <th>Found</th>
+                            <th>State</th>
+                        </tr>
+                    </thead>
+                    <tbody id="backendTableBody">
+                        <tr><td colspan="4" class="table-empty">Looking for firewalls...</td></tr>
+                    </tbody>
+                </table>
+                <div class="form-group" style="margin-top: 14px;">
+                    <select id="backendMode" class="form-input">
+                        <option value="auto">Pick one for me</option>
+                        <option value="all">Use every usable firewall</option>
+                        <option value="list">Use the ones I tick</option>
+                    </select>
+                    <button type="button" id="backendApply" class="btn">Apply</button>
                 </div>
             </div>
 
@@ -491,9 +523,62 @@
             setTimeout(() => { btn.innerText = original; }, 1500);
         }
 
+        // Firewall backends
+        async function loadBackends() {
+            const res = await fetch('/api/firewall/backends');
+            if (!res.ok) return;
+            const data = await res.json();
+            const active = new Set((data.active || []).map(function (b) { return b.name; }));
+            const body = document.getElementById('backendTableBody');
+            body.textContent = '';
+            (data.detected || []).forEach(function (d) {
+                const row = document.createElement('tr');
+                const pick = document.createElement('td');
+                const box = document.createElement('input');
+                box.type = 'checkbox';
+                box.value = d.name;
+                box.checked = active.has(d.name);
+                box.disabled = !d.available;
+                pick.appendChild(box);
+                const name = document.createElement('td');
+                name.textContent = d.label;
+                const why = document.createElement('td');
+                why.textContent = d.reason;
+                const st = document.createElement('td');
+                st.textContent = active.has(d.name) ? 'In use' : (d.available ? 'Ready' : 'Not available');
+                [pick, name, why, st].forEach(function (c) { row.appendChild(c); });
+                body.appendChild(row);
+            });
+            document.getElementById('backendPending').style.display = data.pending_choice ? 'block' : 'none';
+            const mgr = (data.managers || []).join(', ');
+            document.getElementById('backendNote').textContent =
+                (mgr ? 'Managed by ' + mgr + '. ' : '') + (data.note || '');
+            const mode = data.mode === 'ask' ? 'auto' : data.mode;
+            document.getElementById('backendMode').value = ['auto', 'all'].includes(mode) ? mode : 'list';
+        }
+
+        document.getElementById('backendApply').addEventListener('click', async function () {
+            const mode = document.getElementById('backendMode').value;
+            const picked = Array.from(document.querySelectorAll('#backendTableBody input:checked'))
+                .map(function (b) { return b.value; });
+            const res = await fetch('/api/firewall/backends', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ mode: mode, backends: mode === 'list' ? picked : [] })
+            });
+            if (!res.ok) {
+                const data = await res.json();
+                alert(data.detail || 'Could not apply the choice.');
+            }
+            loadBackends();
+            fetchFirewall();
+        });
+
         fetchFirewall();
         loadThresholds();
+        loadBackends();
         setInterval(fetchFirewall, 10000);
+        setInterval(loadBackends, 30000);
     </script>
 </body>
 </html>

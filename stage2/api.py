@@ -18,8 +18,10 @@ import config
 import db
 import state
 import enforcement
+import firewall
 from storage import load_json_file, save_json_file
-from models import IpPayload, VictimPayload, EnforcementConfigPayload, _validate_host_ip_or_400
+from models import (IpPayload, VictimPayload, EnforcementConfigPayload,
+                    FirewallChoicePayload, _validate_host_ip_or_400)
 
 router = APIRouter()
 
@@ -318,6 +320,27 @@ def manual_unblock(payload: IpPayload):
     if enforcement.unblock_ip(payload.ip, victim_ip=payload.victim_ip):
         return {"status": "success"}
     raise HTTPException(status_code=500, detail="Failed to release firewall block.")
+
+
+# Which firewalls FLOD enforces through
+
+@router.get("/api/firewall/backends")
+def get_firewall_backends():
+    """What detection found, what is active, and whether a choice is pending."""
+    return firewall.manager.report()
+
+
+@router.post("/api/firewall/backends")
+def set_firewall_backends(payload: FirewallChoicePayload):
+    """Save the operator's choice and apply it now."""
+    if payload.mode == "list" and not payload.backends:
+        raise HTTPException(status_code=400, detail="Pick at least one backend.")
+    unknown = [b for b in payload.backends if b not in firewall.BY_NAME]
+    if unknown:
+        raise HTTPException(status_code=400, detail=f"Unknown backend: {unknown[0]}")
+    auth.audit("firewall_backends", f"{payload.mode}:{','.join(payload.backends)}")
+    active = firewall.manager.select(payload.mode, payload.backends)
+    return {"status": "success", "active": active, **firewall.manager.report()}
 
 
 # Enforcement threshold configuration (dashboard-editable)
