@@ -139,7 +139,7 @@ for backend in "${LIST[@]}"; do
 
     # A victim limit lasts its duration after the last window that renewed it.
     for _ in $(seq 1 24); do
-        LEFT_V="$(gw 'a=$(nft list ruleset 2>/dev/null | grep -c flod-victim-limit); b=$(iptables-legacy -S 2>/dev/null | grep -c flod-victim-limit); echo $((a + b))')"
+        LEFT_V="$(gw 'a=$(nft list ruleset 2>/dev/null | grep -c flod-victim-limit); b=$(iptables-legacy -S 2>/dev/null | grep -c flod-victim-limit); c=$(iptables-nft -S 2>/dev/null | grep -c flod-victim-limit); echo $((a + b + c))')"
         [ "${LEFT_V:-1}" -eq 0 ] && break
         sleep 10
     done

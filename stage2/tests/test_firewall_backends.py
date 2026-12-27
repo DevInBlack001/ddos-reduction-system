@@ -240,6 +240,13 @@ class IpsetBackendTests(unittest.TestCase):
         self.assertTrue(fake.ran("-D INPUT -m set --match-set ddos_ratelimit src -m hashlimit --hashlimit-above 50/sec"))
         self.assertTrue(fake.ran("-C INPUT -m set --match-set ddos_ratelimit src -m hashlimit --hashlimit-above 80/sec"))
 
+    def test_teardown_removes_victim_limit_rules_a_crash_left_behind(self):
+        listing = "-A FORWARD -d 192.0.2.7/32 -m hashlimit --hashlimit-above 500/sec -m comment --comment flod-victim-limit -j DROP\n"
+        fake = Fake(answers={"-S FORWARD": (0, listing)})
+        with patched(fake):
+            IpsetBackend().teardown()
+        self.assertTrue(fake.ran("-D FORWARD -d 192.0.2.7/32"))
+
     def test_the_legacy_ipset_backend_refuses_an_nf_tables_iptables_without_a_legacy_binary(self):
         with mock.patch("firewall_ipset.tool_present", side_effect=lambda n: n != "iptables-legacy"), \
                 mock.patch("firewall_ipset.iptables_flavour", return_value="nf_tables"):

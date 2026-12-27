@@ -259,6 +259,7 @@ class IpsetBackend(FirewallBackend):
                     run([self._bin(), "-D", chain] + parts[2:])
 
     def _teardown(self):
+        self._clear_stale_victim_limits()
         for chain in self._hook_chains():
             self._ipt("-D", *self._block_rule(chain))
             self._ipt("-D", *self._rate_rule(chain, self.ratelimit_pps))
