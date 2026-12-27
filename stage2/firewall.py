@@ -208,6 +208,16 @@ class FirewallManager:
             logging.error("[Firewall] No enforcement backend is active: blocks and rate caps will not be applied.")
         return [b.name for b in ready]
 
+    def use(self, names):
+        """Set up exactly these backends for this process only. Nothing is
+        saved. For tools and validation that exercise one backend at a time."""
+        unknown = [n for n in names if n not in BY_NAME]
+        if unknown:
+            raise ValueError(f"unknown backend: {unknown[0]}")
+        with self._lock:
+            self._request = ("list", list(names))
+            return self._activate(list(names))
+
     def adopt(self):
         """Instantiate the backends the saved choice would use, without
         setting anything up. For tools that inspect or empty enforcement state

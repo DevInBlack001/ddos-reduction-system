@@ -239,12 +239,19 @@ class IpsetBackendTests(unittest.TestCase):
         self.assertTrue(fake.ran("-D INPUT -m set --match-set ddos_ratelimit src -m hashlimit --hashlimit-above 50/sec"))
         self.assertTrue(fake.ran("-C INPUT -m set --match-set ddos_ratelimit src -m hashlimit --hashlimit-above 80/sec"))
 
-    def test_the_legacy_ipset_backend_refuses_an_nf_tables_iptables(self):
-        with mock.patch("firewall_ipset.tool_present", return_value=True), \
+    def test_the_legacy_ipset_backend_refuses_an_nf_tables_iptables_without_a_legacy_binary(self):
+        with mock.patch("firewall_ipset.tool_present", side_effect=lambda n: n != "iptables-legacy"), \
                 mock.patch("firewall_ipset.iptables_flavour", return_value="nf_tables"):
             result = IpsetBackend.detect()
         self.assertFalse(result.available)
         self.assertIn("iptables-nft", result.reason)
+
+    def test_the_legacy_ipset_backend_uses_iptables_legacy_beside_an_nf_tables_iptables(self):
+        with mock.patch("firewall_ipset.tool_present", return_value=True), \
+                mock.patch("firewall_ipset.iptables_flavour", return_value="nf_tables"):
+            result = IpsetBackend.detect()
+        self.assertTrue(result.available)
+        self.assertIn("iptables-legacy", result.reason)
 
     def test_the_iptables_nft_backend_needs_ipset(self):
         with mock.patch("firewall_ipset.tool_present", side_effect=lambda n: n != "ipset"):

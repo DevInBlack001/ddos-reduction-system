@@ -40,23 +40,48 @@ class IpsetBackend(FirewallBackend):
     chains = ("INPUT", "FORWARD")
     set_maxelem = 65536
 
+    _resolved = None
+
+    @classmethod
+    def _binary(cls):
+        """The iptables binary the legacy backend calls: the system one when it
+        is the legacy flavour, else iptables-legacy by name when installed."""
+        flavour = iptables_flavour("iptables")
+        if flavour == "legacy":
+            return "iptables"
+        if flavour == "nf_tables" and tool_present("iptables-legacy"):
+            return "iptables-legacy"
+        return None
+
+    def _bin(self):
+        """Binary for this instance. Resolved on first use, so building a
+        backend runs no command."""
+        if type(self) is not IpsetBackend:
+            return self.iptables
+        if IpsetBackend._resolved is None:
+            IpsetBackend._resolved = self._binary() or "iptables"
+        return IpsetBackend._resolved
+
     @classmethod
     def detect(cls):
         if not tool_present("ipset"):
             return Detection(cls.name, cls.label, False, "ipset is not installed")
         if not tool_present(cls.iptables):
             return Detection(cls.name, cls.label, False, f"{cls.iptables} is not installed")
-        flavour = iptables_flavour(cls.iptables)
-        if flavour is None:
-            return Detection(cls.name, cls.label, False, f"{cls.iptables} did not answer")
-        return cls._detect_flavour(flavour)
+        if cls is IpsetBackend:
+            binary = cls._binary()
+            if binary is None:
+                return Detection(cls.name, cls.label, False,
+                                 "iptables is the nf_tables flavour and iptables-legacy is not installed, "
+                                 "the iptables-nft backend covers it")
+            return Detection(cls.name, cls.label, True, f"ipset with {binary} (legacy tables)")
+        return cls._detect_flavour(iptables_flavour(cls.iptables))
 
     @classmethod
     def _detect_flavour(cls, flavour):
-        if flavour == "nf_tables":
-            return Detection(cls.name, cls.label, False,
-                             "iptables is the nf_tables flavour, the iptables-nft backend covers it")
-        return Detection(cls.name, cls.label, True, "ipset and legacy iptables present")
+        if flavour is None:
+            return Detection(cls.name, cls.label, False, f"{cls.iptables} did not answer")
+        return Detection(cls.name, cls.label, True, "ipset and iptables present")
 
     # rules
 
@@ -70,7 +95,7 @@ class IpsetBackend(FirewallBackend):
                 "--hashlimit-mode", "srcip", "-j", "DROP"]
 
     def _ipt(self, *args):
-        return run([self.iptables, "-w", "2", *args])
+        return run([self._bin(), "-w", "2", *args])
 
     def _ensure(self, rule):
         if self._ipt("-C", *rule).returncode == 0:
@@ -196,7 +221,7 @@ class IpsetBackend(FirewallBackend):
     # victim limit
 
     def _victim_rule(self, action, victim_ip, pps, chain):
-        return [self.iptables, action, chain, "-d", victim_ip, "-m", "hashlimit",
+        return [self._bin(), action, chain, "-d", victim_ip, "-m", "hashlimit",
                 "--hashlimit-above", f"{pps}/sec", "--hashlimit-burst", str(max(20, pps // 10)),
                 "--hashlimit-mode", "dstip", "--hashlimit-name", "flodvictim",
                 "-m", "comment", "--comment", VICTIM_LIMIT_COMMENT, "-j", "DROP"]
@@ -217,7 +242,7 @@ class IpsetBackend(FirewallBackend):
     def _victim_dropped(self, victim_ip):
         total = 0
         for chain in self._hook_chains():
-            listing = run([self.iptables, "-w", "2", "-nvxL", chain])
+            listing = run([self._bin(), "-w", "2", "-nvxL", chain])
             for line in listing.stdout.splitlines():
                 fields = line.split()
                 if (VICTIM_LIMIT_COMMENT in line and len(fields) > 8
@@ -227,11 +252,11 @@ class IpsetBackend(FirewallBackend):
 
     def _clear_stale_victim_limits(self):
         for chain in self._hook_chains():
-            listing = run([self.iptables, "-S", chain])
+            listing = run([self._bin(), "-S", chain])
             for line in listing.stdout.splitlines():
                 if VICTIM_LIMIT_COMMENT in line and line.startswith("-A "):
                     parts = line.replace('"', "").split()
-                    run([self.iptables, "-D", chain] + parts[2:])
+                    run([self._bin(), "-D", chain] + parts[2:])
 
     def _teardown(self):
         for chain in self._hook_chains():
