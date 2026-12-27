@@ -21,8 +21,9 @@
 
 use aya_ebpf::{
     bindings::{xdp_action, TC_ACT_PIPE},
+    helpers::bpf_ktime_get_ns,
     macros::{classifier, map, xdp},
-    maps::{Array, LpmTrie, PerCpuArray, PerCpuHashMap},
+    maps::{Array, HashMap, LpmTrie, PerCpuArray, PerCpuHashMap},
     programs::{TcContext, XdpContext},
 };
 use core::mem;
@@ -209,12 +210,50 @@ static FINGERPRINT_HIST: PerCpuHashMap<FingerprintKey, u64> = PerCpuHashMap::wit
 #[map]
 static ZEROED: PerCpuArray<Counters> = PerCpuArray::with_max_entries(1, 0);
 
+/// IPv4 sources Stage 2 has blocked, keyed by the four address bytes in wire
+/// order. The value is the expiry in CLOCK_MONOTONIC nanoseconds: an entry
+/// drops traffic until then and is ignored afterwards. User space pins this
+/// map under bpffs and is the only writer.
+#[map]
+static BLOCK_V4: HashMap<[u8; 4], u64> = HashMap::with_max_entries(65_536, 0);
+
+/// Packets dropped because their source was in `BLOCK_V4`.
+#[map]
+static BLOCK_DROPS: PerCpuArray<u64> = PerCpuArray::with_max_entries(1, 0);
+
 #[xdp]
 pub fn ingress(ctx: XdpContext) -> u32 {
     // A packet that could not be parsed, or is not headed to a protected
-    // host, is simply not counted. Either way it passes.
-    let _ = observe_ingress(&ctx);
-    xdp_action::XDP_PASS
+    // host, is simply not counted and passes. A counted packet is dropped
+    // when its source is blocked: counting comes first so detection still
+    // sees the traffic it has asked to have dropped.
+    match observe_ingress(&ctx) {
+        Some(source) if is_blocked(&source) => {
+            if let Some(count) = BLOCK_DROPS.get_ptr_mut(0) {
+                unsafe { *count += 1 };
+            }
+            xdp_action::XDP_DROP
+        }
+        _ => xdp_action::XDP_PASS,
+    }
+}
+
+/// True when `source` is an IPv4 address with a live entry in `BLOCK_V4`.
+#[inline(always)]
+fn is_blocked(source: &Addr) -> bool {
+    // IPv4 is stored in its mapped form: ten zero bytes, then 0xffff.
+    let mut zero = 0u8;
+    for i in 0..10 {
+        zero |= source[i];
+    }
+    if zero != 0 || source[10] != 0xff || source[11] != 0xff {
+        return false;
+    }
+    let key = [source[12], source[13], source[14], source[15]];
+    match unsafe { BLOCK_V4.get(&key) } {
+        Some(expiry) => *expiry > unsafe { bpf_ktime_get_ns() },
+        None => false,
+    }
 }
 
 #[classifier]
@@ -623,7 +662,7 @@ fn bump_fingerprint(key: &FingerprintKey) {
     let _ = FINGERPRINT_HIST.insert(key, &next, 0);
 }
 
-fn observe_ingress(ctx: &XdpContext) -> Option<()> {
+fn observe_ingress(ctx: &XdpContext) -> Option<Addr> {
     let start = ctx.data();
     let end = ctx.data_end();
 
@@ -665,7 +704,7 @@ fn observe_ingress(ctx: &XdpContext) -> Option<()> {
         });
     }
 
-    Some(())
+    Some(parsed.source)
 }
 
 fn observe_egress(ctx: &TcContext) -> Option<()> {

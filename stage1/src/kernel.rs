@@ -24,6 +24,8 @@ use crate::VictimTargets;
 /// Where the object is installed by default. Overridable so a development
 /// build can point at the one in the build directory.
 pub const DEFAULT_OBJECT_PATH: &str = "/usr/local/lib/ddos_stage1/ddos-stage1.o";
+/// Where the block map is pinned for Stage 2.
+pub const BLOCK_PIN_DIR: &str = "/sys/fs/bpf/flod";
 
 /// Defaults matching the compiled object, sized for a modest gateway.
 pub const DEFAULT_MAX_SOURCES: u32 = 65_536;
@@ -335,6 +337,7 @@ impl KernelCapture {
         Self::populate_targets(&mut ebpf, targets)?;
         Self::populate_excluded(&mut ebpf, exclude_ips)?;
         Self::populate_sketch(&mut ebpf, sizes)?;
+        Self::pin_block_maps(&ebpf);
 
         // XDP first. A driver without native support falls back to the generic
         // hook, which is slower but still correct, so this is worth trying
@@ -509,6 +512,31 @@ impl KernelCapture {
 
     /// Give the source sketch its row seeds, width and promotion bar. The seeds
     /// are random per run so an attacker cannot aim sources at one cell.
+    /// Pin the block map and its drop counter under bpffs, in a directory only
+    /// root can use, so Stage 2 can block sources at XDP. Failure is a
+    /// warning: detection and the netfilter backends do not depend on it.
+    fn pin_block_maps(ebpf: &Ebpf) {
+        use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
+        let dir = std::path::Path::new(BLOCK_PIN_DIR);
+        if let Err(e) = std::fs::DirBuilder::new().mode(0o700).recursive(true).create(dir) {
+            warn!("Kernel: cannot create {BLOCK_PIN_DIR} ({e}); XDP blocking is unavailable.");
+            return;
+        }
+        let _ = std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700));
+        for (name, file) in [("BLOCK_V4", "block_v4"), ("BLOCK_DROPS", "block_drops")] {
+            let path = dir.join(file);
+            // A pin left by an earlier run points at that run's map.
+            let _ = std::fs::remove_file(&path);
+            match ebpf.map(name) {
+                Some(map) => match map.pin(&path) {
+                    Ok(()) => info!("Kernel: pinned {name} at {}", path.display()),
+                    Err(e) => warn!("Kernel: could not pin {name}: {}", error_chain(&e)),
+                },
+                None => warn!("Kernel: object has no '{name}' map; rebuild it for XDP blocking."),
+            }
+        }
+    }
+
     fn populate_sketch(ebpf: &mut Ebpf, sizes: MapSizes) -> Result<(), String> {
         use std::hash::BuildHasher;
         let hasher = std::collections::hash_map::RandomState::new();

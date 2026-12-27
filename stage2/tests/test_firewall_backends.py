@@ -428,6 +428,18 @@ class XdpBackendTests(unittest.TestCase):
             members = XdpBackend().members(KIND_BLOCK)
         self.assertEqual(members, [{"ip": "198.51.100.7", "remaining_seconds": 90}])
 
+    def test_a_replaced_map_after_a_sensor_restart_counts_as_a_lost_hook(self):
+        backend = XdpBackend()
+        with mock.patch.object(XdpBackend, "_identity", side_effect=[11, 11, 12, 12]):
+            self.assertTrue(backend._setup())
+            self.assertFalse(backend._hooks_ok())
+
+    def test_an_unchanged_map_is_a_healthy_hook(self):
+        backend = XdpBackend()
+        with mock.patch.object(XdpBackend, "_identity", return_value=11):
+            backend._setup()
+            self.assertTrue(backend._hooks_ok())
+
     def test_without_a_pinned_map_it_is_not_usable(self):
         with mock.patch("firewall_xdp.tool_present", return_value=True), \
                 mock.patch("firewall_xdp.os.path.exists", return_value=False):

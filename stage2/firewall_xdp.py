@@ -54,11 +54,20 @@ class XdpBackend(FirewallBackend):
     def _path(self):
         return os.path.join(MAP_DIR, BLOCK_MAP)
 
+    def _identity(self):
+        try:
+            return os.stat(self._path).st_ino
+        except OSError:
+            return None
+
     def _setup(self):
-        return os.path.exists(self._path)
+        self._pinned = self._identity()
+        return self._pinned is not None
 
     def _hooks_ok(self):
-        return os.path.exists(self._path)
+        # A sensor restart pins a new, empty map at the same path, so a
+        # changed identity means the blocks have to be written again.
+        return self._identity() is not None and self._identity() == getattr(self, "_pinned", None)
 
     def _add(self, kind, ips, duration):
         expiry = monotonic_ns() + int(duration) * 1_000_000_000
