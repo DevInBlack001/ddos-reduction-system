@@ -213,10 +213,23 @@ poisoning happens before the hash. Each milestone adds its own
   update. The loss ratio is on the wire (version 3) and the dashboard. See
   [detection.md](detection.md#receive-path-loss). Validated live on the gateway
   on 24 Dec 2026 (`scripts/validate_v12_loss.sh`, 8 of 8) and released in 2.2.0.
-- **V14, firewall backend abstraction.** Detects and uses whatever ruleset
-  (`iptables` or `nftables`) actually manages the host, with an XDP-based
-  blocking path as a third, conditional option when the kernel capture
-  backend is active. Not started.
+- **V14, firewall backend abstraction.** Detects the firewall that actually
+  manages the host and enforces through it. Today enforcement is hardwired to
+  `ipset` plus `iptables`. Backends planned, in the order they are built:
+  `nftables` (native sets with timeouts), `iptables` with `ipset` (the current
+  path, kept), `iptables-nft` (the compatibility layer, detected so the right
+  tool is called), `firewalld` (rich rules and its own ipsets), `ufw` (a front
+  end for iptables or nftables) and an XDP block path as a conditional extra
+  when the kernel capture backend is active. Others to consider after these:
+  Shorewall, CSF/APF and Cilium or other eBPF dataplanes. `pf` and `ipfw` are
+  BSD only and out of scope. Two constraints shape the design. First, a
+  front end such as `ufw` or `firewalld` rewrites or reloads its own ruleset
+  and can drop rules added behind its back, so FLOD hooks in through the
+  front end's own supported mechanism, or through a separate table or chain it
+  does not manage, and re-checks the hook after a reload. Second, detection
+  reports what it found and what it chose, and a host with several active
+  managers needs an explicit operator choice rather than a guess. Each
+  backend gets a validation script on the gateway. Not started.
 - **V15, multi interface aggregation.** Aggregates traffic statistics
   across several parallel ingress uplinks. Blocked on a multi-uplink
   topology to validate against.
