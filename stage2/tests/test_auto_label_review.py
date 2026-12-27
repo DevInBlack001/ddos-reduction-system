@@ -283,7 +283,7 @@ class TrimDdosClassTests(AutoLabelReviewTestCase):
         )
         _write_csv(self.training_path, auto_label.BASE_CSV_HEADER, rows)
 
-        result = auto_label_review.trim_ddos_class()
+        result = auto_label_review.trim_ddos_class(confirm=True)
 
         self.assertEqual(result["cap"], 3)
         self.assertGreater(result["dropped"], 0)
@@ -315,13 +315,54 @@ class TrimDdosClassTests(AutoLabelReviewTestCase):
         )
         _write_csv(self.training_path, auto_label.BASE_CSV_HEADER, rows)
 
-        auto_label_review.trim_ddos_class()
+        auto_label_review.trim_ddos_class(confirm=True)
 
         _, kept = _read_csv(self.training_path)
-        kept_ts = {row[auto_label.TIMESTAMP_COL] for row in kept if row[auto_label.BASE_CSV_HEADER.index("label")] == "2"}
+        kept_ts ={row[auto_label.TIMESTAMP_COL] for row in kept if row[auto_label.BASE_CSV_HEADER.index("label")] == "2"}
         # The 2-row session (3000, 3001) is either entirely present or
         # entirely absent, never just one of the two.
         self.assertEqual("3000" in kept_ts, "3001" in kept_ts)
+
+    def _write_over_cap_csv(self):
+        ddos_rows = []
+        for group_start, size in [(3000, 2), (3100, 3), (3200, 2)]:
+            for i in range(size):
+                ddos_rows.append(self._row(timestamp=str(group_start + i), label="2"))
+        rows = (
+            [self._row(timestamp=str(1000 + i), label="0") for i in range(3)]
+            + [self._row(timestamp=str(2000 + i), label="1") for i in range(3)]
+            + ddos_rows
+        )
+        _write_csv(self.training_path, auto_label.BASE_CSV_HEADER, rows)
+        return rows
+
+    def test_writes_nothing_without_confirmation(self):
+        config.TRAINING_CSV_PATH = self.training_path
+        rows = self._write_over_cap_csv()
+        with self.assertRaises(HTTPException) as ctx:
+            auto_label_review.trim_ddos_class()
+        self.assertEqual(ctx.exception.status_code, 409)
+        _, after = _read_csv(self.training_path)
+        self.assertEqual(len(after), len(rows))
+
+    def test_preview_lists_what_a_trim_would_drop_and_changes_nothing(self):
+        config.TRAINING_CSV_PATH = self.training_path
+        rows = self._write_over_cap_csv()
+        preview = auto_label_review.trim_ddos_preview()
+        self.assertGreater(preview["dropped_rows"], 0)
+        self.assertEqual(preview["cap"], 3)
+        _, after = _read_csv(self.training_path)
+        self.assertEqual(len(after), len(rows))
+
+    def test_a_confirmed_trim_leaves_a_backup_with_the_original_rows(self):
+        import glob
+        config.TRAINING_CSV_PATH = self.training_path
+        rows = self._write_over_cap_csv()
+        result = auto_label_review.trim_ddos_class(confirm=True)
+        self.addCleanup(unlink, result["backup"])
+        _, backed_up = _read_csv(result["backup"])
+        self.assertEqual(len(backed_up), len(rows))
+        self.assertEqual(len(glob.glob(self.training_path + ".pre-trim-*.bak")), 1)
 
     def test_reports_nothing_dropped_when_already_under_the_cap(self):
         config.TRAINING_CSV_PATH = self.training_path

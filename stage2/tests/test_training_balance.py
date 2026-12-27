@@ -4,7 +4,7 @@ Auto Label page."""
 
 import unittest
 
-from training_balance import trim_ddos_sessions
+from training_balance import plan_ddos_trim, trim_ddos_sessions
 
 
 def _row(timestamp, label):
@@ -42,7 +42,7 @@ class TrimDdosSessionsTests(unittest.TestCase):
     def test_resulting_ddos_count_never_exceeds_the_cap(self):
         rows = [_row(str(i), "0") for i in range(5)] + \
                [_row(str(1000 + i), "1") for i in range(5)] + \
-               [_row(str(2000 + i), "2") for i in range(50)]
+               [_row(str(2000 + s * 100 + i), "2") for s in range(10) for i in range(5)]
         kept, dropped, cap = trim_ddos_sessions(rows)
         kept_ddos = [r for r in kept if r[-1] == "2"]
         self.assertLessEqual(len(kept_ddos), cap)
@@ -68,9 +68,8 @@ class TrimDdosSessionsTests(unittest.TestCase):
 
     def test_a_gap_under_30_seconds_does_not_start_a_new_session(self):
         # One DDoS session of 10 rows, 5 seconds apart throughout (well
-        # under the 30s boundary): with a cap smaller than 10, the whole
-        # session cannot fit, so every DDoS row is dropped, not a
-        # partial slice of it.
+        # under the 30s boundary). It stays whole, and it is the only
+        # session, so the trim leaves it in place.
         rows = (
             [_row(str(i), "0") for i in range(2)]
             + [_row(str(1000 + i), "1") for i in range(2)]
@@ -78,11 +77,50 @@ class TrimDdosSessionsTests(unittest.TestCase):
         )
         kept, dropped, cap = trim_ddos_sessions(rows)
         self.assertEqual(cap, 2)
-        kept_ddos = [r for r in kept if r[-1] == "2"]
-        self.assertEqual(len(kept_ddos), 0)
-        self.assertEqual(dropped, 10)
+        self.assertEqual(len([r for r in kept if r[-1] == "2"]), 10)
+        self.assertEqual(dropped, 0)
 
-    def test_result_is_reproducible_for_the_same_seed(self):
+    def test_the_last_ddos_session_is_never_dropped(self):
+        rows = (
+            [_row(str(i), "0") for i in range(2)]
+            + [_row(str(1000 + i), "1") for i in range(2)]
+            + [_row(str(2000 + i), "2") for i in range(5)]
+            + [_row(str(2100 + i), "2") for i in range(5)]
+        )
+        kept, _, cap = trim_ddos_sessions(rows)
+        self.assertEqual(cap, 2)
+        self.assertEqual(len([r for r in kept if r[-1] == "2"]), 5)
+
+    def test_the_most_redundant_session_goes_before_an_unusual_one(self):
+        def ddos(start, rate):
+            return [["0.9", str(rate), "0.9", "20.0", "0.1", "7.1", "1.0", "0.1",
+                     "0.9", "0.1", "0.1", str(start + i), "2"] for i in range(3)]
+
+        rows = (
+            [_row(str(i), "0") for i in range(6)]
+            + [_row(str(1000 + i), "1") for i in range(6)]
+            + ddos(2000, 100.0)
+            + ddos(2100, 101.0)
+            + ddos(2200, 50000.0)
+        )
+        kept, dropped, cap = trim_ddos_sessions(rows)
+        self.assertEqual(cap, 6)
+        self.assertEqual(dropped, 3)
+        kept_rates = {r[1] for r in kept if r[-1] == "2"}
+        self.assertIn("50000.0", kept_rates)
+
+    def test_the_plan_lists_each_dropped_session_with_its_row_count(self):
+        rows = (
+            [_row(str(i), "0") for i in range(3)]
+            + [_row(str(1000 + i), "1") for i in range(3)]
+            + [_row(str(2000 + i), "2") for i in range(3)]
+            + [_row(str(2100 + i), "2") for i in range(3)]
+        )
+        plan, _ = plan_ddos_trim(rows)
+        self.assertEqual(len(plan["sessions"]), 1)
+        self.assertEqual(plan["sessions"][0]["rows"], 3)
+
+    def test_the_same_rows_give_the_same_result_every_time(self):
         rows = (
             [_row(str(i), "0") for i in range(3)]
             + [_row(str(1000 + i), "1") for i in range(3)]
@@ -90,8 +128,8 @@ class TrimDdosSessionsTests(unittest.TestCase):
             + [_row(str(2100 + i), "2") for i in range(3)]
             + [_row(str(2200 + i), "2") for i in range(3)]
         )
-        kept_a, _, _ = trim_ddos_sessions(rows, seed=7)
-        kept_b, _, _ = trim_ddos_sessions(rows, seed=7)
+        kept_a, _, _ = trim_ddos_sessions(rows)
+        kept_b, _, _ = trim_ddos_sessions(rows)
         self.assertEqual(kept_a, kept_b)
 
 

@@ -333,8 +333,27 @@
         }
 
         async function trimDdos() {
-            if (!confirm('Cap the training CSV\'s DDoS rows at the smaller of Normal/Flash Crowd, dropping whole DDoS sessions? This edits the training CSV directly and cannot be undone from here. Run this after a merge, before the next retrain.')) return;
-            await runAction('/api/auto-label/trim-ddos', 'dropped');
+            let preview;
+            try {
+                const res = await fetch('/api/auto-label/trim-preview');
+                preview = await res.json();
+                if (!res.ok) { alert(preview.detail || 'Could not preview the trim.'); return; }
+            } catch (err) {
+                alert('Could not preview the trim.');
+                return;
+            }
+            if (!preview.dropped_sessions) {
+                alert('DDoS rows (' + preview.ddos_rows + ') are already at or under the cap (' + preview.cap + '). Nothing to trim.');
+                return;
+            }
+            const oldest = preview.sessions.slice(0, 3).map(function (s) {
+                return new Date(s.start * 1000).toLocaleString() + ' (' + s.rows + ' rows)';
+            }).join(', ');
+            if (!confirm('This drops ' + preview.dropped_sessions + ' DDoS session(s), ' + preview.dropped_rows
+                + ' rows, leaving ' + preview.kept_ddos_rows + ' against a cap of ' + preview.cap
+                + '. The sessions most like another DDoS session go first, e.g. ' + oldest
+                + '. The training CSV is copied to a dated backup beside it before it is changed.')) return;
+            await runAction('/api/auto-label/trim-ddos?confirm=true', 'dropped');
         }
 
         function showMergeWarnings(warnings) {

@@ -23,7 +23,7 @@ from auth import get_session_username
 import training_screens
 from auto_label import BASE_CSV_HEADER, _read_rows, _read_training_csv, _rewrite_csv
 from storage import _atomic_write
-from training_balance import trim_ddos_sessions
+from training_balance import plan_ddos_trim, trim_ddos_sessions
 
 router = APIRouter()
 
@@ -263,15 +263,10 @@ def discard_staged_rows():
     return {"discarded": discarded_count}
 
 
-@router.post("/api/auto-label/trim-ddos")
-def trim_ddos_class():
-    """Caps config.TRAINING_CSV_PATH's DDoS (label 2) row count at the
-    smaller of its Normal and Flash Crowd row counts, dropping whole
-    DDoS sessions (never individual rows out of one, see
-    training_balance.py). A deliberate, operator-clicked action, the
-    same as Merge itself, never run automatically as part of a merge:
-    this project's own convention is that training data changes are
-    deliberate steps, not a hidden side effect."""
+TRIM_PREVIEW_SESSION_LIMIT = 50
+
+
+def _load_training_rows_for_trim():
     if not config.TRAINING_CSV_PATH:
         raise HTTPException(
             status_code=400,
@@ -279,21 +274,56 @@ def trim_ddos_class():
                    "--training-csv value install.sh/update.sh take for the "
                    "retrain timer) before trimming from the dashboard.",
         )
-
     header, rows = _read_training_csv(config.TRAINING_CSV_PATH)
     if header is None or not rows:
         raise HTTPException(status_code=400, detail="Training CSV is empty or missing, nothing to trim.")
+    return header, rows
+
+
+@router.get("/api/auto-label/trim-preview")
+def trim_ddos_preview():
+    """What a trim would drop, without changing the training CSV."""
+    _, rows = _load_training_rows_for_trim()
+    plan, _tagged = plan_ddos_trim(rows)
+    return {
+        "cap": plan["cap"],
+        "ddos_rows": plan["ddos_rows"],
+        "kept_ddos_rows": plan.get("kept_ddos_rows", plan["ddos_rows"]),
+        "dropped_sessions": len(plan["sessions"]),
+        "dropped_rows": plan["ddos_rows"] - plan.get("kept_ddos_rows", plan["ddos_rows"]),
+        "sessions": plan["sessions"][:TRIM_PREVIEW_SESSION_LIMIT],
+    }
+
+
+@router.post("/api/auto-label/trim-ddos")
+def trim_ddos_class(confirm: bool = False):
+    """Caps config.TRAINING_CSV_PATH's DDoS (label 2) row count at the
+    smaller of its Normal and Flash Crowd row counts, dropping whole
+    DDoS sessions, the most redundant first (see training_balance.py).
+    A deliberate, operator-clicked action, the same as Merge itself, never
+    run automatically as part of a merge. It writes nothing unless confirm is
+    true, and copies the file to a dated backup beside it first."""
+    header, rows = _load_training_rows_for_trim()
 
     trimmed, dropped, cap = trim_ddos_sessions(rows)
     if dropped == 0:
         return {"dropped": 0, "cap": cap, "message": "DDoS is already at or under the cap, nothing trimmed."}
+    if not confirm:
+        raise HTTPException(
+            status_code=409,
+            detail=f"This would drop {dropped} DDoS row(s). Review GET /api/auto-label/trim-preview, "
+                   "then repeat the request with confirm=true.",
+        )
 
+    backup = f"{config.TRAINING_CSV_PATH}.pre-trim-{time.strftime('%Y%m%d-%H%M%S')}.bak"
+    _atomic_write(backup, lambda f: _write_csv(f, header, rows))
     _rewrite_csv(config.TRAINING_CSV_PATH, header, trimmed)
     logging.warning(
         f"[+] Dashboard trim: {dropped} DDoS row(s) dropped as whole sessions from "
-        f"{config.TRAINING_CSV_PATH}, capped at {cap} (the smaller of Normal/Flash Crowd)."
+        f"{config.TRAINING_CSV_PATH}, capped at {cap} (the smaller of Normal/Flash Crowd). "
+        f"Backup at {backup}."
     )
-    return {"dropped": dropped, "cap": cap, "remaining_rows": len(trimmed)}
+    return {"dropped": dropped, "cap": cap, "remaining_rows": len(trimmed), "backup": backup}
 
 
 STAGE_RANGE_ROW_LIMIT = 5000
