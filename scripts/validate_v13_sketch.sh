@@ -12,7 +12,8 @@
 #   1. Kernel backend, default map sizes: the exact table holds every source.
 #   2. Kernel backend with --max-sources 8: most sources go to the sketch.
 #   3. libpcap backend, default sizes.
-#   4. libpcap backend with --max-sources 8.
+#   4. libpcap backend with --max-sources 2 (its table is per protected host).
+#   5. Kernel backend, --max-sources 4096, forged source per packet (hping3).
 #
 # Checks, each PASS or FAIL:
 #   1. The sensor loads the object with the sketch maps (verifier accepts it).
@@ -24,7 +25,10 @@
 #   5. The same holds on the libpcap backend.
 #   6. The sketch is used: the debug line about summarised sources appears with
 #      --max-sources 8 and does not appear with the default sizes.
-#   7. Stage 2 accepts the frames (no refused frame in its log).
+#   7. A flood with a forged source per packet overflows a 4,096 entry table,
+#      and the sensor keeps producing windows with entropy of at least 0.9, no
+#      loss and a bounded source count.
+#   8. Stage 2 accepts the frames (no refused frame in its log).
 #
 # The service is started again when the script ends.
 #
@@ -78,7 +82,22 @@ run() {
 run kdefault kernel ""
 run ksmall kernel "--max-sources 8"
 run pdefault pcap ""
-run psmall pcap "--max-sources 8"
+# The libpcap table is per protected host and the kernel table is shared by all
+# of them, so the libpcap run needs a smaller cap to fill it.
+run psmall pcap "--max-sources 2"
+
+# A flood with a forged source per packet. The lab's hping3 floods reach about
+# 18,000 distinct sources per window, so the table is cut to 4,096 to overflow.
+gw "DEPLOY=\$(sed -n 's/^FLOD_DEPLOY_FLAGS=//p' /etc/ddos_stage1/deploy.env)
+    TUNING=\$(sed -n 's/^FLOD_TUNING=//p' /etc/ddos_stage1/tuning.env)
+    cp $WORK/baseline.json $WORK/baseline_kspoof.json
+    RUST_LOG=debug nohup /usr/local/bin/ddos_stage1 --interface enp2s0 --egress-interface enp3s0 \
+        \$DEPLOY \$TUNING --capture-mode kernel --baseline-path $WORK/baseline_kspoof.json \
+        --baseline-ttl-secs 2592000 --max-sources 4096 > $WORK/kspoof.log 2>&1 &
+    sleep 8"
+atk "pkill hping3 2>/dev/null; true"
+atk "timeout $((FLOOD_SECS + 5)) /usr/local/bin/attack_rand_spoof /root/targets.txt $FLOOD_SECS fixed 2 >/dev/null 2>&1; pkill hping3 2>/dev/null; true"
+gw "sleep 3; pkill -x ddos_stage1; sleep 2"
 
 ANALYSIS=$(cat <<'EOF'
 import re, sys, json, statistics
@@ -108,6 +127,17 @@ for name in ("kdefault", "ksmall", "pdefault", "psmall"):
 status = [l for l in open(d + "/ksmall.log", errors="replace") if "Kernel: status" in l]
 srcs = [int(re.search(r"sources=(\d+)", l).group(1)) for l in status]
 res["ksmall_peak_sources"] = max(srcs) if srcs else None
+sp = windows(d + "/kspoof.log")
+spf = flood(sp)
+res["kspoof_windows"] = len(spf)
+res["kspoof_entropy"] = statistics.median(w[1] for w in spf) if spf else None
+res["kspoof_loss"] = statistics.median(w[2] for w in spf) if spf else None
+text = open(d + "/kspoof.log", errors="replace").read()
+res["kspoof_table_full"] = text.count("exact source table is full")
+status = [l for l in text.splitlines() if "Kernel: status" in l]
+srcs = [int(re.search(r"sources=(\d+)", l).group(1)) for l in status]
+res["kspoof_peak_sources"] = max(srcs) if srcs else None
+res["kspoof_status_lines"] = len(status)
 print(json.dumps(res))
 EOF
 )
@@ -140,6 +170,10 @@ sk="$(field ksmall_summarised)"; sd="$(field kdefault_summarised)"; sp="$(field 
 python3 -I -c 'import sys; sys.exit(0 if int(sys.argv[1]) > 0 and int(sys.argv[2]) == 0 and int(sys.argv[3]) > 0 else 1)' "$sk" "$sd" "$sp"
 result "The sketch is used only when the table is full (kernel $sk, default $sd, libpcap $sp windows)" "$?"
 
+sw="$(field kspoof_windows)"; se="$(field kspoof_entropy)"; sl="$(field kspoof_loss)"; speak="$(field kspoof_peak_sources)"; sfull="$(field kspoof_table_full)"
+python3 -I -c 'import sys; w, e, l, p, f = int(sys.argv[1] or 0), float(sys.argv[2] or 0), float(sys.argv[3] or 1), int(sys.argv[4] or 10**9), int(sys.argv[5] or 0); sys.exit(0 if w >= 20 and e >= 0.9 and l < 0.01 and p <= 4096 + 1024 and f > 0 else 1)' "$sw" "$se" "$sl" "$speak" "$sfull"
+result "A forged source per packet overflows a 4,096 entry table and the sensor keeps measuring ($sw windows, entropy $se, loss $sl, peak $speak sources, table full $sfull times)" "$?"
+
 restore
 sleep 8
 refused="$(gw "journalctl -u ddos-stage2 --since '$MARK' --no-pager 2>/dev/null | grep -ci 'refus\|wrong protocol\|unexpected version'" || true)"
@@ -147,4 +181,4 @@ refused="$(gw "journalctl -u ddos-stage2 --since '$MARK' --no-pager 2>/dev/null 
 result "Stage 2 accepts the frames (refused frames in its log: ${refused:-0})" "$?"
 
 echo "$PASS passed, $FAIL failed"
-[ "$FAIL" -eq 0 ] && [ "$PASS" -eq 7 ]
+[ "$FAIL" -eq 0 ] && [ "$PASS" -eq 8 ]

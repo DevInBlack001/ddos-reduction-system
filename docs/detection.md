@@ -474,7 +474,9 @@ measures the loss and uses it in two ways.
 The libpcap backend reads `pcap_stats()` about once a second and takes the
 packets the kernel dropped before user space read them. The kernel backend
 sees every packet at XDP, so its loss is the share of a window's packets
-whose source never reached the source histogram (the histogram was full).
+whose source reached neither the source table nor the V13 sketch. A full source
+table is summarised by the sketch and is no longer loss, so this figure reads
+near zero in a healthy kernel run.
 
 - The window rate is scaled up by `1 / (1 - loss)`, capped by
   `--loss-max-correction` (default 4.0; 1.0 turns the correction off).
@@ -494,6 +496,23 @@ Both defaults are starting points, not measured optima. The loss share travels
 to Stage 2 as `loss_ratio` (wire version 3), appears on the dashboard as
 Receive Loss, and is logged per window at debug level as `loss=`. It is not a
 classifier feature.
+
+## Source Counting Under a Wide Flood
+
+Source address entropy and the dominant source both come from counting packets
+per source, and the source is attacker controlled. Stage 1 counts sources
+exactly up to `--max-sources` (per protected host on libpcap, shared on the
+kernel backend). Past that, sources go to a Count-Min Sketch with random row
+seeds. A source whose sketch estimate reaches `--sketch-promote-packets`
+(default 64) and clears the sketch's own collision noise is promoted to an exact
+heavy set (1,024 entries), so a dominant source is still found after the table
+fills. The remainder is a packet total and an estimate of its distinct sources,
+and entropy treats it as spread evenly, the highest entropy that tail could
+contribute. The thresholds and widths are starting points, not measured optima
+(`--sketch-width`, `--sketch-promote-packets`). In the simulated lab environment
+a flood over a deliberately small table read within 0.01 of the entropy the
+exact count gave (see `scripts/validate_v13_sketch.sh`). The design and the map
+layout are in [architecture.md](architecture.md).
 
 ## Baseline Persistence
 

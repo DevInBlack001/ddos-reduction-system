@@ -185,6 +185,10 @@ described in [detection.md](detection.md). The programs only accumulate:
 | `EXCLUDED` | Addresses carved out of `PROTECTED`, e.g. the gateway itself | 1024 | `--max-protected-hosts` |
 | `COUNTERS` | Per host packet and protocol counts | 256 | `--max-protected-hosts` |
 | `SOURCES` | Per host, per source counts, which entropy is computed from | 65536 | `--max-sources` |
+| `SKETCH` | V13: Count-Min Sketch (4 rows) for sources the exact table has no room for | 4 x 8192 cells | `--sketch-width` |
+| `SKETCH_SEEDS`, `SKETCH_CONF` | V13: random row seeds, row width, promotion bar and window epoch | 4 and 3 | fixed |
+| `HEAVY` | V13: sources the sketch promoted, counted exactly from then on | 1024 | fixed |
+| `SOURCE_TAIL`, `TAIL_BY_VICTIM` | V13: packets summarised by the sketch, total and per host | 1 and 256 | `--max-protected-hosts` |
 | `FLOWS` | The flow table behind the network map | 8192 | `--max-flows` |
 | `PORT_HIST` | V7: per host, per source port counts, source port entropy | 262144 | `--max-port-entries` |
 | `TTL_HIST` | V7: per host, per TTL / hop limit counts, TTL variance | 256 per protected host | `--max-protected-hosts` |
@@ -205,8 +209,28 @@ on the wire.
 is: their keys come from packet headers, so a randomized source flood would
 otherwise try to allocate an entry per packet. The bound is a defence against
 unbounded allocation, not a claim about how much traffic is normal, which is
-why raising it is a flag rather than a rebuild. Raising it buys accuracy under
-a wider flood; it does not remove the exposure.
+why raising it is a flag rather than a rebuild.
+
+**Source counting past the bound (V13).** Sources are counted exactly while
+`SOURCES` has room. A source that finds it full goes to a Count-Min Sketch whose
+four rows use random seeds drawn when the sensor starts, so an attacker cannot
+aim sources at one cell. When the sketch estimate for a source reaches
+`--sketch-promote-packets` and clears the average collision load of the sketch,
+the source moves to `HEAVY` and is counted exactly from then on, starting from
+the estimate. Every other packet adds to a tail total and, through the number of
+occupied sketch cells, to an estimate of how many distinct sources sent it
+(linear counting). User space reads entropy over the exact and heavy counts plus
+a tail spread evenly over the estimated distinct sources, which is the highest
+entropy that tail can contribute, so a flood is never read as more concentrated
+than it is. Sketch cells carry the window epoch, so a drain starts a new window
+by writing one value and never clears the array. The libpcap backend uses the
+same structure in user space (`stage1/src/sketch.rs`), per protected host, with
+`--max-sources` as the exact table size. The kernel table is shared by all
+protected hosts, and the libpcap table is per host.
+
+A full exact table is not packet loss: the sketched tail counts as seen, so the
+V12 loss figure is no longer raised by a wide source flood. Memory stays bounded
+by the map sizes above.
 
 Build it with `scripts/build-ebpf.sh`. It needs a nightly toolchain and
 bpf-linker, both of which `scripts/install.sh` sets up by detecting the LLVM
@@ -313,11 +337,10 @@ above come from code that only the pcap backend runs:
 | `errors` | Map reads that failed |
 
 `sources` is the one to watch. Its key is attacker controlled, so a randomized
-source flood fills the map, after which entropy is computed from a partial view
-of the sources and reads higher than it should. Memory stays bounded, which is
-the important part, but the measurement degrades quietly. A separate warning
-fires when the map is full rather than leaving that to be inferred from the
-percentage.
+source flood fills the exact table. From V13 the sources past it are summarised
+by the sketch and their entropy is estimated, so the reading stays close to the
+exact one (see `scripts/validate_v13_sketch.sh`). An informational line is
+logged when the table is full, and `--max-sources` buys more exact counts.
 
 ## Egress Measurement
 

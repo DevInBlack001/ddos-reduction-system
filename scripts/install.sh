@@ -201,6 +201,12 @@ if [[ -n "$TRAINING_CSV" ]]; then
     fi
 fi
 
+# The tests set this to stop after the argument checks, so they never change a
+# host even when run as root.
+if [[ "${FLOD_ARGS_CHECK_ONLY:-}" == 1 ]]; then
+    exit 0
+fi
+
 # ── Root check ────────────────────────────────────────────────────────────────
 if [[ $EUID -ne 0 ]]; then
     error "This script must be run as root. Try: sudo bash $0"

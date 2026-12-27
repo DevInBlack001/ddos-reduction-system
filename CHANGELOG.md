@@ -6,6 +6,27 @@ Notable changes to the FLOD System, starting from this file's introduction at
 in this repository's own contribution conventions: a patch bump is a fix, a
 minor bump adds a feature, milestones are numbered separately from tags.
 
+## 2.7.0, 2026-12-27
+
+### Added
+
+- V13, attacker resistant source counting. Past `--max-sources`, sources go to a
+  Count-Min Sketch (random row seeds) and promoted heavy sources to an exact set,
+  on the kernel backend (eBPF maps `SKETCH`, `HEAVY`, `SOURCE_TAIL`,
+  `TAIL_BY_VICTIM`) and the libpcap backend (`stage1/src/sketch.rs`). Entropy reads
+  the exact counts plus the estimated tail, and the dominant source is still found
+  after the table fills. New flags `--sketch-width` and `--sketch-promote-packets`.
+- `scripts/validate_v13_sketch.sh`.
+
+### Changed
+
+- A full kernel source table is no longer reported as receive path loss (V12), since
+  the sketch summarises the sources past it. `scripts/validate_v12_loss.sh` now uses
+  real libpcap drops for its loss checks.
+- `--max-sources` also bounds the libpcap backend, per protected host. Its default is
+  unchanged, so no existing deployment needs a flag.
+- The libpcap backend no longer keeps an unbounded per source map for the window.
+
 ## 2.6.0, 2026-12-25
 
 ### Added

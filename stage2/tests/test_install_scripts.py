@@ -10,14 +10,17 @@ SCRIPTS = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "s
 
 
 def run(script, *args, cwd=None):
+    # FLOD_ARGS_CHECK_ONLY stops the script after its argument checks, so the
+    # tests change nothing on the host even when they run as root.
+    env = dict(os.environ, FLOD_ARGS_CHECK_ONLY="1")
     return subprocess.run(["bash", os.path.join(SCRIPTS, script), *args], capture_output=True, text=True,
-                          timeout=60, cwd=cwd)
+                          timeout=60, cwd=cwd, env=env)
 
 
 class InstallerInputTests(unittest.TestCase):
     """Values written into root run systemd units are checked before anything
-    else happens. These run without root, so they only reach the argument
-    checks, which come before the root check."""
+    else happens. The scripts stop after the argument checks when
+    FLOD_ARGS_CHECK_ONLY is set, which `run` sets."""
 
     def setUp(self):
         self.dir = tempfile.mkdtemp()

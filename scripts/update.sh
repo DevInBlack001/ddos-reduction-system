@@ -119,6 +119,12 @@ if [[ -n "$TRAINING_CSV" ]]; then
     fi
 fi
 
+# The tests set this to stop after the argument checks, so they never change a
+# host even when run as root.
+if [[ "${FLOD_ARGS_CHECK_ONLY:-}" == 1 ]]; then
+    exit 0
+fi
+
 # ── Root check ────────────────────────────────────────────────────────────────
 if [[ $EUID -ne 0 ]]; then
     error "This script must be run as root. Try: sudo bash $0"
@@ -129,6 +135,21 @@ info "════════════════════════�
 info "  FLOD System | Stage 1 and 2 Updater       "
 info "═══════════════════════════════════════════════════════"
 echo ""
+
+# =============================================================================
+# Free space check
+# =============================================================================
+# A full disk stops the build and the venv install halfway and leaves the
+# services unable to start, so this refuses to begin before anything is stopped.
+# The default is a starting point, not a measured minimum.
+MIN_FREE_MB="${FLOD_UPDATE_MIN_FREE_MB:-1500}"
+for check_dir in "$PROJECT_DIR" "$STAGE2_STATE_DIR"; do
+    [[ -d "$check_dir" ]] || continue
+    free_mb="$(df -Pm "$check_dir" 2>/dev/null | awk 'NR==2 {print $4}')"
+    if [[ -n "$free_mb" && "$free_mb" -lt "$MIN_FREE_MB" ]]; then
+        error "Only ${free_mb} MB free on the filesystem holding $check_dir (need $MIN_FREE_MB MB). Free some space, or set FLOD_UPDATE_MIN_FREE_MB lower."
+    fi
+done
 
 # =============================================================================
 # Stop the running services (if systemd is available and services exist)
@@ -151,6 +172,14 @@ if command -v systemctl &>/dev/null; then
     fi
 else
     warn "systemctl not found; skipping service stop."
+fi
+
+# Both services are started again at the end of every update, including one
+# that was already stopped when the update began, so an update never needs a
+# manual start. Only units that are installed count.
+if command -v systemctl &>/dev/null; then
+    systemctl cat "$SERVICE_NAME" &>/dev/null && SERVICE1_WAS_ACTIVE=true
+    systemctl cat "$SERVICE2_NAME" &>/dev/null && SERVICE2_WAS_ACTIVE=true
 fi
 
 # A failure after the stop would leave the gateway unprotected, so bring back
@@ -494,6 +523,12 @@ info "Replacing binary at $INSTALL_DIR/$BINARY_NAME..."
 # This avoids a race window where the binary is partially written.
 TMP_BINARY="$(mktemp --tmpdir="$INSTALL_DIR" "$BINARY_NAME.XXXXXX")"
 install -m 755 "$BINARY_PATH" "$TMP_BINARY"
+# Kept so a failed eBPF rebuild can put the matching binary back.
+PREVIOUS_BINARY=""
+if [[ -f "$INSTALL_DIR/$BINARY_NAME" ]]; then
+    PREVIOUS_BINARY="$INSTALL_DIR/$BINARY_NAME.previous"
+    cp -p "$INSTALL_DIR/$BINARY_NAME" "$PREVIOUS_BINARY"
+fi
 mv -f "$TMP_BINARY" "$INSTALL_DIR/$BINARY_NAME"
 success "Binary updated: $INSTALL_DIR/$BINARY_NAME"
 
@@ -510,13 +545,21 @@ if [[ -f "$BPF_OBJECT_DIR/ddos-stage1.o" ]]; then
         install -o root -g root -m 644 "$EBPF_OBJ" "$BPF_OBJECT_DIR/ddos-stage1.o"
         success "eBPF object updated."
     else
-        # Leaving the old object in place would silently run the previous
-        # version against a new binary, so say so loudly.
-        warn "eBPF rebuild FAILED. The installed object is now older than the"
-        warn "binary. Run scripts/build-stage1.sh for the reason, or start"
-        warn "with --capture-mode pcap until it is fixed."
+        # A new binary against the old object can refuse to start (it expects
+        # maps the old object lacks), so the previous binary goes back and
+        # the pair stays consistent.
+        warn "eBPF rebuild FAILED. Run scripts/build-stage1.sh for the reason."
+        if [[ -n "$PREVIOUS_BINARY" && -f "$PREVIOUS_BINARY" ]]; then
+            mv -f "$PREVIOUS_BINARY" "$INSTALL_DIR/$BINARY_NAME"
+            warn "The previous sensor binary was put back, so it still matches the"
+            warn "installed object. The rest of the update is applied."
+        else
+            warn "There was no previous binary to put back. Start with"
+            warn "--capture-mode pcap until the object builds."
+        fi
     fi
 fi
+[[ -n "${PREVIOUS_BINARY:-}" ]] && rm -f "$PREVIOUS_BINARY"
 
 # =============================================================================
 # Reapply CAP_NET_RAW capability
