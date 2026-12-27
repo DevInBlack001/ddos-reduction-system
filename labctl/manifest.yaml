@@ -243,6 +243,14 @@ entries:
     command: scripts/validate_victim_limit.sh
     needs: [gateway, attacker, crowd]
     dangerous: true
+  - id: validate-single-ttl-spoof
+    title: Validate forged flood detection with one TTL
+    description: Flood a warmed up target with forged sources that all share one TTL and TCP window, on each capture backend, and check that most flagged windows get a DDoS verdict.
+    group: validate
+    kind: script
+    command: scripts/validate_single_ttl_spoof.sh
+    needs: [gateway, attacker, crowd]
+    dangerous: true
   - id: validate-training-data-trust
     title: Validate the training data screens
     description: Check that a label swapped or copied batch is caught before a merge.
