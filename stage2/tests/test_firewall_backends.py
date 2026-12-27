@@ -533,6 +533,27 @@ class ManagerFanOutTests(unittest.TestCase):
         self.assertEqual(report["active"][0]["name"], "stub")
         self.assertEqual(report["detected"][0]["name"], "stub")
 
+    def test_the_xdp_map_joins_once_the_sensor_has_loaded_it(self):
+        m = self.make(self.Stub())
+        m._request = ("auto", [])
+        with mock.patch.object(XdpBackend, "detect", return_value=det("xdp", True, extra=True)), \
+                mock.patch.object(XdpBackend, "setup", return_value=True):
+            self.assertEqual(m._join_late_extras(), ["xdp"])
+            self.assertEqual(m._join_late_extras(), [])
+        self.assertEqual([b.name for b in m._backends], ["stub", "xdp"])
+
+    def test_the_xdp_map_does_not_join_when_the_operator_left_it_out(self):
+        m = self.make(self.Stub())
+        m._request = ("list", ["nftables"])
+        with mock.patch.object(XdpBackend, "detect", return_value=det("xdp", True, extra=True)):
+            self.assertEqual(m._join_late_extras(), [])
+
+    def test_xdp_never_becomes_the_only_backend(self):
+        m = self.make()
+        m._request = ("auto", [])
+        with mock.patch.object(XdpBackend, "detect", return_value=det("xdp", True, extra=True)):
+            self.assertEqual(m._join_late_extras(), [])
+
     def test_an_unconfigured_manager_keeps_the_ipset_path(self):
         self.assertIsInstance(firewall.FirewallManager().active()[0], IpsetBackend)
 

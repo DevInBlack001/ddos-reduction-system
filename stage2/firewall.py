@@ -154,6 +154,7 @@ class FirewallManager:
         self.note = ""
         self.detections = []
         self._warned = set()
+        self._request = ("auto", [])
         self._lock = threading.RLock()
 
     # configuration
@@ -178,6 +179,7 @@ class FirewallManager:
                     mode = "auto"
             self.mode = "ask" if self.pending_choice else mode
             names, self.note = resolve_names(mode, backends, self.detections)
+            self._request = (mode, list(backends))
             if len(active_managers(self.detections)) > 1 and mode == "auto":
                 logging.warning("[Firewall] More than one firewall manager is active "
                                 f"({', '.join(active_managers(self.detections))}); auto picked "
@@ -296,8 +298,33 @@ class FirewallManager:
     def victim_dropped(self, victim_ip):
         return sum(b.victim_dropped(victim_ip) for b in self._supporting("victim"))
 
+    def _join_late_extras(self):
+        """Add an extra backend (the XDP block map) that became usable after
+        startup, for example because the sensor loaded its program after Stage 2
+        came up. Only when the choice in force would have included it."""
+        mode, backends = self._request
+        if not self.configured or not (mode in ("auto", "all") or "xdp" in backends):
+            return []
+        joined = []
+        have = {b.name for b in self._backends}
+        for cls in BACKEND_CLASSES:
+            if cls.name in have or cls.name not in ("xdp",) or not self._backends:
+                continue
+            detection = cls.detect()
+            if not detection.available:
+                continue
+            backend = cls()
+            if backend.setup(config.get_enforcement_config()["ratelimit_hashlimit_pps"]):
+                with self._lock:
+                    self._backends.append(backend)
+                joined.append(cls.name)
+                logging.info(f"[Firewall] {backend.label} became available, now enforcing through it too.")
+        return joined
+
     def reconcile(self):
-        return [b.name for b in self.active() if b.reconcile()]
+        restored = [b.name for b in self.active() if b.reconcile()]
+        self._join_late_extras()
+        return restored
 
     # report
 
