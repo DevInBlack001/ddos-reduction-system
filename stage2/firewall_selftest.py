@@ -19,6 +19,10 @@ import tempfile
 import time
 from unittest import mock
 
+if ("FLOD_STATE_DIR" not in os.environ and os.path.realpath(__file__).startswith("/opt/flod/")
+        and os.path.isdir("/var/lib/flod")):
+    os.environ["FLOD_STATE_DIR"] = "/var/lib/flod"
+
 import firewall
 from firewall_base import KIND_BLOCK, KIND_RATELIMIT, run
 

@@ -243,6 +243,14 @@ entries:
     command: scripts/validate_victim_limit.sh
     needs: [gateway, attacker, crowd]
     dangerous: true
+  - id: validate-firewall-backends
+    title: Validate each firewall backend
+    description: Run the same forged source flood against each firewall backend, one at a time, and compare how fast each enforces, whether forwarded traffic is cut, and whether anything is left after expiry.
+    group: validate
+    kind: script
+    command: scripts/validate_firewall_backends.sh
+    needs: [gateway, attacker, crowd]
+    dangerous: true
   - id: validate-single-ttl-spoof
     title: Validate forged flood detection with one TTL
     description: Flood a warmed up target with forged sources that all share one TTL and TCP window, on each capture backend, and check that most flagged windows get a DDoS verdict.

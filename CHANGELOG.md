@@ -6,6 +6,28 @@ Notable changes to the FLOD System, starting from this file's introduction at
 in this repository's own contribution conventions: a patch bump is a fix, a
 minor bump adds a feature, milestones are numbered separately from tags.
 
+## Unreleased (V14)
+
+### Added
+
+- Firewall backends: `nftables`, `iptables-nft`, `ipset` (legacy tables), `firewalld`
+  and `ufw`, plus an XDP block path that drops blocked sources in the sensor's
+  program. Enforcement used to be fixed to ipset and iptables.
+- Backend selection: `auto` (default), `all`, `ask` or a list, through
+  `firewall_cli.py`, `FLOD_FIREWALL`, `GET` and `POST /api/firewall/backends` and a
+  Firewalls card on the Firewall page.
+- A monitor that restores each backend's hook and entries after a firewall reload or
+  a replaced XDP map.
+- `scripts/pin-block-map.sh`, run by root after each sensor start, to pin the XDP
+  block map where Stage 2 can open it.
+- `scripts/validate_firewall_backends.sh` and its Lab Control entry, and
+  `stage2/firewall_selftest.py` for per backend live checks.
+
+### Changed
+
+- Switching backends empties the old backend's entries and removes its hooks.
+- The benchmark scripts read and empty enforcement state through the firewall CLI.
+
 ## 2.9.1, 2026-12-27
 
 ### Fixed

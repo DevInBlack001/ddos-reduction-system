@@ -293,12 +293,12 @@
                         <div class="threshold-field">
                             <label for="th_block_dur">Block duration (seconds)</label>
                             <input type="number" id="th_block_dur" class="form-input" step="60" min="1" required>
-                            <span class="threshold-hint">ipset entry lifetime before an auto-block self-heals.</span>
+                            <span class="threshold-hint">How long an auto-block lasts before it lifts on its own.</span>
                         </div>
                         <div class="threshold-field">
                             <label for="th_rl_dur">Rate-limit duration (seconds)</label>
                             <input type="number" id="th_rl_dur" class="form-input" step="60" min="1" required>
-                            <span class="threshold-hint">ipset entry lifetime before an auto-rate-limit self-heals.</span>
+                            <span class="threshold-hint">How long an auto rate limit lasts before it lifts on its own.</span>
                         </div>
                         <div class="threshold-field">
                             <label for="th_hashlimit">Rate-limit cap (pps)</label>
@@ -373,9 +373,7 @@
                     blBody.innerHTML = blHtml;
                 }
 
-                // Render rate limits, distinct state from a hard block: same
-                // ipset-backed mechanism, accent color instead of danger so it's
-                // visually clear these IPs are throttled, not dropped.
+                // Rate limits use an accent color so they read as throttled.
                 const rlBody = document.getElementById('ratelimitedTableBody');
                 const ratelimited = data.ratelimited_ips_detail || []; // {ip, remaining_seconds}
                 if (ratelimited.length === 0) {
@@ -490,7 +488,7 @@
                     document.getElementById(fieldId).value = cfg[key];
                 }
                 document.getElementById('ratelimitPanelTitle').innerText =
-                    `Active Rate Limits (ipset: ddos_ratelimit, ${cfg.ratelimit_hashlimit_pps}pps cap)`;
+                    `Active Rate Limits (${cfg.ratelimit_hashlimit_pps}pps cap)`;
             } catch (err) {
                 console.error("Failed to load enforcement config:", err);
             }

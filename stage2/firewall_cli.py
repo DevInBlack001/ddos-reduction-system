@@ -13,7 +13,15 @@ are asked to empty, and work while Stage 2 is stopped.
 """
 
 import json
+import os
 import sys
+
+# On an installed host the service keeps its state under /var/lib/flod through
+# FLOD_STATE_DIR, which only its unit sets. Without it this tool would save the
+# choice where the service never reads it.
+if ("FLOD_STATE_DIR" not in os.environ and os.path.realpath(__file__).startswith("/opt/flod/")
+        and os.path.isdir("/var/lib/flod")):
+    os.environ["FLOD_STATE_DIR"] = "/var/lib/flod"
 
 import firewall
 from firewall_base import KIND_BLOCK, KIND_RATELIMIT
