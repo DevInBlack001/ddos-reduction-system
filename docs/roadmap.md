@@ -116,6 +116,13 @@ works, and the tag follows the merge.
   forged flood, dropped 982,134 packets and cut forwarded traffic by 92%, and a
   paced attack had 33 sources blocked where the earlier gap drew none.
   Released in 2.7.0.
+- **Single TTL forged flood detection, heat map and correlation view.** The models
+  were retrained with 12 more forged source sessions (one TTL and window, and a
+  second attack tool); a source by protected host heat map is on the Traffic page and
+  a feature correlation view on the Auto Label page; the DDoS trim drops the most
+  redundant sessions first, previews and backs up. The single TTL flood drew a verdict
+  on 99.1% (kernel) and 73.3% (libpcap) of flagged windows alone, up from 33.6% and
+  7.0%, one run per backend. Released in 2.9.0.
 - **Lab Control.** A local web console (`labctl/`) that orchestrates the lab
   scripts and VMs. See [labctl.md](labctl.md).
 
@@ -148,14 +155,6 @@ is a build-order estimate, not a ranking of importance. V18 and V19 sit
 last, not because they are the hardest, but because neither has a path to
 validate against yet: V18 needs a second gateway to test federation with,
 V19 needs mirror/SPAN-capable hardware.
-
-Two dashboard additions are planned with the visual redesign of the web
-interface. A source by destination heat map on the traffic page shows which
-sources reach which protected hosts, so a spread across hosts or a focus on one
-is visible at a glance. A feature correlation view belongs on a training and
-review page, not on a live page: it reads the training set and the staged
-captures, so it answers whether a feature adds information before a retrain.
-Each new page also gets its Lab Control entry in the same change.
 
 Four security milestones come first, in this order, except where noted. They separate three properties that are easy to run together: data
 integrity (can someone modify the datasets without detection), model integrity

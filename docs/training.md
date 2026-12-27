@@ -639,6 +639,17 @@ row-by-row selection: reviewing one alert and reviewing all of them is
 the same action, since every pending run points at the same shared
 queue.
 
+The Feature correlation card on the same page shows the Pearson correlation of
+every feature pair in `TRAINING_CSV_PATH`, for all rows or one label, so a
+feature that adds nothing beyond another is visible before a retrain.
+
+Trim DDoS to cap lowers the DDoS rows to the smaller of the Normal and Flash
+Crowd counts by dropping whole sessions, the ones most like another DDoS session
+first, so an unusual attack shape is the last to go. It never drops the last
+session. The button first shows what it would drop and asks for confirmation, and a
+dated backup of the file is written beside it before anything changes.
+`scripts/trim_ddos_class.py` does the same from a terminal, with `--dry-run`.
+
 The staged rows are shown 500 to a page, with Previous and Next buttons
 under the table and a "Rows 1 to 500 of N" line. Paging changes only
 what is displayed. Merge and Discard still apply to every staged row.

@@ -184,6 +184,24 @@ against an independent sum of the raw log. The rule: build test input for
 every format a parser accepts, and treat an impossible value as a bug in the
 reader until shown otherwise.
 
+## A low verdict rate that two models and two tests disagreed about
+
+The 27 Dec benchmark gave a verdict on 33.6% (kernel) and 7.0% (libpcap) of the
+flagged windows of a forged source flood that used one TTL and one TCP window.
+The first reading was that the models lacked such a flood in their training set,
+so 12 more sessions of it (6 with one TTL, 6 from a second attack tool) were
+captured and the models retrained on 133,147 rows. A clean test of the same
+flood on a fresh baseline then scored 99% on the old models as well as the new
+ones, so the retrain alone did not explain the gap. The benchmark's own phase
+sequence, with per host calibration first, gave 99.1% and 73.3% with the new
+models. The old models were not run through that sequence, so what moved the
+figure (the retrain, the calibration, the run) is not separated, and each
+figure is one run per backend. The capture also had a labelling defect: the flood
+runs 150 seconds but only the middle 100 carry label 2, so about 1,040 flood
+windows per capture were labelled Normal and had to be relabelled by rate. The
+rule: a rate from one run is a measurement of that run, so when a fix and a
+changed condition arrive together, say which one was shown to matter.
+
 ## Comparing runs after changing the instrument
 
 Three benchmark reruns in one day each recalibrated the sensor's sigma floors
