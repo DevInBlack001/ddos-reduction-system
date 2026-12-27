@@ -393,7 +393,8 @@ RestrictSUIDSGID=true
 RestrictRealtime=true
 LockPersonality=true
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
-CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_RAW CAP_CHOWN CAP_FOWNER CAP_DAC_OVERRIDE
+# CAP_BPF and CAP_PERFMON let bpftool write the XDP block map the sensor pins.
+CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_RAW CAP_CHOWN CAP_FOWNER CAP_DAC_OVERRIDE CAP_BPF CAP_PERFMON
 Environment="FLOD_STATE_DIR=$STAGE2_STATE_DIR"
 Environment="FLOD_FEATURE_SET=portable"
 Environment="DB_PATH=$STAGE2_STATE_DIR/stage2.db"
@@ -507,6 +508,10 @@ EOF
             info "Skipping the retrain timer: no --training-csv given. Pass one to enable periodic retraining of all three models."
             RETRAIN_TIMER_INSTALLED=false
         fi
+
+        # An earlier build of this change wrote a drop-in for a bpffs pin
+        # directory. Nothing pins any more, so remove it where it was written.
+        rm -f "$SERVICE_DIR/$SERVICE_NAME.service.d/flod-bpf-pin.conf"
 
         systemctl daemon-reload
     fi

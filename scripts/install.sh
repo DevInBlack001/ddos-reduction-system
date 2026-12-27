@@ -867,7 +867,8 @@ RestrictSUIDSGID=true
 RestrictRealtime=true
 LockPersonality=true
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
-CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_RAW CAP_CHOWN CAP_FOWNER CAP_DAC_OVERRIDE
+# CAP_BPF and CAP_PERFMON let bpftool write the XDP block map the sensor pins.
+CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_RAW CAP_CHOWN CAP_FOWNER CAP_DAC_OVERRIDE CAP_BPF CAP_PERFMON
 # Everything mutable (database, JSON config, models, logs, the anomalous
 # traffic review CSV) lives outside $STAGE2_INSTALL_DIR on purpose: see
 # config.py's FLOD_STATE_DIR comment. DB_PATH is set explicitly alongside

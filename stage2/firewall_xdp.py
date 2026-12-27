@@ -1,23 +1,26 @@
 """
 firewall_xdp.py: drop blocked addresses in the sensor's XDP program.
 
-The kernel capture backend pins a block map under bpffs. Each entry maps an
-IPv4 source address (4 bytes, as on the wire) to an expiry in CLOCK_MONOTONIC
-nanoseconds; the XDP program drops a matching packet while the entry is live
-and ignores an expired one. This backend only blocks. Rate caps and victim
-limits belong to the netfilter backend it runs beside.
+The kernel capture backend loads a hash map named BLOCK_V4. Each entry maps
+an IPv4 source address (4 bytes, as on the wire) to an expiry in
+CLOCK_MONOTONIC nanoseconds; the XDP program drops a counted packet from that
+source while the entry is live and ignores an expired one. Stage 2 runs as root
+and finds the map by name through bpftool, so nothing is pinned and the
+unprivileged sensor needs no filesystem access for it.
+
+This backend only blocks. Rate caps and victim limits belong to the netfilter
+backend it runs beside. A sensor restart creates a new map with a new id, which
+the health check reports so the ledger is written back.
 """
 
 import ipaddress
 import json
 import logging
-import os
 import time
 
 from firewall_base import FirewallBackend, Detection, KIND_BLOCK, run, tool_present, ip_version
 
-MAP_DIR = os.environ.get("FLOD_BPF_PIN_DIR", "/sys/fs/bpf/flod")
-BLOCK_MAP = "block_v4"
+BLOCK_MAP = "BLOCK_V4"
 
 
 def monotonic_ns():
@@ -32,50 +35,64 @@ def _value_hex(expiry_ns):
     return [f"{b:02x}" for b in int(expiry_ns).to_bytes(8, "little")]
 
 
+def find_map_id(name=BLOCK_MAP):
+    """Id of the loaded map called `name`, or None."""
+    res = run(["bpftool", "-j", "map", "show"])
+    if res.returncode != 0:
+        return None
+    try:
+        maps = json.loads(res.stdout or "[]")
+    except ValueError:
+        return None
+    for entry in maps:
+        if entry.get("name") == name and entry.get("type") == "hash":
+            return entry.get("id")
+    return None
+
+
 class XdpBackend(FirewallBackend):
     name = "xdp"
     label = "XDP block map"
     supports = {KIND_BLOCK}
 
+    def __init__(self):
+        super().__init__()
+        self._map_id = None
+
     @classmethod
     def detect(cls):
         if not tool_present("bpftool"):
             return Detection(cls.name, cls.label, False, "bpftool is not installed", extra=True)
-        path = os.path.join(MAP_DIR, BLOCK_MAP)
-        if not os.path.exists(path):
+        if find_map_id() is None:
             return Detection(cls.name, cls.label, False,
-                             "no pinned block map: the sensor is not running the kernel capture backend",
-                             extra=True)
+                             "no block map is loaded: the sensor is not running the kernel capture backend "
+                             "with a current object", extra=True)
         return Detection(cls.name, cls.label, True,
-                         "the kernel capture backend pins a block map, so blocked sources drop at XDP",
+                         "the kernel capture backend loads a block map, so blocked sources drop at XDP",
                          extra=True)
 
-    @property
-    def _path(self):
-        return os.path.join(MAP_DIR, BLOCK_MAP)
-
-    def _identity(self):
-        try:
-            return os.stat(self._path).st_ino
-        except OSError:
-            return None
+    def _ref(self):
+        return ["id", str(self._map_id)]
 
     def _setup(self):
-        self._pinned = self._identity()
-        return self._pinned is not None
+        self._map_id = find_map_id()
+        return self._map_id is not None
 
     def _hooks_ok(self):
-        # A sensor restart pins a new, empty map at the same path, so a
-        # changed identity means the blocks have to be written again.
-        return self._identity() is not None and self._identity() == getattr(self, "_pinned", None)
+        # A sensor restart loads a new, empty map under a new id, so a changed
+        # id means the blocks have to be written again.
+        current = find_map_id()
+        return current is not None and current == self._map_id
 
     def _add(self, kind, ips, duration):
+        if self._map_id is None and not self._setup():
+            return False
         expiry = monotonic_ns() + int(duration) * 1_000_000_000
         done = 0
         for ip in ips:
             if ip_version(ip) != 4:
                 continue
-            res = run(["bpftool", "map", "update", "pinned", self._path,
+            res = run(["bpftool", "map", "update", *self._ref(),
                        "key", "hex", *_key_hex(ip), "value", "hex", *_value_hex(expiry), "any"])
             if res.returncode == 0:
                 done += 1
@@ -85,13 +102,15 @@ class XdpBackend(FirewallBackend):
         return done > 0
 
     def _remove(self, ip):
-        if ip_version(ip) != 4:
+        if ip_version(ip) != 4 or self._map_id is None:
             return False
-        res = run(["bpftool", "map", "delete", "pinned", self._path, "key", "hex", *_key_hex(ip)])
+        res = run(["bpftool", "map", "delete", *self._ref(), "key", "hex", *_key_hex(ip)])
         return res.returncode == 0
 
     def _dump(self):
-        res = run(["bpftool", "-j", "map", "dump", "pinned", self._path])
+        if self._map_id is None:
+            return []
+        res = run(["bpftool", "-j", "map", "dump", *self._ref()])
         if res.returncode != 0:
             return []
         try:
@@ -116,7 +135,9 @@ class XdpBackend(FirewallBackend):
         return members
 
     def _capacity(self):
-        res = run(["bpftool", "-j", "map", "show", "pinned", self._path])
+        if self._map_id is None:
+            return []
+        res = run(["bpftool", "-j", "map", "show", *self._ref()])
         try:
             info = json.loads(res.stdout or "{}")
             return [("xdp_block", len(self._dump()), int(info.get("max_entries", 0)))]
@@ -124,12 +145,14 @@ class XdpBackend(FirewallBackend):
             return []
 
     def _flush(self):
+        if self._map_id is None and not self._setup():
+            return False
         for entry in self._dump():
             try:
                 key = [f"{int(b, 16):02x}" for b in entry["key"]]
             except (KeyError, ValueError, TypeError):
                 continue
-            run(["bpftool", "map", "delete", "pinned", self._path, "key", "hex", *key])
+            run(["bpftool", "map", "delete", *self._ref(), "key", "hex", *key])
         return not self._dump()
 
     def reconcile(self):
@@ -138,7 +161,7 @@ class XdpBackend(FirewallBackend):
             try:
                 value = int.from_bytes(bytes(int(b, 16) for b in entry["value"]), "little")
                 if value <= now:
-                    run(["bpftool", "map", "delete", "pinned", self._path, "key", "hex",
+                    run(["bpftool", "map", "delete", *self._ref(), "key", "hex",
                          *[f"{int(b, 16):02x}" for b in entry["key"]]])
             except (KeyError, ValueError, TypeError):
                 continue
