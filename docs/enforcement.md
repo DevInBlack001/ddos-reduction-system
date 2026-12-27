@@ -235,7 +235,23 @@ firewalld pays a fixed cost per `firewall-cmd` call, so a burst of single
 blocks is the slowest case for it.
 
 `scripts/validate_firewall_backends.sh` runs the same flood against each
-backend and compares them. `firewall_selftest.py` (run on the gateway) checks
+backend and compares them. On 27 Dec 2026 in the simulated lab environment all
+five setups passed every check (the two re-run after a stale rule left by an
+interrupted run was cleared):
+
+| Backend | First entry after flood start | Lowest egress share at full flood |
+|-|-|-|
+| `nftables` | 1 s | 0.10 |
+| `iptables-nft` | 2 s | 0.09 |
+| `ipset` | 1 s | 0.10 |
+| `firewalld` | 2 s | 0.10 |
+| `nftables` with `xdp` | 2 s | 0.10 |
+
+Each run checked that only the selected backend enforced, that the firewall's
+own listing held entries, that forwarded traffic fell below half, that every
+victim limit expired and removed its rule, and that a flush left nothing.
+`ufw` passed its self test but is not in this comparison, because it needs
+ufw to be active. `firewall_selftest.py` (run on the gateway) checks
 each backend end to end, including recovery from a lost hook, switching, the
 loss of one backend while another stays active, and several backends at once.
 
