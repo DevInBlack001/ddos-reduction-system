@@ -348,6 +348,45 @@ benchmark for recency purposes even when it tests a narrower question than
 an older session did; a run that returns real figures is read for whatever
 it shows, not skipped because its own write-up was scoped elsewhere.
 
+### 27 Dec 2026, V13 sketch source counting and the victim limit
+
+`session_20261227T073259Z` ran the kernel backend (07:33 to 08:40 UTC) and then
+libpcap (08:41 to 09:44 UTC), one run each, in the simulated lab environment, with
+the V13 sensor (sketch source counting on both backends) and the victim limit and
+source based block bar in Stage 2. The attack sweep added a third forged source
+variant, `rand_spoof_mixed`, which runs two attack tools with different TTLs, TCP
+windows and option orders at the same time.
+
+DDoS verdicts from Stage 2, with the windows Stage 1 flagged in brackets, kernel and
+libpcap:
+
+| Phase | Kernel | libpcap |
+|-|-|-|
+| Forged source, one TTL and window | 178 (530) | 63 (900) |
+| Forged source, one TTL and window, with Normal | 529 (545) | 722 (902) |
+| Forged source, varied | 483 (570) | 782 (814) |
+| Forged source, varied, with Normal | 551 (550) | 664 (904) |
+| Forged source, two tools | 504 (509) | 803 (820) |
+| Forged source, two tools, with Normal | 524 (520) | 660 (900) |
+| TTL crowd, three repeats | 0, 1, 1 (0, 0, 0) | 0, 0, 1 (0, 0, 0) |
+| Path shift, attacker | 812 (822) | 908 (916) |
+
+The forged floods ran at 19,000 to 28,000 packets per second. The kernel backend
+counted them with no map drain errors, entropy at 1.000 and no receive loss, so the
+sketch kept the entropy signal where the 65,536 entry source table alone would have
+filled. The TTL crowd repeats and the Flash Crowd path shift drew no attack verdicts
+and no Isolation Forest flags on either backend. The single TTL variant stays the
+weak case (see [known gaps](known-gaps.md)).
+
+The benchmark's firewall counters read only the two ipsets, so they showed 0 drops for
+these floods; the victim limit rules were not counted. Stage 2 now logs the packets a
+limit dropped when it releases it, and the analysis totals them per phase. A separate
+live run on the gateway (`scripts/validate_victim_limit.sh`) measured them: limits
+installed on all five hosts within 2 seconds of the flood, 982,134 packets dropped,
+and at the busiest interval 13,198 packets forwarded from 172,732 received. A paced
+attack run on the same gateway had 33 sources blocked, where the earlier bar drew no
+blocks.
+
 ### 25 Dec 2026, rerun after the spoof retrain and the enforcement fixes
 
 `session_20261225T071622Z` ran the kernel backend (07:16 to 08:19 UTC) and then

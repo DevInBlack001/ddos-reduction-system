@@ -6,6 +6,67 @@ Notable changes to the FLOD System, starting from this file's introduction at
 in this repository's own contribution conventions: a patch bump is a fix, a
 minor bump adds a feature, milestones are numbered separately from tags.
 
+## 2.8.0, 2026-12-27
+
+### Fixed
+
+- The packets a victim limit dropped were never counted, so the live benchmark showed 0
+  firewall drops for forged source floods. Stage 2 now logs the count when it releases
+  a limit, and `analyze_live_benchmark.py` totals it per phase.
+- Under a victim limit the per flow fallback kept rate limiting every forged address for
+  an hour, filled the rate limit set and logged a warning and sent an alert on every
+  window (265 warnings in 45 seconds on the gateway). It now stands down for a host a
+  limit already covers (15 warnings in the same flood).
+
+### Added
+
+- `scripts/validate_victim_limit.sh` and its Lab Control entry: a live flood on the
+  gateway checking that a limit is installed, drops packets, cuts forwarded traffic and
+  is released, with no limit during Normal traffic.
+
+## 2.7.0, 2026-12-27
+
+### Added
+
+- V13, attacker resistant source counting. Past `--max-sources`, sources go to a
+  Count-Min Sketch (random row seeds) and promoted heavy sources to an exact set,
+  on the kernel backend (eBPF maps `SKETCH`, `HEAVY`, `SOURCE_TAIL`,
+  `TAIL_BY_VICTIM`) and the libpcap backend (`stage1/src/sketch.rs`). Entropy reads
+  the exact counts plus the estimated tail, and the dominant source is still found
+  after the table fills. New flags `--sketch-width` and `--sketch-promote-packets`.
+- `scripts/validate_v13_sketch.sh`.
+- A victim limit for forged source floods. After `victim_limit_windows` (default 3)
+  DDoS windows in a row with no source blocked, Stage 2 caps the protected host with
+  a per host `hashlimit` rule for `victim_limit_duration_seconds` (120). The cap is
+  `victim_limit_multiplier` (5) times the host's calm rate, never below
+  `victim_limit_floor_pps` (500). The rule is removed on expiry and any a previous
+  Stage 2 left behind are cleared at start.
+- A per source ceiling on the block bar, `block_rate_source_multiplier` (10) times the
+  calm rate of one ordinary source, so a paced attack source is blocked when the
+  host's calm rate has risen with a crowd.
+- The firewall page shows the five new settings.
+- `lab/campaign/attack_raw_spoof`, a second forged source attack tool with six TCP
+  stack profiles, and the `mixed` mode of `attack_rand_spoof` and `spoof.sh`, for a
+  capture with more than one TTL and attack tool.
+- `scripts/run.sh` takes `--sketch-width` and `--sketch-promote-packets`.
+- Lab Control lists `validate_v13_sketch.sh`.
+
+### Changed
+
+- `update.sh` starts both services at the end of every update, including a service
+  that was stopped when it began. It refuses to start with under 1,500 MB free
+  (`FLOD_UPDATE_MIN_FREE_MB`), and puts the previous sensor binary back when the
+  eBPF object fails to build, so the binary and object stay a matching pair.
+- The installer tests stop after the argument checks (`FLOD_ARGS_CHECK_ONLY`), so
+  running them as root no longer runs the real `update.sh`.
+
+- A full kernel source table is no longer reported as receive path loss (V12), since
+  the sketch summarises the sources past it. `scripts/validate_v12_loss.sh` now uses
+  real libpcap drops for its loss checks.
+- `--max-sources` also bounds the libpcap backend, per protected host. Its default is
+  unchanged, so no existing deployment needs a flag.
+- The libpcap backend no longer keeps an unbounded per source map for the window.
+
 ## 2.6.0, 2026-12-25
 
 ### Added

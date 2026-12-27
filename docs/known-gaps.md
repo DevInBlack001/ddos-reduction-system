@@ -9,27 +9,31 @@ resource-dependent last.
 only gap tied to a milestone is distributed low rate flow state pressure (V16);
 it is done in that milestone's time. Every other gap is addressed before V13.
 
-**Randomized source spoofing is detected but never blocked, and the fixed variant
-only in part.** The spoof retrain of 25 Dec 2026 closed the detection side: in the
-simulated lab environment the varied variant (a TTL and window per worker) drew a
-DDoS verdict on 75 to 100% of windows and the fixed variant (one TTL and window) on
-16 to 36%, against 0 and 38 verdicts on 24 Dec (see
-[the 25 Dec section](benchmark-backends.md#results)). Spoof phases draw rate limits
-and no blocks: each spoofed source sends about one packet, so no single source
-reaches a per source block bar. `source_port_entropy`, `ttl_variance` and
-`fingerprint_diversity` stay weak features on a single-topology capture, one hop
-count and one attack tool's TCP stack; `ttl_variance` has a permutation importance of
-0.05 in the RandomForest. Open: a mitigation that works on the aggregate (a victim
-level limit on the spoofed traffic) and a capture with more than one TTL and attack
-tool. The owner set this aside on 25 Dec 2026. See [detection.md](detection.md).
+**A forged flood with one TTL and one TCP window draws a verdict on few windows.**
+The aggregate mitigation is in place (2.7.0): a victim limit caps the protected
+host after three DDoS windows with no source blocked. In the simulated lab
+environment on 27 Dec 2026 it was installed within 2 seconds of a forged source
+flood starting on all five hosts, dropped 982,134 packets, and cut the forwarded
+traffic at the busiest interval from 172,732 packets to 13,198. Detection of the
+single TTL variant on its own stays low: in the 27 Dec benchmark Stage 2 gave a
+DDoS verdict on 33.6% (kernel) and 7.0% (libpcap) of flagged windows, against 85 to
+99% for the varied and mixed variants. `source_port_entropy`, `ttl_variance` and
+`fingerprint_diversity` are weak where every forged packet carries one TTL and one
+window. The limit still engages, because it needs three DDoS windows in a row and
+not a verdict on every window. A capture with more attack tools and TTL profiles
+(`lab/campaign/attack_raw_spoof`, `spoof.sh` mode `mixed`) is ready and needs a
+capture and retrain session. See [detection.md](detection.md).
 
-**The block bar can sit above real attack sources.** The Stage 2 per source bar is
-capped at 20 times the victim's calm rate, and the calm rate rises with sustained
-Normal crowd traffic. In the 25 Dec 2026 kernel validation runs the bar entering the
-shaped attack phase was about 2,100 pps and the sources sent about 680 pps, so the
-phase drew 818 verdicts, 51 rate limits and about 2,000,000 firewall drops, and no
-blocks (280 in the earlier run, when the bar was 300). Open until the ceiling
-follows attack sources, not only the calm rate.
+**The libpcap backend keeps its exact source table per protected host and the kernel
+backend one table for all of them.** The same `--max-sources` therefore fills at
+different points on the two backends. Sources past the table are summarised by the
+sketch on both, so entropy agrees (0.9876 kernel against 0.9761 libpcap on the
+same forged flood). Documented, not planned to change.
+
+**The kernel sketch promotes heavy sources per CPU.** A source is promoted to the
+exact set when its estimate on one CPU reaches `--sketch-promote-packets`, so on a
+host with many receive queues the effective bar is that value times the CPU count.
+No failure was seen in the lab (4 CPUs). Open for a host with many queues.
 
 **CIC-DDoS2019 has no Flash Crowd class.** The zero-shot benchmark covers
 Normal-versus-DDoS only, so it cannot show whether the models leave a legitimate

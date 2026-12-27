@@ -11,8 +11,8 @@
 
 push_spoof_scripts() {
     log "pushing the spoof generator to the attacker host"
-    scp -i "$ATTACKER_KEY" "$SCRIPT_DIR/campaign/attack_rand_spoof" "$ATTACKER_HOST:/usr/local/bin/"
-    attacker 'chmod +x /usr/local/bin/attack_rand_spoof'
+    scp -i "$ATTACKER_KEY" "$SCRIPT_DIR/campaign/attack_rand_spoof" "$SCRIPT_DIR/campaign/attack_raw_spoof" "$ATTACKER_HOST:/usr/local/bin/"
+    attacker 'chmod +x /usr/local/bin/attack_rand_spoof /usr/local/bin/attack_raw_spoof'
 }
 
 session_spoof() {
@@ -26,7 +26,7 @@ session_spoof() {
     set_label 2
     sleep 100
     set_label 0
-    attacker 'killall -9 attack_rand_spoof hping3 2>/dev/null; sleep 1; killall -9 hping3 2>/dev/null; ! pidof hping3 >/dev/null' || log "hping3 still running on the attacker"
+    attacker 'pkill -9 -f attack_raw_spoof 2>/dev/null; killall -9 attack_rand_spoof hping3 2>/dev/null; sleep 1; killall -9 hping3 2>/dev/null; ! pidof hping3 >/dev/null' || log "hping3 still running on the attacker"
     sleep 20
     crowd 'pkill -9 -f normal_mix 2>/dev/null; pkill -9 curl 2>/dev/null; pkill -9 nc 2>/dev/null; sleep 1; pkill -9 curl 2>/dev/null' || true
     stop_stage1
@@ -34,7 +34,7 @@ session_spoof() {
 }
 
 run_spoof_sessions() {
-    local modes="${SPOOF_MODES:-fixed varied}"
+    local modes="${SPOOF_MODES:-fixed varied mixed}"
     case " $modes " in *" fixed "*)
         for n in $(seq 1 6); do
             session_spoof "$n" fixed "$(rand_range 1 3)"
@@ -43,6 +43,11 @@ run_spoof_sessions() {
     case " $modes " in *" varied "*)
         for n in $(seq 1 6); do
             session_spoof "$((n + 6))" varied "$(rand_range 1 3)"
+        done ;;
+    esac
+    case " $modes " in *" mixed "*)
+        for n in $(seq 1 6); do
+            session_spoof "$((n + 12))" mixed "$(rand_range 1 3)"
         done ;;
     esac
 }

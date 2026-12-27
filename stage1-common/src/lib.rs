@@ -68,6 +68,33 @@ pub struct SourceKey {
     pub source: Addr,
 }
 
+/// Rows in the source Count-Min Sketch, in the kernel and in user space.
+pub const SKETCH_ROWS: usize = 4;
+
+/// Index into one row of the source sketch for a (victim, source) pair.
+///
+/// Mixes the 32 key bytes with a per row seed that user space draws at random
+/// when it loads the object, so an attacker cannot aim sources at one cell.
+///
+/// Reads the key as four 64 bit words through a pointer. Copying the bytes
+/// into temporaries instead cost the BPF program 270 bytes of stack, which the
+/// verifier rejects once added to the caller's frame.
+#[inline(always)]
+pub fn sketch_cell(key: &SourceKey, seed: u64, width: u32) -> u32 {
+    let words = key as *const SourceKey as *const u64;
+    let mut h = seed ^ 0x9E37_79B9_7F4A_7C15;
+    let mut i = 0;
+    while i < 4 {
+        // SourceKey is 32 bytes of u8 arrays with no padding, so every word
+        // is in bounds. Alignment is 1, hence the unaligned read.
+        let w = unsafe { core::ptr::read_unaligned(words.add(i)) };
+        h = (h ^ w).wrapping_mul(0xFF51_AFD7_ED55_8CCD);
+        h ^= h >> 32;
+        i += 1;
+    }
+    ((h >> 16) as u32) % width
+}
+
 /// Key for the flow table behind the dashboard's network map.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -233,5 +260,43 @@ mod tests {
         assert!(ipv6_fragment_carries_transport(0x0000));
         assert!(!ipv6_fragment_carries_transport(0x0001), "more fragments");
         assert!(!ipv6_fragment_carries_transport(0x0008), "offset 1");
+    }
+}
+
+#[cfg(test)]
+mod sketch_tests {
+    use super::*;
+
+    #[test]
+    fn a_cell_index_stays_inside_the_row() {
+        let v = v4_mapped([192, 0, 2, 1]);
+        for n in 0..1000u32 {
+            let s = v4_mapped(n.to_be_bytes());
+            assert!(sketch_cell(&SourceKey { victim: v, source: s }, 7, 8192) < 8192);
+        }
+    }
+
+    #[test]
+    fn different_seeds_place_the_same_source_differently() {
+        let v = v4_mapped([192, 0, 2, 1]);
+        let moved = (0..200u32)
+            .filter(|n| {
+                let s = v4_mapped(n.to_be_bytes());
+                let k = SourceKey { victim: v, source: s };
+                sketch_cell(&k, 1, 8192) != sketch_cell(&k, 2, 8192)
+            })
+            .count();
+        assert!(moved > 190);
+    }
+
+    #[test]
+    fn sources_spread_evenly_across_cells() {
+        let v = v4_mapped([192, 0, 2, 1]);
+        let mut cells = [0u32; 64];
+        for n in 0..6400u32 {
+            let s = v4_mapped(n.wrapping_mul(2654435761).to_be_bytes());
+            cells[sketch_cell(&SourceKey { victim: v, source: s }, 99, 64) as usize] += 1;
+        }
+        assert!(cells.iter().all(|c| *c > 50 && *c < 160));
     }
 }

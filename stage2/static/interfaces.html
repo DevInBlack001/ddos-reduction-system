@@ -106,7 +106,8 @@
                     Sensor limits are set when it starts: <code>--max-targets</code> (protected
                     hosts with their own baseline under a subnet or list, default 1024),
                     <code>--max-port-entries</code> (source port pairs per window, default 262144),
-                    <code>--max-sources</code> and <code>--max-flows</code>. The classifier service runs
+                    <code>--max-sources</code>, <code>--sketch-width</code>,
+                    <code>--sketch-promote-packets</code> and <code>--max-flows</code>. The classifier service runs
                     sandboxed: no new privileges, a private temporary folder, read only system
                     folders, and only network, local socket and netlink access.
                 </div>

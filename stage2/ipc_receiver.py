@@ -58,7 +58,8 @@ def _maybe_alert_block(ip, victim_ip, rate, cfg):
 
 def apply_safety_overrides(pred_class, ewma_rate, mean_r, sigma_r, mean_h, sigma_h,
                             dominant_rate, entropy, dominant_ip_ratio, k_multiplier, cfg,
-                            calm_rate=None, previous_bar=None, flagged=False):
+                            calm_rate=None, previous_bar=None, flagged=False,
+                            calm_source_rate=None):
     """Deterministic, non-ML threshold checks that can force pred_class to
     Flash Crowd (1) or DDoS (2). Never skipped, including during Stage 1's
     warm-up: unlike the RandomForest and Isolation Forest, nothing here
@@ -75,7 +76,7 @@ def apply_safety_overrides(pred_class, ewma_rate, mean_r, sigma_r, mean_h, sigma
     the two can never drift apart from each other.
     """
     rate_anomaly_boundary = mean_r + k_multiplier * sigma_r
-    extreme_dominant_rate_boundary = block_rate_bar(cfg, mean_r, sigma_r, calm_rate, previous_bar, flagged)
+    extreme_dominant_rate_boundary = block_rate_bar(cfg, mean_r, sigma_r, calm_rate, previous_bar, flagged, calm_source_rate)
     entropy_anomaly_boundary = mean_h - k_multiplier * sigma_h
 
     if pred_class in (0, 1) and ewma_rate > rate_anomaly_boundary:
@@ -326,24 +327,29 @@ def read_exact(conn, size):
     return data
 
 
-def block_rate_ceiling(cfg, calm_rate=None):
+def block_rate_ceiling(cfg, calm_rate=None, calm_source_rate=None):
     """Highest the per-source block bar may reach: a multiple of the victim's
-    calm rate when it has one, else the fixed ceiling."""
+    calm rate when it has one, else the fixed ceiling. A calm rate for the
+    busiest source adds a second, lower ceiling."""
     multiplier = cfg.get("block_rate_ceiling_multiplier", 0.0)
     if calm_rate is not None and multiplier > 0:
         ceiling = multiplier * calm_rate
     else:
         ceiling = cfg["block_rate_ceiling_pps"]
+    source_multiplier = cfg.get("block_rate_source_multiplier", 0.0)
+    if calm_source_rate is not None and source_multiplier > 0:
+        ceiling = min(ceiling, source_multiplier * calm_source_rate)
     return max(ceiling, cfg["block_rate_floor_pps"])
 
 
-def block_rate_bar(cfg, mean_r, sigma_r, calm_rate=None, previous_bar=None, flagged=False):
+def block_rate_bar(cfg, mean_r, sigma_r, calm_rate=None, previous_bar=None, flagged=False,
+                   calm_source_rate=None):
     """Per-source rate that earns a block: the learned bar, kept between the
     configured floor and the ceiling. It may fall at once. While the sensor
     has the target flagged it rises by at most block_bar_max_rise_ratio per
     window above previous_bar."""
     bar = max(cfg["block_rate_floor_pps"], mean_r + cfg["block_sigma_multiplier"] * sigma_r)
-    bar = min(bar, block_rate_ceiling(cfg, calm_rate))
+    bar = min(bar, block_rate_ceiling(cfg, calm_rate, calm_source_rate))
     ratio = cfg.get("block_bar_max_rise_ratio", 0.0)
     if flagged and previous_bar is not None and ratio >= 1.0:
         bar = min(bar, previous_bar * ratio)
@@ -363,6 +369,27 @@ def update_calm_rate(calm, victim_ip, ewma_rate, cfg):
     elif ewma_rate <= current * cfg["calm_rate_update_ratio"]:
         weight = cfg["calm_rate_weight"]
         calm[victim_ip] = (1.0 - weight) * current + weight * ewma_rate
+
+
+def next_unblocked_count(count, pred_class, tier_reached):
+    """Run length of DDoS windows with no source blocked. Tiers 1 and 2 are the
+    blocks; a window of any other class ends the run."""
+    if pred_class == 2 and tier_reached not in (1, 2):
+        return count + 1
+    return 0
+
+
+def victim_limit_due(cfg, unblocked_windows):
+    """True once a flood has gone unblocked for the configured run of windows."""
+    needed = cfg["victim_limit_windows"]
+    return needed > 0 and unblocked_windows >= needed
+
+
+def aggregate_fallback_needed(victim_ip, acted_on, per_source_rate, active_limits):
+    """True when a DDoS window had no attributable source and no victim limit
+    already covers the victim. Under a victim limit the per-flow fallback only
+    fills the rate-limit set with forged addresses."""
+    return bool(per_source_rate) and not acted_on and victim_ip not in active_limits
 
 
 def class2_window_message(consecutive, hysteresis, victim_ip, block_ready, block_bar=None):
@@ -729,10 +756,13 @@ def run_ipc_receiver():
                     state.calm_rate.get(victim_ip_str),
                     state.block_bar.get(victim_ip_str),
                     cooldown_counter > 0,
+                    state.calm_source_rate.get(victim_ip_str),
                 )
                 state.block_bar[victim_ip_str] = extreme_dominant_rate_boundary
                 if pred_class == 0 and not is_warmup and cooldown_counter <= 0:
                     update_calm_rate(state.calm_rate, victim_ip_str, ewma_rate, cfg)
+                    if dominant_ip_known:
+                        update_calm_rate(state.calm_source_rate, victim_ip_str, dominant_rate, cfg)
 
                 class_names = {0: "Normal", 1: "Flash Crowd", 2: "DDoS"}
                 pred_name = class_names.get(pred_class, "Normal")
@@ -940,7 +970,8 @@ def run_ipc_receiver():
                         # every currently-active flow to the victim as a last
                         # resort so a class-2 verdict never silently goes
                         # unhandled.
-                        if not acted_on and per_source_rate:
+                        if aggregate_fallback_needed(victim_ip_str, acted_on, per_source_rate,
+                                                     enforcement.active_victim_limits()):
                             logging.warning(
                                 "[!] Aggregate cap fallback: class-2 verdict but no individual "
                                 "source was attributable, rate-limiting all active flows."
@@ -954,6 +985,8 @@ def run_ipc_receiver():
                             state.last_tier_reached[victim_ip_str] = max(state.last_tier_reached[victim_ip_str], 4)
                         elif not per_source_rate and not acted_on:
                             logging.warning("[!] Class-2 verdict but no active flow data available to act on.")
+                        elif not acted_on:
+                            logging.debug(f"[i] Victim limit already covers {victim_ip_str}, no per-flow fallback.")
                 elif pred_class == 1:
                     # Log flash crowd (or, if the Isolation Forest flagged
                     # it, Anomalous) incident. The row names the dominant
@@ -991,6 +1024,22 @@ def run_ipc_receiver():
                     if dominant_ip_known:
                         db.log_incident(timestamp, ip_str, pred_name, victim_ip_str,
                                         dominant_rate, entropy)
+
+                # Victim level limit for floods no source carries.
+                enforcement.release_expired_victim_limits()
+                state.unblocked_ddos_windows[victim_ip_str] = next_unblocked_count(
+                    state.unblocked_ddos_windows.get(victim_ip_str, 0),
+                    pred_class,
+                    state.last_tier_reached.get(victim_ip_str, 0),
+                )
+                if victim_limit_due(cfg, state.unblocked_ddos_windows[victim_ip_str]):
+                    _timed_enforcement(
+                        timestamp,
+                        enforcement.limit_victim,
+                        victim_ip_str,
+                        enforcement.victim_limit_pps(cfg, state.calm_rate.get(victim_ip_str)),
+                        cfg["victim_limit_duration_seconds"],
+                    )
 
                 # V10: playbook trigger check and stage advancement.
                 #

@@ -10,7 +10,6 @@ use crate::{
     persistence::{self, PersistedBaseline},
     welford::WelfordAccumulator,
 };
-use std::collections::HashMap;
 use std::net::IpAddr;
 use std::time::Instant;
 
@@ -174,6 +173,11 @@ pub struct AnalysisConfig {
     /// entry per packet. Raise it on a gateway that legitimately carries more
     /// concurrent flows than the default allows.
     pub max_tracked_flows: usize,
+    /// Sources counted exactly per window. Past it, new sources go to a
+    /// Count-Min Sketch. A starting point, not a proven optimum.
+    pub max_exact_sources: usize,
+    pub sketch_width: usize,
+    pub sketch_promote_packets: u32,
     /// Targets with their own baseline when a victim list or subnet is set.
     /// Without one, tracking stops at 100. Default: 1024.
     pub max_targets: usize,
@@ -274,6 +278,9 @@ impl Default for AnalysisConfig {
             distributed_dominance: DEFAULT_DISTRIBUTED_DOMINANCE,
             entropy_min_packets:   DEFAULT_ENTROPY_MIN_PACKETS,
             max_tracked_flows:     DEFAULT_MAX_TRACKED_FLOWS,
+            max_exact_sources:     crate::sketch::DEFAULT_MAX_EXACT,
+            sketch_width:          crate::sketch::DEFAULT_SKETCH_WIDTH,
+            sketch_promote_packets: crate::sketch::DEFAULT_PROMOTE_PACKETS,
             max_targets:           DEFAULT_MAX_TARGETS,
             emergency_volume_sigma: DEFAULT_EMERGENCY_VOLUME_SIGMA,
             entropy_k_fallback:     DEFAULT_ENTROPY_K_FALLBACK,
@@ -391,7 +398,6 @@ pub struct TargetState {
     pub(crate) slow_welford_rate: WelfordAccumulator,
     pub(crate) slow_welford_entropy: WelfordAccumulator,
     pub(crate) window_id: u64,
-    pub(crate) ip_counts: HashMap<IpAddr, u32>,
     /// V7: source port entropy. Same lifecycle as `entropy` above, reset
     /// every window: it describes this window's port distribution, not a
     /// trend, so it is not persisted across restarts either.
@@ -436,11 +442,20 @@ pub struct TargetState {
 }
 
 impl TargetState {
+    pub fn set_source_limits(&mut self, max_exact: usize, width: usize, promote_at: u32) {
+        self.entropy = EntropyAccumulator::with_limits(
+            max_exact,
+            width,
+            crate::sketch::DEFAULT_MAX_HEAVY,
+            promote_at,
+        );
+    }
+
     /// Create a fresh target state, or restore the accumulators, rate,
     /// cooldown, and peacetime references from `persisted` when a baseline
     /// for this address was loaded and is still within its TTL.
     ///
-    /// Everything NOT restored here (window_id, ip_counts, timing fields)
+    /// Everything NOT restored here (window_id, timing fields)
     /// is intentionally transient and correctly starts fresh regardless;
     /// see persistence.rs's module docs for why only the statistical
     /// baseline itself is worth carrying across a restart.
@@ -494,7 +509,6 @@ impl TargetState {
             slow_welford_rate,
             slow_welford_entropy,
             window_id: 0,
-            ip_counts: HashMap::new(),
             port_entropy: EntropyAccumulator::new(),
             welford_ttl: WelfordAccumulator::default(),
             fingerprint_entropy: EntropyAccumulator::new(),

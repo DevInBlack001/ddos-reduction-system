@@ -10,7 +10,7 @@
 //! scripts/build-ebpf.sh.
 
 use aya::{
-    maps::{LpmTrie, MapData, PerCpuHashMap},
+    maps::{Array, LpmTrie, MapData, PerCpuArray, PerCpuHashMap},
     programs::{tc, SchedClassifier, TcAttachType, Xdp, XdpMode},
     Ebpf, EbpfLoader,
 };
@@ -48,7 +48,14 @@ pub struct MapSizes {
     /// randomizes source ports on one host can use the whole 65,536 port range
     /// there, so a handful of hosts need more than one host's worth.
     pub ports: u32,
+    /// Cells per row of the source Count-Min Sketch (four rows).
+    pub sketch_width: u32,
+    /// Packets that promote a source from the sketch to the exact heavy set.
+    pub sketch_promote: u32,
 }
+
+/// Capacity of the exact heavy source set, fixed in the object.
+const HEAVY_ENTRIES: u32 = 1_024;
 
 /// Distinct TTL values and fingerprint buckets one host can produce.
 const TTL_VALUES_PER_HOST: u64 = 256;
@@ -61,6 +68,8 @@ impl Default for MapSizes {
             flows: DEFAULT_MAX_FLOWS,
             protected_hosts: DEFAULT_MAX_PROTECTED_HOSTS,
             ports: DEFAULT_MAX_PORT_ENTRIES,
+            sketch_width: crate::sketch::DEFAULT_SKETCH_WIDTH as u32,
+            sketch_promote: crate::sketch::DEFAULT_PROMOTE_PACKETS,
         }
     }
 }
@@ -91,7 +100,14 @@ impl MapSizes {
         let ports = self.ports as u64 * (24 + 8 * cpus);
         let ttls = self.ttls() as u64 * (24 + 8 * cpus);
         let fingerprints = self.fingerprints() as u64 * (24 + 8 * cpus);
-        sources + flows + counters + trie + ports + ttls + fingerprints
+        let sketch = self.sketch_cells() * 8 * cpus;
+        let heavy = HEAVY_ENTRIES as u64 * (32 + 8 * cpus);
+        sources + flows + counters + trie + ports + ttls + fingerprints + sketch + heavy
+    }
+
+    /// Cells in the whole sketch, all rows.
+    pub fn sketch_cells(&self) -> u64 {
+        self.sketch_width as u64 * ddos_stage1_common::SKETCH_ROWS as u64
     }
 }
 
@@ -126,6 +142,21 @@ mod size_tests {
     }
 
     #[test]
+    fn linear_counting_recovers_a_known_distinct_count() {
+        // 5,000 keys in 8,192 cells leaves about 4,500 cells occupied.
+        let width = 8_192usize;
+        let used = (width as f64 * (1.0 - (-5_000.0 / width as f64).exp())).round() as usize;
+        let est = linear_count(used, width) as f64;
+        assert!((est - 5_000.0).abs() / 5_000.0 < 0.02, "estimate {est}");
+    }
+
+    #[test]
+    fn a_full_row_reports_a_saturated_estimate() {
+        assert_eq!(linear_count(100, 100), 400);
+        assert_eq!(linear_count(0, 100), 0);
+    }
+
+    #[test]
     fn the_peak_keeps_the_largest_single_drain_and_not_a_running_sum() {
         let mut p = 0;
         for drain in [10, 40, 25] {
@@ -133,6 +164,20 @@ mod size_tests {
         }
         assert_eq!(p, 40);
     }
+}
+
+/// Distinct keys implied by `used` occupied cells out of `width`, by linear
+/// counting. A full row means the estimate has saturated, so it reports a
+/// multiple of the width instead of infinity.
+fn linear_count(used: usize, width: usize) -> usize {
+    if width == 0 {
+        return 0;
+    }
+    if used >= width {
+        return width * 4;
+    }
+    let m = width as f64;
+    (m * (m / (width - used) as f64).ln()).round() as usize
 }
 
 fn num_cpus() -> usize {
@@ -169,6 +214,10 @@ pub struct WindowSample {
     /// computed from. Only SYNs are counted, so a window with no new TCP
     /// connections legitimately has none of these.
     pub fingerprints: HashMap<u8, u64>,
+    /// V13: packets from sources the exact map had no room for and the sketch
+    /// did not promote, and an estimate of how many distinct sources sent them.
+    pub source_tail_packets: u64,
+    pub source_tail_distinct: usize,
 }
 
 /// Owns the loaded programs and their maps for the life of the process.
@@ -185,6 +234,9 @@ pub struct KernelCapture {
     sizes: MapSizes,
     stats: DrainStats,
     last_status: std::time::Instant,
+    /// Sketch epoch the kernel is writing this window. Starts at 1, matching
+    /// what `populate_sketch` wrote, because a zero cell would read as current.
+    epoch: u32,
 }
 
 /// What the last status interval saw.
@@ -269,6 +321,8 @@ impl KernelCapture {
             .map_max_entries("PORT_HIST", sizes.ports)
             .map_max_entries("TTL_HIST", sizes.ttls())
             .map_max_entries("FINGERPRINT_HIST", sizes.fingerprints())
+            .map_max_entries("SKETCH", sizes.sketch_cells() as u32)
+            .map_max_entries("TAIL_BY_VICTIM", sizes.protected_hosts)
             .map_max_entries("COUNTERS", sizes.protected_hosts)
             .map_max_entries("PROTECTED", sizes.protected_hosts)
             // Exclusions are operator specified, always a small subset of the
@@ -280,6 +334,7 @@ impl KernelCapture {
 
         Self::populate_targets(&mut ebpf, targets)?;
         Self::populate_excluded(&mut ebpf, exclude_ips)?;
+        Self::populate_sketch(&mut ebpf, sizes)?;
 
         // XDP first. A driver without native support falls back to the generic
         // hook, which is slower but still correct, so this is worth trying
@@ -341,6 +396,7 @@ impl KernelCapture {
             sizes,
             stats: DrainStats::default(),
             last_status: std::time::Instant::now(),
+            epoch: 1,
         })
     }
 
@@ -367,9 +423,8 @@ impl KernelCapture {
             s.drains,
             s.errors,
         );
-        // A full source map means entropy is being computed from a truncated
-        // histogram, which is worth saying out loud rather than leaving to be
-        // inferred from the percentage.
+        // A full source map is expected under a wide flood. The sketch covers
+        // the sources past it, so this is informational.
         for (name, used, capacity) in [
             ("port", s.port_entries, self.sizes.ports),
             ("TTL", s.ttl_entries, self.sizes.ttls()),
@@ -383,9 +438,9 @@ impl KernelCapture {
             }
         }
         if s.source_entries >= self.sizes.sources as u64 {
-            warn!(
-                "Kernel: the source map is full, so entropy is being computed from a \
-                 partial view of the sources. Expect it to read higher than it should."
+            info!(
+                "Kernel: the exact source table is full, so further sources are \
+                 summarised by the sketch. Raise --max-sources for more exact counts."
             );
         }
         self.stats = DrainStats::default();
@@ -452,6 +507,33 @@ impl KernelCapture {
         Ok(())
     }
 
+    /// Give the source sketch its row seeds, width and promotion bar. The seeds
+    /// are random per run so an attacker cannot aim sources at one cell.
+    fn populate_sketch(ebpf: &mut Ebpf, sizes: MapSizes) -> Result<(), String> {
+        use std::hash::BuildHasher;
+        let hasher = std::collections::hash_map::RandomState::new();
+        let mut seeds: Array<&mut MapData, u64> = ebpf
+            .map_mut("SKETCH_SEEDS")
+            .ok_or("object has no 'SKETCH_SEEDS' map")?
+            .try_into()
+            .map_err(|e| format!("'SKETCH_SEEDS' has an unexpected type: {}", error_chain(&e)))?;
+        for row in 0..ddos_stage1_common::SKETCH_ROWS as u32 {
+            seeds
+                .set(row, &hasher.hash_one(row), 0)
+                .map_err(|e| format!("could not seed the sketch: {}", error_chain(&e)))?;
+        }
+        let mut conf: Array<&mut MapData, u32> = ebpf
+            .map_mut("SKETCH_CONF")
+            .ok_or("object has no 'SKETCH_CONF' map")?
+            .try_into()
+            .map_err(|e| format!("'SKETCH_CONF' has an unexpected type: {}", error_chain(&e)))?;
+        for (i, v) in [sizes.sketch_width, sizes.sketch_promote, 1].into_iter().enumerate() {
+            conf.set(i as u32, &v, 0)
+                .map_err(|e| format!("could not configure the sketch: {}", error_chain(&e)))?;
+        }
+        Ok(())
+    }
+
     /// Read and clear every map, returning one sample per host that saw
     /// traffic.
     ///
@@ -469,6 +551,7 @@ impl KernelCapture {
         let result = self
             .drain_counters(&mut out)
             .and_then(|_| self.drain_sources(&mut out))
+            .and_then(|_| self.drain_source_tail(&mut out))
             .and_then(|_| self.drain_flows(&mut out))
             .and_then(|_| self.drain_ports(&mut out))
             .and_then(|_| self.drain_ttls(&mut out))
@@ -545,6 +628,95 @@ impl KernelCapture {
             }
             let _ = map.remove(&key);
         }
+
+        // Sources the sketch promoted. They join the exact counts, so a heavy
+        // source that arrived after the map filled still reaches dominance.
+        let mut heavy: PerCpuHashMap<&mut MapData, SourceKey, u64> = self
+            .ebpf
+            .map_mut("HEAVY")
+            .ok_or("object has no 'HEAVY' map")?
+            .try_into()
+            .map_err(|e| format!("'HEAVY' has an unexpected type: {}", error_chain(&e)))?;
+        let keys: Vec<SourceKey> = heavy.keys().filter_map(|k| k.ok()).collect();
+        for key in keys {
+            if let Ok(per_cpu) = heavy.get(&key, 0) {
+                let total: u64 = per_cpu.iter().sum();
+                *out.entry(from_addr(&key.victim))
+                    .or_default()
+                    .sources
+                    .entry(from_addr(&key.source))
+                    .or_insert(0) += total;
+            }
+            let _ = heavy.remove(&key);
+        }
+        Ok(())
+    }
+
+    /// Read the per host tail counts and estimate how many distinct sources
+    /// made them, then start a new sketch epoch so the cells read as empty.
+    fn drain_source_tail(&mut self, out: &mut HashMap<IpAddr, WindowSample>) -> Result<(), String> {
+        let mut tails: PerCpuHashMap<&mut MapData, Addr, u64> = self
+            .ebpf
+            .map_mut("TAIL_BY_VICTIM")
+            .ok_or("object has no 'TAIL_BY_VICTIM' map")?
+            .try_into()
+            .map_err(|e| format!("'TAIL_BY_VICTIM' has an unexpected type: {}", error_chain(&e)))?;
+        let keys: Vec<Addr> = tails.keys().filter_map(|k| k.ok()).collect();
+        let mut per_host: Vec<(IpAddr, u64)> = Vec::new();
+        for key in keys {
+            if let Ok(per_cpu) = tails.get(&key, 0) {
+                let total: u64 = per_cpu.iter().sum();
+                if total > 0 {
+                    per_host.push((from_addr(&key), total));
+                }
+            }
+            let _ = tails.remove(&key);
+        }
+        if let Ok(mut global) = PerCpuArray::<&mut MapData, u64>::try_from(
+            self.ebpf.map_mut("SOURCE_TAIL").ok_or("object has no 'SOURCE_TAIL' map")?,
+        ) {
+            let zeros = vec![0u64; num_cpus()];
+            let _ = global.set(0, aya::maps::PerCpuValues::try_from(zeros).map_err(|e| e.to_string())?, 0);
+        }
+
+        let tail_total: u64 = per_host.iter().map(|(_, t)| *t).sum();
+        if tail_total > 0 {
+            let epoch = self.epoch;
+            let width = self.sizes.sketch_width as usize;
+            let sketch: PerCpuArray<&mut MapData, u64> = self
+                .ebpf
+                .map_mut("SKETCH")
+                .ok_or("object has no 'SKETCH' map")?
+                .try_into()
+                .map_err(|e| format!("'SKETCH' has an unexpected type: {}", error_chain(&e)))?;
+            let mut used = 0usize;
+            for cell in 0..width {
+                if let Ok(per_cpu) = sketch.get(&(cell as u32), 0) {
+                    if per_cpu.iter().any(|v| (*v >> 32) as u32 == epoch && (*v as u32) > 0) {
+                        used += 1;
+                    }
+                }
+            }
+            let distinct = linear_count(used, width);
+            for (victim, tail) in per_host {
+                // The sketch is shared, so each host gets the distinct count
+                // in proportion to its share of the tail.
+                let share = (distinct as f64 * tail as f64 / tail_total as f64).round() as usize;
+                let sample = out.entry(victim).or_default();
+                sample.source_tail_packets = tail;
+                sample.source_tail_distinct = share.max(1).min(tail as usize);
+            }
+        }
+
+        self.epoch = self.epoch.wrapping_add(1);
+        let mut conf: Array<&mut MapData, u32> = self
+            .ebpf
+            .map_mut("SKETCH_CONF")
+            .ok_or("object has no 'SKETCH_CONF' map")?
+            .try_into()
+            .map_err(|e| format!("'SKETCH_CONF' has an unexpected type: {}", error_chain(&e)))?;
+        conf.set(2, &self.epoch, 0)
+            .map_err(|e| format!("could not start a new sketch epoch: {}", error_chain(&e)))?;
         Ok(())
     }
 

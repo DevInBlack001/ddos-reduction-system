@@ -21,6 +21,11 @@
 
 use std::{collections::HashMap, hash::Hash, net::IpAddr};
 
+use crate::sketch::{
+    BoundedCounts, DEFAULT_MAX_EXACT, DEFAULT_MAX_HEAVY, DEFAULT_PROMOTE_PACKETS,
+    DEFAULT_SKETCH_WIDTH,
+};
+
 /// Packets a window needs before it is worth closing early rather than
 /// waiting for the time cap.
 ///
@@ -47,31 +52,44 @@ pub const MIN_PACKETS_TO_CLOSE: usize = 20;
 ///   4. The HashMap and counter are cleared internally by `compute_and_reset()`.
 #[derive(Debug)]
 pub struct EntropyAccumulator<K = IpAddr> {
-    /// Frequency count of each unique key seen in the current window.
-    /// Cleared after every `compute_and_reset()` call.
-    counts: HashMap<K, u32>,
+    /// Frequency count of each key in the current window, bounded: past the
+    /// ceiling new keys go to a Count-Min Sketch (see `sketch.rs`).
+    counts: BoundedCounts<K>,
     /// Number of packets accumulated in the current window (unbounded).
     packet_count: usize,
+    /// Tail summary supplied by the kernel backend for keys its own map had no
+    /// room for: packets and an estimate of how many distinct keys sent them.
+    external_tail_packets: u64,
+    external_tail_distinct: usize,
 }
 
-impl<K> Default for EntropyAccumulator<K> {
+impl<K: Eq + Hash + Copy> Default for EntropyAccumulator<K> {
     fn default() -> Self {
-        Self { counts: HashMap::new(), packet_count: 0 }
+        Self::with_limits(
+            DEFAULT_MAX_EXACT,
+            DEFAULT_SKETCH_WIDTH,
+            DEFAULT_MAX_HEAVY,
+            DEFAULT_PROMOTE_PACKETS,
+        )
     }
 }
 
-impl<K: Eq + Hash> EntropyAccumulator<K> {
+impl<K: Eq + Hash + Copy> EntropyAccumulator<K> {
     /// Create a new, empty accumulator (window not started yet).
     pub fn new() -> Self {
         Self::default()
     }
 
+    pub fn with_limits(max_exact: usize, width: usize, max_heavy: usize, promote_at: u32) -> Self {
+        Self {
+            counts: BoundedCounts::new(max_exact, width, max_heavy, promote_at),
+            packet_count: 0,
+            external_tail_packets: 0,
+            external_tail_distinct: 0,
+        }
+    }
+
     /// Record one packet's key in the current window.
-    ///
-    /// Must be called per-packet from the analysis thread's main loop.
-    /// The accumulator grows as needed. The close
-    /// decision is made by the analysis loop based on elapsed time and
-    /// minimum packet count, not by this accumulator.
     pub fn add_packet(&mut self, key: K) {
         self.add_packets(key, 1);
     }
@@ -85,8 +103,25 @@ impl<K: Eq + Hash> EntropyAccumulator<K> {
         if count == 0 {
             return;
         }
-        *self.counts.entry(key).or_insert(0) += count;
+        self.counts.add(key, count);
         self.packet_count += count as usize;
+    }
+
+    /// Add the kernel's overflow summary for this window.
+    pub fn add_tail(&mut self, packets: u64, distinct: usize) {
+        self.external_tail_packets += packets;
+        self.external_tail_distinct = self.external_tail_distinct.max(distinct);
+        self.packet_count += packets as usize;
+    }
+
+    /// The busiest key and its count so far this window.
+    pub fn busiest(&self) -> Option<(K, u32)> {
+        self.counts.busiest()
+    }
+
+    /// True when some keys were summarised instead of counted exactly.
+    pub fn overflowed(&self) -> bool {
+        self.counts.overflowed() || self.external_tail_packets > 0
     }
 
     /// Compute Normalized Shannon Entropy over the current window, then
@@ -101,11 +136,17 @@ impl<K: Eq + Hash> EntropyAccumulator<K> {
     /// Clears `self.counts` and resets `self.packet_count` to zero so the
     /// accumulator is ready for the next window immediately.
     pub fn compute_and_reset(&mut self) -> f64 {
-        let h = compute_normalized_entropy(&self.counts, self.packet_count);
-        // Clearing rather than reallocating keeps the allocation
-        // alive to avoid repeated heap allocations across windows.
+        let tail = self.counts.tail();
+        let h = compute_entropy_with_tail(
+            self.counts.entries().map(|(_, c)| *c),
+            self.packet_count,
+            tail.tail_packets + self.external_tail_packets,
+            tail.tail_distinct.max(self.external_tail_distinct),
+        );
         self.counts.clear();
         self.packet_count = 0;
+        self.external_tail_packets = 0;
+        self.external_tail_distinct = 0;
         h
     }
 
@@ -168,6 +209,38 @@ pub fn compute_normalized_entropy<K>(counts: &HashMap<K, u32>, total_packets: us
     raw_entropy / max_entropy
 }
 
+/// Entropy over named counts plus a tail of `tail_packets` spread evenly over
+/// `tail_distinct` keys, the shape a randomized source flood has. An even tail
+/// is the maximum entropy it could contribute, so the result is an upper bound
+/// that never reads a flood as more concentrated than it is.
+pub fn compute_entropy_with_tail(
+    named: impl Iterator<Item = u32>,
+    total_packets: usize,
+    tail_packets: u64,
+    tail_distinct: usize,
+) -> f64 {
+    if total_packets == 0 {
+        return 0.0;
+    }
+    let n = total_packets as f64;
+    let mut unique = 0usize;
+    let mut raw = 0.0;
+    for c in named.filter(|c| *c > 0) {
+        unique += 1;
+        let p = c as f64 / n;
+        raw -= p * p.log2();
+    }
+    if tail_packets > 0 && tail_distinct > 0 {
+        unique += tail_distinct;
+        let p_each = tail_packets as f64 / n / tail_distinct as f64;
+        raw -= (tail_packets as f64 / n) * p_each.log2();
+    }
+    if unique <= 1 {
+        return 0.0;
+    }
+    (raw / (unique as f64).log2()).clamp(0.0, 1.0)
+}
+
 // Unit Tests
 
 #[cfg(test)]
@@ -189,6 +262,42 @@ mod tests {
         }
         let h = acc.compute_and_reset();
         assert!((h - 1.0).abs() < 1e-10, "expected 1.0 for two equally likely ports, got {h}");
+    }
+
+    #[test]
+    fn a_randomized_source_flood_past_the_table_still_reads_near_maximum_entropy() {
+        let mut acc: EntropyAccumulator<u32> = EntropyAccumulator::with_limits(100, 8192, 64, 64);
+        for k in 0..20_000u32 {
+            acc.add_packet(k);
+        }
+        let h = acc.compute_and_reset();
+        assert!(h > 0.95, "expected near 1.0, got {h}");
+    }
+
+    #[test]
+    fn a_dominant_source_stays_visible_inside_a_flood_past_the_table() {
+        let mut acc: EntropyAccumulator<u32> = EntropyAccumulator::with_limits(100, 8192, 64, 64);
+        for k in 0..20_000u32 {
+            acc.add_packet(k);
+            acc.add_packet(7_000_000);
+        }
+        let (key, count) = acc.busiest().unwrap();
+        assert_eq!(key, 7_000_000);
+        assert!(count > 19_000, "count {count}");
+        let h = acc.compute_and_reset();
+        assert!(h < 0.95, "half the packets from one source should pull entropy down, got {h}");
+    }
+
+    #[test]
+    fn a_kernel_tail_lowers_nothing_when_it_is_empty() {
+        let mut with_tail: EntropyAccumulator<u32> = EntropyAccumulator::new();
+        let mut plain: EntropyAccumulator<u32> = EntropyAccumulator::new();
+        for k in 0..30u32 {
+            with_tail.add_packets(k, 2);
+            plain.add_packets(k, 2);
+        }
+        with_tail.add_tail(0, 0);
+        assert_eq!(with_tail.compute_and_reset(), plain.compute_and_reset());
     }
 
     #[test]

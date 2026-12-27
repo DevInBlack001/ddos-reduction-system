@@ -70,6 +70,7 @@ class EnforcementConfigPayload(BaseModel):
     block_rate_floor_pps: Optional[float] = None
     block_rate_ceiling_pps: Optional[float] = None
     block_rate_ceiling_multiplier: Optional[float] = None
+    block_rate_source_multiplier: Optional[float] = None
     block_bar_max_rise_ratio: Optional[float] = None
     calm_rate_weight: Optional[float] = None
     calm_rate_update_ratio: Optional[float] = None
@@ -79,6 +80,10 @@ class EnforcementConfigPayload(BaseModel):
     block_duration_seconds: Optional[int] = None
     ratelimit_duration_seconds: Optional[int] = None
     ratelimit_hashlimit_pps: Optional[int] = None
+    victim_limit_windows: Optional[int] = None
+    victim_limit_multiplier: Optional[float] = None
+    victim_limit_floor_pps: Optional[float] = None
+    victim_limit_duration_seconds: Optional[int] = None
 
 
 def _check_username(v: str) -> str:
