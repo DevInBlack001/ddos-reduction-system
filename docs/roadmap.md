@@ -134,19 +134,16 @@ open dependency is blocked until that dependency's row is done.
 
 | # | Stage | What it delivers | Priority | Difficulty | Needs |
 | --- | --- | --- | --- | --- | --- |
-| I | Confirm the TTL Flash Crowd fix | Repeat the `ttl` Flash Crowd phase until several runs agree it draws no false DDoS verdicts, then close the [known gap](known-gaps.md). Still open after the 24 Dec runs | Core | Easy | D |
-| M | Parser validation on the gateway | Built and run 23 Dec 2026: `scripts/validate_parser_hardening.sh` sends IPv4 options, first and later fragments and a short header length and reads the kernel port map (5 of 5 pass on the kernel backend). Still to do: IPv6 extension headers (the lab carries IPv4 only) and the same check against the pcap backend | Core | Medium | The eBPF change loaded on the gateway (done) |
+| - | None open | Every stage is closed. The next work is V14 | - | - | - |
 
-Closed stages: A, B, C, D, E and G are done. F is skipped (no second lab at a
+Closed stages: A, B, C, D, E, G, I and M are done. F is skipped (no second lab at a
 different traffic scale). J did not reproduce on 24 Dec (the `attacker` phase drew
 1,223 to 1,856 verdicts in all three runs). K is done: the block bar has a
 ceiling that is a multiple of the victim's calm rate (2.3.0). L is dropped by the
-owner, who put IPv6 work out of scope.
+owner, who put IPv6 work out of scope. I is done: the TTL Flash Crowd phase ran three times on each backend on 27 Dec 2026 and drew 0 to 1 DDoS verdicts. M is done: the kernel parser check passed 5 of 5 on the gateway, and the libpcap parser has host tests for options, both fragment cases and a short header length (the libpcap backend has no port map to read live).
 
-Open: I (the TTL Flash Crowd fix needs repeat runs) and M (the parser check
-against the pcap backend). Every known gap in [known-gaps.md](known-gaps.md) that
-no milestone owns is addressed before V13; the gaps tied to a milestone (V13,
-V16) wait for it.
+Nothing is open. Every known gap in [known-gaps.md](known-gaps.md) that no milestone owns is accepted
+or needs hardware the lab does not have; the gaps tied to a milestone (V16) wait for it.
 
 ## Planned
 

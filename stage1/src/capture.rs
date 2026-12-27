@@ -509,6 +509,13 @@ mod tests {
     }
 
     #[test]
+    fn a_header_length_below_the_minimum_yields_no_ports() {
+        let mut raw = udp_frame(0, 0);
+        raw[14] = 0x44;
+        assert_eq!(udp_ports(&raw), None);
+    }
+
+    #[test]
     fn an_unfragmented_packet_with_the_dont_fragment_flag_keeps_its_ports() {
         assert_eq!(udp_ports(&udp_frame(0, 0x4000)), Some((5555, 443)));
     }
