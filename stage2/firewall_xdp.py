@@ -20,6 +20,7 @@ import ipaddress
 import json
 import logging
 import os
+import tempfile
 import time
 
 from firewall_base import FirewallBackend, Detection, KIND_BLOCK, run, tool_present, ip_version
@@ -90,10 +91,11 @@ class XdpBackend(FirewallBackend):
         if self._pinned is None and not self._setup():
             return False
         expiry = monotonic_ns() + int(duration) * 1_000_000_000
+        v4 = [ip for ip in ips if ip_version(ip) == 4]
+        if len(v4) > 1 and self._add_batch(v4, expiry):
+            return True
         done = 0
-        for ip in ips:
-            if ip_version(ip) != 4:
-                continue
+        for ip in v4:
             res = run(["bpftool", "map", "update", *self._ref(),
                        "key", "hex", *_key_hex(ip), "value", "hex", *_value_hex(expiry), "any"])
             if res.returncode == 0:
@@ -102,6 +104,26 @@ class XdpBackend(FirewallBackend):
                 self.last_error = (res.stderr or "").strip()
                 logging.error(f"[-] XDP block of {ip} failed: {self.last_error}")
         return done > 0
+
+    def _add_batch(self, ips, expiry):
+        """One bpftool call for many addresses. False when it fails, so the
+        caller can fall back to one call per address."""
+        handle, path = tempfile.mkstemp(prefix="flod-xdp-", suffix=".batch")
+        try:
+            with os.fdopen(handle, "w") as out:
+                for ip in ips:
+                    out.write(" ".join(["map", "update", *self._ref(), "key", "hex", *_key_hex(ip),
+                                        "value", "hex", *_value_hex(expiry), "any"]) + "\n")
+            res = run(["bpftool", "batch", "file", path], timeout=60)
+        finally:
+            try:
+                os.unlink(path)
+            except OSError:
+                pass
+        if res.returncode != 0:
+            self.last_error = (res.stderr or "").strip()
+            return False
+        return True
 
     def _remove(self, ip):
         if ip_version(ip) != 4 or pin_identity() is None:

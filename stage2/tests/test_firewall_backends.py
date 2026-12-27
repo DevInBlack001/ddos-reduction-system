@@ -627,6 +627,43 @@ class FlushAndCliTests(unittest.TestCase):
         for name in ("blocklist", "blocklist6", "ratelimit", "ratelimit6", "rl_meter"):
             self.assertTrue(fake.ran(f"nft flush set inet flod {name}"), name)
 
+    def test_xdp_adds_many_addresses_in_one_batch_call(self):
+        fake = Fake()
+        with mock.patch("firewall_xdp.pin_identity", return_value=5), patched(fake):
+            backend = XdpBackend()
+            backend._pinned = 5
+            self.assertTrue(backend.add(KIND_BLOCK, ["198.51.100.7", "198.51.100.8"], 60))
+        self.assertEqual(sum(1 for c in fake.calls if "bpftool batch file" in c), 1)
+        self.assertFalse(fake.ran("bpftool map update"))
+
+    def test_a_failed_batch_falls_back_to_one_update_per_address(self):
+        fake = Fake(answers={"batch file": (1, "")})
+        with mock.patch("firewall_xdp.pin_identity", return_value=5), patched(fake):
+            backend = XdpBackend()
+            backend._pinned = 5
+            self.assertTrue(backend.add(KIND_BLOCK, ["198.51.100.7", "198.51.100.8"], 60))
+        self.assertEqual(sum(1 for c in fake.calls if "bpftool map update" in c), 2)
+
+    def test_teardown_empties_entries_before_removing_hooks(self):
+        order = []
+
+        class Probe(firewall_base.FirewallBackend):
+            name = "probe"
+            label = "probe"
+
+            def _flush(self):
+                order.append("flush")
+                return True
+
+            def _teardown(self):
+                order.append("teardown")
+
+        probe = Probe()
+        probe._ledger = {KIND_BLOCK: {"198.51.100.7": time.time() + 60}}
+        probe.teardown()
+        self.assertEqual(order, ["flush", "teardown"])
+        self.assertEqual(probe._ledger.get(KIND_BLOCK, {}), {})
+
     def test_xdp_flush_deletes_every_dumped_key(self):
         entry = {"key": ["0xc6", "0x33", "0x64", "0x07"], "value": ["0x00"] * 8}
         dumps = iter([json.dumps([entry]), json.dumps([])])

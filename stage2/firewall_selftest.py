@@ -168,10 +168,103 @@ def mode_checks():
                 pass
 
 
+def bulk_addresses(count):
+    pool = [f"198.51.100.{n}" for n in range(1, 255)] + [f"203.0.113.{n}" for n in range(1, 255)]
+    return pool[:count]
+
+
+def latency_checks(name, bulk=400):
+    mgr = firewall.FirewallManager()
+    if mgr.use([name]) != [name]:
+        return check(False, f"{name}: could not be set up")
+    mgr.flush()
+    start = time.monotonic()
+    ok_one = mgr.add(KIND_BLOCK, [TEST_BLOCK], 120)
+    one_ms = (time.monotonic() - start) * 1000
+    check(ok_one and native_has(name, TEST_BLOCK), f"{name}: one block enforced in {one_ms:.0f} ms")
+    ips = bulk_addresses(bulk)
+    start = time.monotonic()
+    ok_bulk = mgr.add_bulk(KIND_BLOCK, ips, 120) if hasattr(mgr, "add_bulk") else mgr.add(KIND_BLOCK, ips, 120)
+    bulk_s = time.monotonic() - start
+    held = len(mgr.members(KIND_BLOCK))
+    check(ok_bulk and held >= bulk, f"{name}: {bulk} blocks enforced in {bulk_s * 1000:.0f} ms "
+                                    f"({bulk / max(bulk_s, 1e-6):.0f} per second), {held} listed")
+    print(f"METRIC {name} one_ms={one_ms:.1f} bulk_{bulk}_ms={bulk_s * 1000:.1f}")
+    mgr.flush()
+    check(not native_has(name, TEST_BLOCK), f"{name}: flush emptied the block list")
+
+
+def switch_checks(first, second):
+    mgr = firewall.FirewallManager()
+    mgr.use([first])
+    mgr.add(KIND_BLOCK, [TEST_BLOCK], 120)
+    check(native_has(first, TEST_BLOCK), f"switch {first} to {second}: block present before the switch")
+    mgr.use([second])
+    check(not native_has(first, TEST_BLOCK), f"switch {first} to {second}: nothing of {first} is left enforcing")
+    check([b.name for b in mgr.active()] == [second], f"switch {first} to {second}: only {second} is active")
+    mgr.add(KIND_BLOCK, [TEST_BLOCK], 120)
+    check(native_has(second, TEST_BLOCK), f"switch {first} to {second}: {second} enforces after the switch")
+    mgr.flush()
+    mgr.use([])
+    check(not native_has(second, TEST_BLOCK), f"switch {first} to {second}: tear down leaves {second} clean")
+
+
+def lost_checks(first, second):
+    mgr = firewall.FirewallManager()
+    mgr.use([first, second])
+    backends = {b.name: b for b in mgr.active()}
+    if len(backends) != 2:
+        return check(False, f"lost {first}: both backends must be active to run this check")
+
+    def dead(argv, **kwargs):
+        import subprocess
+        return subprocess.CompletedProcess(argv, 127, "", "backend unavailable")
+
+    module = sys.modules[type(backends[first]).__module__]
+    with mock.patch.object(module, "run", dead), mock.patch("firewall_base.run", dead):
+        ok = mgr.add(KIND_BLOCK, [TEST_BLOCK], 120)
+    check(ok, f"lost {first}: a block is still accepted through {second}")
+    check(native_has(second, TEST_BLOCK), f"lost {first}: {second} enforces the block")
+    with mock.patch.object(module, "run", dead), mock.patch("firewall_base.run", dead):
+        mgr.reconcile()
+        report = {r["name"]: r for r in mgr.report()["active"]}
+    check(report.get(first, {}).get("healthy") is False, f"lost {first}: the status reports it unhealthy")
+    check(report.get(second, {}).get("healthy") is True, f"lost {first}: {second} stays healthy")
+    mgr.flush()
+    mgr.use([])
+
+
+def multi_checks(names):
+    mgr = firewall.FirewallManager()
+    active = mgr.use(names)
+    check(sorted(active) == sorted(names), f"multi {'+'.join(names)}: all set up ({', '.join(active)})")
+    check(mgr.add(KIND_BLOCK, [TEST_BLOCK], 120), "multi: block accepted")
+    members = [m["ip"] for m in mgr.members(KIND_BLOCK)]
+    check(members.count(TEST_BLOCK) == 1, f"multi: the address is listed once, not once per backend ({members.count(TEST_BLOCK)})")
+    holders = [n for n in names if native_has(n, TEST_BLOCK)]
+    print(f"INFO  multi: native stores holding the block: {', '.join(holders)}")
+    check(mgr.remove(TEST_BLOCK), "multi: one release accepted")
+    leftovers = [n for n in names if native_has(n, TEST_BLOCK)]
+    check(not leftovers, f"multi: no backend keeps the address after release ({', '.join(leftovers) or 'none'})")
+    check(mgr.add(KIND_RATELIMIT, [TEST_RATE], 120), "multi: rate cap accepted")
+    check(len(mgr.members(KIND_RATELIMIT)) == 1, "multi: the rate cap is listed once")
+    mgr.remove(TEST_RATE)
+    mgr.flush()
+    mgr.use([])
+
+
 def main(argv):
     command = argv[1] if len(argv) > 1 else ""
     if command == "backend" and len(argv) > 2:
         backend_checks(argv[2])
+    elif command == "latency" and len(argv) > 2:
+        latency_checks(argv[2])
+    elif command == "switch" and len(argv) > 3:
+        switch_checks(argv[2], argv[3])
+    elif command == "lost" and len(argv) > 3:
+        lost_checks(argv[2], argv[3])
+    elif command == "multi" and len(argv) > 2:
+        multi_checks(argv[2].split(","))
     elif command == "modes":
         mode_checks()
     elif command == "add" and len(argv) > 4:

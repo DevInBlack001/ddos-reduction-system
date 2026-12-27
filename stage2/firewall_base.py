@@ -213,6 +213,14 @@ class FirewallBackend:
         return self._victim_dropped(victim_ip) if "victim" in self.supports else 0
 
     def teardown(self):
+        """Empty this backend's entries and remove its hooks. Called when the
+        operator switches to another backend, so nothing is left behind."""
+        try:
+            self._flush()
+            with self._lock:
+                self._ledger.clear()
+        except Exception as exc:
+            logging.warning(f"[-] {self.label}: could not empty entries on teardown: {exc}")
         try:
             self._teardown()
         except Exception as exc:
