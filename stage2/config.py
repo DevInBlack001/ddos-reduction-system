@@ -263,6 +263,12 @@ DEFAULT_ENFORCEMENT_CONFIG = {
     # classified Normal); 0 turns the relative ceiling off. Starting points,
     # not measured optima.
     "block_rate_ceiling_multiplier": 20.0,
+    # A second ceiling that follows the sources rather than the aggregate: this
+    # multiple of the calm rate of the victim's busiest source in Normal
+    # windows. Crowd traffic lifts the aggregate calm rate without lifting what
+    # one source sends, so this keeps the bar below real attack sources. 0
+    # turns it off. Starting point, not a measured optimum.
+    "block_rate_source_multiplier": 10.0,
     # Largest factor the per-source block bar may rise by in one window while
     # the sensor has the target flagged. A baseline that accepts a flood after
     # a long run of flagged windows would otherwise lift the bar above every
@@ -315,6 +321,7 @@ ENFORCEMENT_BOUNDS = {
     "block_rate_floor_pps": (0.0, 10_000_000.0),
     "block_rate_ceiling_pps": (0.0, 10_000_000.0),
     "block_rate_ceiling_multiplier": (0.0, 10_000.0),
+    "block_rate_source_multiplier": (0.0, 10_000.0),
     "block_bar_max_rise_ratio": (1.0, 1000.0),
     "calm_rate_weight": (0.0001, 1.0),
     "calm_rate_update_ratio": (1.0, 1000.0),

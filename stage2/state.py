@@ -78,6 +78,8 @@ last_block_alert = {}
 # per-source block bar's ceiling is a multiple of it (see
 # ipc_receiver.block_rate_bar), so it must not follow an accepted attack.
 calm_rate = {}
+# Calm rate of each victim's busiest source in Normal windows.
+calm_source_rate = {}
 block_bar = {}
 
 # V10: victim_ip -> highest of the four enforcement tiers (1-4) that fired

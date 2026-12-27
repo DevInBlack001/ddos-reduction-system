@@ -10,22 +10,25 @@
 # network from many source addresses while the sensor logs each window.
 #
 # Runs:
-#   1. Kernel backend with the default map sizes: the source histogram never
-#      fills, so loss stays near zero.
-#   2. Kernel backend with --max-sources 8: the histogram fills, so windows
-#      must report loss above the quarantine ratio.
-#   3. Kernel backend with --max-sources 8 and the correction off.
-#   4. libpcap backend with the default buffer: the status line must carry the
+#   1. Kernel backend with the default map sizes: loss stays near zero.
+#   2. libpcap backend with the default buffer: the status line must carry the
 #      kernel's received and dropped counters, and received must grow while
 #      the flood runs.
-#   5. libpcap backend with --pcap-buffer-kib 64, to force real drops.
+#   3. libpcap backend with --pcap-buffer-kib 64, to force real drops, so
+#      windows must report loss above the quarantine ratio.
+#   4. The same small buffer with the correction off.
+#   5. The small buffer again, for the status line check.
+#
+# Since V13 a full kernel source table is summarised by a sketch and is no
+# longer reported as loss (see validate_v13_sketch.sh), so the loss handling
+# checks below use real libpcap drops.
 #
 # Checks, each PASS or FAIL:
 #   1. With the default map sizes the median window loss is under 0.01 and at
 #      most 2% of windows reach the quarantine ratio (0.10). The sensor reads
 #      the packet counters and the source histogram a moment apart, so a
 #      window where the rate changes sharply can read a little loss.
-#   2. A full source histogram is reported as loss above the quarantine ratio.
+#   2. Real libpcap drops are reported as loss above the quarantine ratio.
 #   3. A window over the quarantine ratio does not raise an entropy flag.
 #   4. A window over the quarantine ratio leaves the learned mean rate where
 #      it was.
@@ -78,17 +81,17 @@ run() {
         cp $WORK/baseline.json $WORK/baseline_$name.json
         RUST_LOG=debug nohup /usr/local/bin/ddos_stage1 --interface enp2s0 --egress-interface enp3s0 \
             \$DEPLOY \$TUNING --capture-mode $backend --baseline-path $WORK/baseline_$name.json \
-            --baseline-ttl-secs 86400 $extra > $WORK/$name.log 2>&1 &
+            --baseline-ttl-secs 2592000 $extra > $WORK/$name.log 2>&1 &
         sleep 8"
     atk "pkill hping3 2>/dev/null; true"
-    atk "timeout $((FLOOD_SECS + 5)) /root/attack_mp /tmp/targets.txt /tmp/source_ips.txt $FLOOD_SECS >/dev/null 2>&1; pkill hping3 2>/dev/null; true"
+    atk "timeout $((FLOOD_SECS + 5)) /root/attack_mp /root/targets.txt /root/source.txt $FLOOD_SECS >/dev/null 2>&1; pkill hping3 2>/dev/null; true"
     gw "sleep 3; pkill -x ddos_stage1; sleep 2"
 }
 
 run default kernel ""
-run small kernel "--max-sources 8"
-run nocorr kernel "--max-sources 8 --loss-max-correction 1.0"
 run pcap pcap ""
+run small pcap "--pcap-buffer-kib 64"
+run nocorr pcap "--pcap-buffer-kib 64 --loss-max-correction 1.0"
 run pcapdrop pcap "--pcap-buffer-kib 64"
 
 ANALYSIS=$(cat <<'EOF'
@@ -175,7 +178,7 @@ result "Loss stays low with the default map sizes (median $dmed, max $dmax, $dov
 
 lwin="$(field small_lossy_windows)"; smax="$(field small_max_loss)"
 python3 -I -c 'import sys; sys.exit(0 if int(sys.argv[1] or 0) >= 3 else 1)' "$lwin"
-result "A full source histogram is reported as loss above 0.10 ($lwin windows, max loss $smax)" "$?"
+result "Real libpcap drops are reported as loss above 0.10 ($lwin windows, max loss $smax)" "$?"
 
 eflags="$(field lossy_entropy_flags)"
 python3 -I -c 'import sys; sys.exit(0 if sys.argv[1] == "0" and int(sys.argv[2] or 0) >= 3 else 1)' "$eflags" "$lwin"

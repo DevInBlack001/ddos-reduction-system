@@ -423,9 +423,8 @@ impl KernelCapture {
             s.drains,
             s.errors,
         );
-        // A full source map means entropy is being computed from a truncated
-        // histogram, which is worth saying out loud rather than leaving to be
-        // inferred from the percentage.
+        // A full source map is expected under a wide flood. The sketch covers
+        // the sources past it, so this is informational.
         for (name, used, capacity) in [
             ("port", s.port_entries, self.sizes.ports),
             ("TTL", s.ttl_entries, self.sizes.ttls()),
@@ -439,9 +438,9 @@ impl KernelCapture {
             }
         }
         if s.source_entries >= self.sizes.sources as u64 {
-            warn!(
-                "Kernel: the source map is full, so entropy is being computed from a \
-                 partial view of the sources. Expect it to read higher than it should."
+            info!(
+                "Kernel: the exact source table is full, so further sources are \
+                 summarised by the sketch. Raise --max-sources for more exact counts."
             );
         }
         self.stats = DrainStats::default();
