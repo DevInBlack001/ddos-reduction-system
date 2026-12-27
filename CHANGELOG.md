@@ -6,6 +6,13 @@ Notable changes to the FLOD System, starting from this file's introduction at
 in this repository's own contribution conventions: a patch bump is a fix, a
 minor bump adds a feature, milestones are numbered separately from tags.
 
+## 2.9.1, 2026-12-27
+
+### Fixed
+
+- The Feature correlation card on the Auto Label page stayed on "Loading..." until the
+  label menu was changed, because the page never requested it on load.
+
 ## 2.9.0, 2026-12-27
 
 ### Added
