@@ -94,7 +94,13 @@ for backend in "${LIST[@]}"; do
     LINES="$(gw "journalctl -u ddos-stage2 --since '$SINCE' --no-pager | grep 'Enforcing through'")"
     expected_ok=0
     for name in ${names//,/ }; do
-        case "$name" in xdp) pattern="XDP block map" ;; *) pattern="through $name\." ;; esac
+        case "$name" in
+            xdp) pattern="through XDP block map" ;;
+            ipset) pattern="through ipset with iptables" ;;
+            iptables-nft) pattern="through iptables-nft with ipset" ;;
+            ufw) pattern="through ufw" ;;
+            *) pattern="through $name\." ;;
+        esac
         echo "$LINES" | grep -q "$pattern" || expected_ok=1
     done
     total="$(echo "$LINES" | grep -c 'Enforcing through')"
@@ -131,7 +137,12 @@ for backend in "${LIST[@]}"; do
     python3 -c "import sys; sys.exit(0 if float(sys.argv[1]) < 0.5 else 1)" "${CUT:-1}"
     result "$backend: forwarded traffic is cut (lowest egress share at full flood: ${CUT:-none})" $?
 
-    LEFT_V="$(gw 'a=$(nft list ruleset 2>/dev/null | grep -c flod-victim-limit); b=$(iptables-legacy -S 2>/dev/null | grep -c flod-victim-limit); echo $((a + b))')"
+    # A victim limit lasts its duration after the last window that renewed it.
+    for _ in $(seq 1 24); do
+        LEFT_V="$(gw 'a=$(nft list ruleset 2>/dev/null | grep -c flod-victim-limit); b=$(iptables-legacy -S 2>/dev/null | grep -c flod-victim-limit); echo $((a + b))')"
+        [ "${LEFT_V:-1}" -eq 0 ] && break
+        sleep 10
+    done
     [ "${LEFT_V:-1}" -eq 0 ]
     result "$backend: every victim limit expired and removed its rule (${LEFT_V:-?} left)" $?
 
