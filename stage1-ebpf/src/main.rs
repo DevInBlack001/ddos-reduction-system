@@ -528,7 +528,9 @@ fn bump_source(key: &SourceKey) {
     sketch_add(key);
 }
 
-#[inline(always)]
+/// Kept out of line: inlined into `ingress` it pushed the program past the
+/// 512 byte BPF stack limit.
+#[inline(never)]
 fn sketch_add(key: &SourceKey) {
     let (Some(width), Some(promote), Some(epoch)) =
         (SKETCH_CONF.get(0), SKETCH_CONF.get(1), SKETCH_CONF.get(2))
@@ -545,7 +547,7 @@ fn sketch_add(key: &SourceKey) {
     let mut row = 0;
     while row < SKETCH_ROWS {
         let Some(seed) = SKETCH_SEEDS.get(row as u32) else { return };
-        let cell = row as u32 * width + sketch_cell(&key.victim, &key.source, *seed, width);
+        let cell = row as u32 * width + sketch_cell(key, *seed, width);
         if let Some(slot) = SKETCH.get_ptr_mut(cell) {
             let v = unsafe { *slot };
             let count = if (v >> 32) as u32 == epoch { v as u32 } else { 0 };
@@ -572,7 +574,7 @@ fn sketch_add(key: &SourceKey) {
     victim_tail(&key.victim, 1, 0);
 }
 
-#[inline(always)]
+#[inline(never)]
 fn victim_tail(victim: &Addr, add: u64, sub: u64) {
     if let Some(t) = TAIL_BY_VICTIM.get_ptr_mut(victim) {
         unsafe { *t = (*t).saturating_sub(sub) + add };

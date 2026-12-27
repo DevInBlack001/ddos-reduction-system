@@ -365,6 +365,20 @@ def update_calm_rate(calm, victim_ip, ewma_rate, cfg):
         calm[victim_ip] = (1.0 - weight) * current + weight * ewma_rate
 
 
+def next_unblocked_count(count, pred_class, tier_reached):
+    """Run length of DDoS windows with no source blocked. Tiers 1 and 2 are the
+    blocks; a window of any other class ends the run."""
+    if pred_class == 2 and tier_reached not in (1, 2):
+        return count + 1
+    return 0
+
+
+def victim_limit_due(cfg, unblocked_windows):
+    """True once a flood has gone unblocked for the configured run of windows."""
+    needed = cfg["victim_limit_windows"]
+    return needed > 0 and unblocked_windows >= needed
+
+
 def class2_window_message(consecutive, hysteresis, victim_ip, block_ready, block_bar=None):
     """The log line for one DDoS window, written for every such window so the
     count of verdicts does not depend on whether blocks are held back."""
@@ -991,6 +1005,22 @@ def run_ipc_receiver():
                     if dominant_ip_known:
                         db.log_incident(timestamp, ip_str, pred_name, victim_ip_str,
                                         dominant_rate, entropy)
+
+                # Victim level limit for floods no source carries.
+                enforcement.release_expired_victim_limits()
+                state.unblocked_ddos_windows[victim_ip_str] = next_unblocked_count(
+                    state.unblocked_ddos_windows.get(victim_ip_str, 0),
+                    pred_class,
+                    state.last_tier_reached.get(victim_ip_str, 0),
+                )
+                if victim_limit_due(cfg, state.unblocked_ddos_windows[victim_ip_str]):
+                    _timed_enforcement(
+                        timestamp,
+                        enforcement.limit_victim,
+                        victim_ip_str,
+                        enforcement.victim_limit_pps(cfg, state.calm_rate.get(victim_ip_str)),
+                        cfg["victim_limit_duration_seconds"],
+                    )
 
                 # V10: playbook trigger check and stage advancement.
                 #

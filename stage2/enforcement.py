@@ -222,6 +222,7 @@ def setup_ipset():
         # currently configured, not a hardcoded value, so a value saved
         # before a restart takes effect immediately on startup too.
         _ensure_hashlimit_rule(config.get_enforcement_config()["ratelimit_hashlimit_pps"])
+        clear_stale_victim_limits()
 
     except Exception as e:
         logging.warning(f"[-] Could not setup/verify ipset or iptables: {e}")
@@ -588,3 +589,85 @@ def get_ratelimited_ips():
 
     The cap itself is operator-configurable (ratelimit_hashlimit_pps)."""
     return _get_ipset_members("ddos_ratelimit")
+
+
+# Victim level limit, for floods no single source carries.
+
+_VICTIM_LIMIT_COMMENT = "flod-victim-limit"
+# victim ip -> (pps, expiry epoch seconds)
+_victim_limits = {}
+
+
+def victim_limit_pps(cfg, calm_rate):
+    """Aggregate cap for a victim: the multiplier times its calm rate, never
+    below the floor. With no calm rate yet the floor applies."""
+    cap = cfg["victim_limit_floor_pps"]
+    if calm_rate is not None:
+        cap = max(cap, cfg["victim_limit_multiplier"] * calm_rate)
+    return int(cap)
+
+
+def _victim_rule(action, victim_ip, pps, chain):
+    return ["iptables", action, chain, "-d", victim_ip, "-m", "hashlimit",
+            "--hashlimit-above", f"{pps}/sec", "--hashlimit-burst", str(max(20, pps // 10)),
+            "--hashlimit-mode", "dstip", "--hashlimit-name", "flodvictim",
+            "-m", "comment", "--comment", _VICTIM_LIMIT_COMMENT, "-j", "DROP"]
+
+
+def limit_victim(victim_ip, pps, duration, now=None):
+    """Cap packets per second toward one victim for `duration` seconds.
+    Renewing an active limit moves its expiry and keeps its cap."""
+    now = time.time() if now is None else now
+    try:
+        ipaddress.ip_address(victim_ip)
+    except ValueError:
+        return False
+    active = _victim_limits.get(victim_ip)
+    if active is not None:
+        _victim_limits[victim_ip] = (active[0], now + duration)
+        return True
+    ok = True
+    for chain in ("INPUT", "FORWARD"):
+        result = subprocess.run(_victim_rule("-I", victim_ip, pps, chain),
+                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        ok = ok and result.returncode == 0
+    if not ok:
+        release_victim_limit(victim_ip)
+        logging.error(f"[!] Could not install the victim limit for {victim_ip}.")
+        return False
+    _victim_limits[victim_ip] = (pps, now + duration)
+    logging.warning(f"[+] Victim limit on {victim_ip}: {pps} pps for {duration}s.")
+    return True
+
+
+def release_victim_limit(victim_ip):
+    active = _victim_limits.pop(victim_ip, None)
+    if active is None:
+        return
+    for chain in ("INPUT", "FORWARD"):
+        subprocess.run(_victim_rule("-D", victim_ip, active[0], chain),
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    logging.info(f"[+] Victim limit on {victim_ip} released.")
+
+
+def release_expired_victim_limits(now=None):
+    now = time.time() if now is None else now
+    for victim_ip, (_, expiry) in list(_victim_limits.items()):
+        if expiry <= now:
+            release_victim_limit(victim_ip)
+
+
+def active_victim_limits():
+    return {ip: {"pps": pps, "remaining_seconds": max(0, int(exp - time.time()))}
+            for ip, (pps, exp) in _victim_limits.items()}
+
+
+def clear_stale_victim_limits():
+    """Remove limit rules a previous Stage 2 left behind, found by their comment."""
+    for chain in ("INPUT", "FORWARD"):
+        listing = subprocess.run(["iptables", "-S", chain], capture_output=True, text=True)
+        for line in listing.stdout.splitlines():
+            if _VICTIM_LIMIT_COMMENT in line and line.startswith("-A "):
+                parts = line.replace('"', "").split()
+                subprocess.run(["iptables", "-D", chain] + parts[2:],
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

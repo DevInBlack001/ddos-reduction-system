@@ -79,6 +79,10 @@ class EnforcementConfigPayload(BaseModel):
     block_duration_seconds: Optional[int] = None
     ratelimit_duration_seconds: Optional[int] = None
     ratelimit_hashlimit_pps: Optional[int] = None
+    victim_limit_windows: Optional[int] = None
+    victim_limit_multiplier: Optional[float] = None
+    victim_limit_floor_pps: Optional[float] = None
+    victim_limit_duration_seconds: Optional[int] = None
 
 
 def _check_username(v: str) -> str:

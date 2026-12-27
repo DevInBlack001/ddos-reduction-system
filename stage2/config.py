@@ -295,6 +295,15 @@ DEFAULT_ENFORCEMENT_CONFIG = {
     # surgery (see enforcement.update_ratelimit_hashlimit()), not just a
     # Python read.
     "ratelimit_hashlimit_pps": 50,
+    # Victim level limit for floods no single source carries (spoofed or
+    # widely distributed). After this many consecutive DDoS windows with no
+    # source blocked, traffic to the victim is capped at the larger of the
+    # floor and the multiplier times its calm rate, for the duration below.
+    # 0 windows turns it off. Starting points, not measured optima.
+    "victim_limit_windows": 3,
+    "victim_limit_multiplier": 5.0,
+    "victim_limit_floor_pps": 500.0,
+    "victim_limit_duration_seconds": 120,
 }
 
 
@@ -315,6 +324,10 @@ ENFORCEMENT_BOUNDS = {
     "block_duration_seconds": (1, 7 * 86400),
     "ratelimit_duration_seconds": (1, 7 * 86400),
     "ratelimit_hashlimit_pps": (1, 1_000_000),
+    "victim_limit_windows": (0, 1000),
+    "victim_limit_multiplier": (1.0, 10_000.0),
+    "victim_limit_floor_pps": (1.0, 10_000_000.0),
+    "victim_limit_duration_seconds": (1, 86400),
 }
 
 # Same idea for the numeric fields of a playbook definition.

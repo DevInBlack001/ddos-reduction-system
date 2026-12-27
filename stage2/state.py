@@ -39,6 +39,8 @@ last_metrics_by_target = {}
 # blocks (config.DEFAULT_ENFORCEMENT_CONFIG["block_hysteresis_windows"]).
 # Rate-limiting isn't gated by this, it's the immediate, reversible tier.
 consecutive_ddos_windows = {}
+# Consecutive DDoS windows per victim in which no source was blocked.
+unblocked_ddos_windows = {}
 
 # ip -> last-acted-on timestamp, used by enforcement.block_ip/ratelimit_ip
 # to debounce repeated ipset calls for the same IP within a short window.
