@@ -22,12 +22,12 @@
 use aya_ebpf::{
     bindings::{xdp_action, TC_ACT_PIPE},
     macros::{classifier, map, xdp},
-    maps::{LpmTrie, PerCpuArray, PerCpuHashMap},
+    maps::{Array, LpmTrie, PerCpuArray, PerCpuHashMap},
     programs::{TcContext, XdpContext},
 };
 use core::mem;
 use ddos_stage1_common::{
-    ipv4_carries_transport, ipv4_header_len, ipv6_ext_len, ipv6_fragment_carries_transport,
+    ipv4_carries_transport, ipv4_header_len, sketch_cell, SKETCH_ROWS, ipv6_ext_len, ipv6_fragment_carries_transport,
     v4_mapped, Addr, Counters, FingerprintKey, FlowKey, PortKey, SourceKey, TtlKey, PROTO_AH,
     PROTO_DSTOPTS, PROTO_ESP, PROTO_FRAGMENT, PROTO_GRE, PROTO_HOPOPTS, PROTO_ICMP,
     PROTO_ICMPV6, PROTO_ROUTING, PROTO_SCTP, PROTO_TCP, PROTO_UDP,
@@ -133,6 +133,39 @@ static COUNTERS: PerCpuHashMap<Addr, Counters> = PerCpuHashMap::with_max_entries
 /// Sized by `--max-sources`.
 #[map]
 static SOURCES: PerCpuHashMap<SourceKey, u64> = PerCpuHashMap::with_max_entries(65_536, 0);
+
+/// V13: Count-Min Sketch for sources that found `SOURCES` full. Four rows of
+/// `width` cells. A cell packs the window epoch in its high 32 bits and the
+/// packet count in the low 32, so a stale cell reads as zero and user space
+/// never has to clear the array. User space sets the real size at load.
+#[map]
+static SKETCH: PerCpuArray<u64> = PerCpuArray::with_max_entries(4 * 8192, 0);
+
+/// V13: one random seed per sketch row, written by user space at load.
+#[map]
+static SKETCH_SEEDS: Array<u64> = Array::with_max_entries(4, 0);
+
+/// V13: [0] row width, [1] packets that promote a source to `HEAVY`,
+/// [2] current epoch.
+#[map]
+static SKETCH_CONF: Array<u32> = Array::with_max_entries(3, 0);
+
+/// V13: sources the sketch says carry real volume, counted exactly from the
+/// moment of promotion with the sketch estimate as their starting count. Small
+/// and separate from `SOURCES`, so a flood of one packet sources cannot fill
+/// it: none of them reaches the promotion bar.
+#[map]
+static HEAVY: PerCpuHashMap<SourceKey, u64> = PerCpuHashMap::with_max_entries(1024, 0);
+
+/// V13: packets that went to the sketch and were not promoted, this window,
+/// across all hosts. Sets the collision noise a promotion has to clear.
+#[map]
+static SOURCE_TAIL: PerCpuArray<u64> = PerCpuArray::with_max_entries(1, 0);
+
+/// V13: the same tail count per protected host, which user space needs to
+/// attribute the tail to the right host. Sized by `--max-protected-hosts`.
+#[map]
+static TAIL_BY_VICTIM: PerCpuHashMap<Addr, u64> = PerCpuHashMap::with_max_entries(256, 0);
 
 /// Flow table behind the dashboard's network map.
 ///
@@ -478,13 +511,74 @@ fn bump_counters(victim: &Addr, proto: u8, ingress_side: bool) {
     }
 }
 
+/// Count a source: exact while `SOURCES` has room, then through the sketch.
 #[inline(always)]
-fn bump(map: &PerCpuHashMap<SourceKey, u64>, key: &SourceKey) {
-    let next = match unsafe { map.get(key) } {
-        Some(n) => *n + 1,
-        None => 1,
+fn bump_source(key: &SourceKey) {
+    if let Some(n) = SOURCES.get_ptr_mut(key) {
+        unsafe { *n += 1 };
+        return;
+    }
+    if let Some(n) = HEAVY.get_ptr_mut(key) {
+        unsafe { *n += 1 };
+        return;
+    }
+    if SOURCES.insert(key, &1u64, 0).is_ok() {
+        return;
+    }
+    sketch_add(key);
+}
+
+#[inline(always)]
+fn sketch_add(key: &SourceKey) {
+    let (Some(width), Some(promote), Some(epoch)) =
+        (SKETCH_CONF.get(0), SKETCH_CONF.get(1), SKETCH_CONF.get(2))
+    else {
+        return;
     };
-    let _ = map.insert(key, &next, 0);
+    let (width, promote, epoch) = (*width, *promote, *epoch);
+    if width == 0 {
+        return;
+    }
+    let Some(tail) = SOURCE_TAIL.get_ptr_mut(0) else { return };
+
+    let mut estimate = u32::MAX;
+    let mut row = 0;
+    while row < SKETCH_ROWS {
+        let Some(seed) = SKETCH_SEEDS.get(row as u32) else { return };
+        let cell = row as u32 * width + sketch_cell(&key.victim, &key.source, *seed, width);
+        if let Some(slot) = SKETCH.get_ptr_mut(cell) {
+            let v = unsafe { *slot };
+            let count = if (v >> 32) as u32 == epoch { v as u32 } else { 0 };
+            let next = count.saturating_add(1);
+            unsafe { *slot = ((epoch as u64) << 32) | next as u64 };
+            if next < estimate {
+                estimate = next;
+            }
+        }
+        row += 1;
+    }
+
+    // Collisions lift every estimate by about the tail's average cell load.
+    let noise = (unsafe { *tail } / width as u64) * 3;
+    if estimate >= promote && estimate as u64 > noise {
+        if HEAVY.insert(key, &(estimate as u64), 0).is_ok() {
+            let earlier = (estimate - 1) as u64;
+            unsafe { *tail = (*tail).saturating_sub(earlier) };
+            victim_tail(&key.victim, 0, earlier);
+            return;
+        }
+    }
+    unsafe { *tail += 1 };
+    victim_tail(&key.victim, 1, 0);
+}
+
+#[inline(always)]
+fn victim_tail(victim: &Addr, add: u64, sub: u64) {
+    if let Some(t) = TAIL_BY_VICTIM.get_ptr_mut(victim) {
+        unsafe { *t = (*t).saturating_sub(sub) + add };
+        return;
+    }
+    let _ = TAIL_BY_VICTIM.insert(victim, &add.saturating_sub(sub), 0);
 }
 
 #[inline(always)]
@@ -537,8 +631,7 @@ fn observe_ingress(ctx: &XdpContext) -> Option<()> {
     }
 
     bump_counters(&parsed.dest, parsed.proto, true);
-    bump(
-        &SOURCES,
+    bump_source(
         &SourceKey {
             victim: parsed.dest,
             source: parsed.source,

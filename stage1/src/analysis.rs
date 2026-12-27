@@ -215,15 +215,14 @@ fn ensure_target<'a>(
                 victim, r.rate_n, r.entropy_n, crate::welford::WARMUP_WINDOWS
             );
         }
-        targets_map.insert(
-            victim,
-            TargetState::new(
-                cfg.ewma_alpha,
-                cfg.welford_max_n,
-                cfg.slow_welford_max_n,
-                restored.as_ref(),
-            ),
+        let mut state = TargetState::new(
+            cfg.ewma_alpha,
+            cfg.welford_max_n,
+            cfg.slow_welford_max_n,
+            restored.as_ref(),
         );
+        state.set_source_limits(cfg.max_exact_sources, cfg.sketch_width, cfg.sketch_promote_packets);
+        targets_map.insert(victim, state);
     }
     targets_map.get_mut(&victim)
 }
@@ -418,8 +417,12 @@ pub fn run_analysis_thread(cfg: AnalysisConfig, mut source: PacketSource) {
 
                             for (src_ip, count) in &sample.sources {
                                 target_state.entropy.add_packets(*src_ip, *count as u32);
-                                *target_state.ip_counts.entry(*src_ip).or_insert(0) += *count as u32;
                             }
+                            // Sources the kernel summarised in its sketch.
+                            target_state.entropy.add_tail(
+                                sample.source_tail_packets,
+                                sample.source_tail_distinct,
+                            );
                             // V7: port entropy and TTL variance, same bulk
                             // add shape as the source entropy above. Both
                             // arrive from the kernel already grouped by
@@ -437,7 +440,10 @@ pub fn run_analysis_thread(cfg: AnalysisConfig, mut source: PacketSource) {
                                 target_state.fingerprint_entropy.add_packets(*bucket, *count as u32);
                             }
                             target_state.kernel_counted += sample.ingress_packets;
-                            target_state.kernel_seen += sample.sources.values().sum::<u64>();
+                            // The sketched tail was seen too: it is a summary, not
+                            // packet loss, so the loss figure must not count it.
+                            target_state.kernel_seen +=
+                                sample.sources.values().sum::<u64>() + sample.source_tail_packets;
                             target_state.window_packet_count += sample.ingress_packets as usize;
                             target_state.egress_packet_count += sample.egress_packets;
                             target_state.tcp_count += sample.tcp as u32;
@@ -506,7 +512,6 @@ pub fn run_analysis_thread(cfg: AnalysisConfig, mut source: PacketSource) {
 
                 // Layer 1: per packet.
                 target_state.entropy.add_packet(meta.src_ip);
-                *target_state.ip_counts.entry(meta.src_ip).or_insert(0) += 1;
                 target_state.window_packet_count += 1;
 
                 // V7: port entropy, TTL variance, TCP fingerprint diversity.
@@ -624,6 +629,13 @@ pub fn run_analysis_thread(cfg: AnalysisConfig, mut source: PacketSource) {
             // Compute Normalized Shannon Entropy scalar h from the current window's
             // address distribution, normalized to [0.0, 1.0].
             // This call clears the internal HashMap and resets the packet counter.
+            let busiest_source = target_state.entropy.busiest();
+            if target_state.entropy.overflowed() {
+                log::debug!(
+                    "Analysis [victim={}]: sources passed the exact table, the rest is summarised by the sketch.",
+                    victim_ip
+                );
+            }
             let h = target_state.entropy.compute_and_reset();
 
             // V7: source port entropy and TCP fingerprint diversity, same
@@ -640,9 +652,7 @@ pub fn run_analysis_thread(cfg: AnalysisConfig, mut source: PacketSource) {
             let r = target_state.ewma.snapshot();
 
             // Compute the dominant-IP ratio: fraction of packets from the busiest IP.
-            let (dominant_ip, dominant_count) = target_state.ip_counts.iter()
-                .map(|(ip, count)| (*ip, *count))
-                .max_by_key(|(_, count)| *count)
+            let (dominant_ip, dominant_count) = busiest_source
                 .unwrap_or((std::net::IpAddr::V4(std::net::Ipv4Addr::new(0, 0, 0, 0)), 0));
             let dominant_ip_ratio = if packet_count > 0 {
                 dominant_count as f64 / packet_count as f64
@@ -695,7 +705,6 @@ pub fn run_analysis_thread(cfg: AnalysisConfig, mut source: PacketSource) {
             }
 
             // Reset all per-window accumulators for the next window.
-            target_state.ip_counts.clear();
             // V7: TTL variance is a per-window shape descriptor, not a
             // cross-window baseline like welford_rate/welford_entropy
             // below, so it resets here rather than persisting.

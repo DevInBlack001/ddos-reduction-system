@@ -17,6 +17,7 @@ mod ipc;
 mod kernel;
 mod loss;
 mod persistence;
+mod sketch;
 mod state;
 mod welford;
 
@@ -152,6 +153,8 @@ struct CliArgs {
     /// Kernel map capacities. See `kernel::MapSizes`.
     max_sources:          u32,
     max_flows:            u32,
+    sketch_width:         usize,
+    sketch_promote:       u32,
     max_protected_hosts:  u32,
     max_port_entries:     u32,
     /// Targets with their own baseline when a victim list or subnet is set.
@@ -184,6 +187,8 @@ impl CliArgs {
         let mut max_targets = state::DEFAULT_MAX_TARGETS;
         let mut max_sources = crate::kernel::DEFAULT_MAX_SOURCES;
         let mut max_flows = crate::kernel::DEFAULT_MAX_FLOWS;
+        let mut sketch_width = crate::sketch::DEFAULT_SKETCH_WIDTH;
+        let mut sketch_promote = crate::sketch::DEFAULT_PROMOTE_PACKETS;
         let mut max_protected_hosts = crate::kernel::DEFAULT_MAX_PROTECTED_HOSTS;
         let mut max_port_entries = crate::kernel::DEFAULT_MAX_PORT_ENTRIES;
         let mut emergency_volume_sigma = state::DEFAULT_EMERGENCY_VOLUME_SIGMA;
@@ -276,6 +281,14 @@ impl CliArgs {
                 "--max-sources" => {
                     i += 1;
                     max_sources = parse_positive_u64(args.get(i), "--max-sources") as u32;
+                }
+                "--sketch-width" => {
+                    i += 1;
+                    sketch_width = parse_positive_u64(args.get(i), "--sketch-width") as usize;
+                }
+                "--sketch-promote-packets" => {
+                    i += 1;
+                    sketch_promote = parse_positive_u64(args.get(i), "--sketch-promote-packets") as u32;
                 }
                 "--max-flows" => {
                     i += 1;
@@ -505,7 +518,7 @@ impl CliArgs {
 
         Self { interface, egress_interface, victim_targets, exclude_ips, k, alpha, socket, no_filter, log_file, train_csv, train_label, baseline_path, baseline_ttl_secs, capture_mode, bpf_object,
                entropy_sigma_floor, entropy_sigma_ceiling, rate_sigma_floor, rate_sigma_floor_ratio, distributed_dominance,
-               entropy_min_packets, max_sources, max_flows, max_protected_hosts, max_port_entries,
+               entropy_min_packets, max_sources, max_flows, sketch_width, sketch_promote, max_protected_hosts, max_port_entries,
                emergency_volume_sigma, entropy_k_fallback, rate_sigma_ceiling_ratio, rate_sigma_ceiling_floor,
                outlier_sigma, rate_mean_cap_ratio, rate_mean_cap_floor, cooldown_windows, cooldown_k_factor, peacetime_ewma_weight,
                max_baseline_freeze_windows, welford_max_n, slow_welford_max_n, drift_gap_tolerance, drift_confirm_windows,
@@ -549,8 +562,12 @@ fn print_usage(bin: &str) {
     eprintln!("                         [default: {}]", crate::kernel::DEFAULT_OBJECT_PATH);
     eprintln!("  --max-targets <N>      Targets given their own baseline when a victim list or subnet is set");
     eprintln!("                         [default: {}]", state::DEFAULT_MAX_TARGETS);
-    eprintln!("  --max-sources <N>      Source addresses tracked per window, kernel backend");
+    eprintln!("  --max-sources <N>      Source addresses tracked exactly per window, both backends");
     eprintln!("                         [default: {}]", crate::kernel::DEFAULT_MAX_SOURCES);
+    eprintln!("  --sketch-width <N>     Cells per row of the Count-Min Sketch that summarises sources");
+    eprintln!("                         past --max-sources [default: {}]", crate::sketch::DEFAULT_SKETCH_WIDTH);
+    eprintln!("  --sketch-promote-packets <N>  Packets a source needs in a window to be tracked");
+    eprintln!("                         exactly once the source table is full [default: {}]", crate::sketch::DEFAULT_PROMOTE_PACKETS);
     eprintln!("  --max-flows <N>        Flows tracked per window, both backends");
     eprintln!("                         [default: {}]", crate::kernel::DEFAULT_MAX_FLOWS);
     eprintln!("  --max-protected-hosts <N>  Protected hosts, kernel backend");
@@ -819,6 +836,9 @@ fn main() {
         entropy_min_packets:   args.entropy_min_packets,
         // One flag sizes both backends, so the two stay comparable.
         max_tracked_flows:     args.max_flows as usize,
+        max_exact_sources:     args.max_sources as usize,
+        sketch_width:          args.sketch_width,
+        sketch_promote_packets: args.sketch_promote,
         max_targets:           args.max_targets,
         emergency_volume_sigma:   args.emergency_volume_sigma,
         entropy_k_fallback:       args.entropy_k_fallback,
@@ -869,6 +889,8 @@ fn main() {
                 flows: args.max_flows,
                 protected_hosts: args.max_protected_hosts,
                 ports: args.max_port_entries,
+                sketch_width: args.sketch_width as u32,
+                sketch_promote: args.sketch_promote,
             },
         ) {
             Ok(c) => c,

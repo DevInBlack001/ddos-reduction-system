@@ -68,6 +68,35 @@ pub struct SourceKey {
     pub source: Addr,
 }
 
+/// Rows in the source Count-Min Sketch, in the kernel and in user space.
+pub const SKETCH_ROWS: usize = 4;
+
+/// Index into one row of the source sketch for a (victim, source) pair.
+///
+/// Mixes the 32 key bytes with a per row seed that user space draws at random
+/// when it loads the object, so an attacker cannot aim sources at one cell.
+#[inline(always)]
+pub fn sketch_cell(victim: &Addr, source: &Addr, seed: u64, width: u32) -> u32 {
+    let mut h = seed ^ 0x9E37_79B9_7F4A_7C15;
+    let mut i = 0;
+    while i < 2 {
+        let v = u64::from_ne_bytes([
+            victim[i * 8], victim[i * 8 + 1], victim[i * 8 + 2], victim[i * 8 + 3],
+            victim[i * 8 + 4], victim[i * 8 + 5], victim[i * 8 + 6], victim[i * 8 + 7],
+        ]);
+        let s = u64::from_ne_bytes([
+            source[i * 8], source[i * 8 + 1], source[i * 8 + 2], source[i * 8 + 3],
+            source[i * 8 + 4], source[i * 8 + 5], source[i * 8 + 6], source[i * 8 + 7],
+        ]);
+        h = (h ^ v).wrapping_mul(0xFF51_AFD7_ED55_8CCD);
+        h ^= h >> 32;
+        h = (h ^ s).wrapping_mul(0xC4CE_B9FE_1A85_EC53);
+        h ^= h >> 29;
+        i += 1;
+    }
+    ((h >> 16) as u32) % width
+}
+
 /// Key for the flow table behind the dashboard's network map.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -233,5 +262,42 @@ mod tests {
         assert!(ipv6_fragment_carries_transport(0x0000));
         assert!(!ipv6_fragment_carries_transport(0x0001), "more fragments");
         assert!(!ipv6_fragment_carries_transport(0x0008), "offset 1");
+    }
+}
+
+#[cfg(test)]
+mod sketch_tests {
+    use super::*;
+
+    #[test]
+    fn a_cell_index_stays_inside_the_row() {
+        let v = v4_mapped([192, 0, 2, 1]);
+        for n in 0..1000u32 {
+            let s = v4_mapped(n.to_be_bytes());
+            assert!(sketch_cell(&v, &s, 7, 8192) < 8192);
+        }
+    }
+
+    #[test]
+    fn different_seeds_place_the_same_source_differently() {
+        let v = v4_mapped([192, 0, 2, 1]);
+        let moved = (0..200u32)
+            .filter(|n| {
+                let s = v4_mapped(n.to_be_bytes());
+                sketch_cell(&v, &s, 1, 8192) != sketch_cell(&v, &s, 2, 8192)
+            })
+            .count();
+        assert!(moved > 190);
+    }
+
+    #[test]
+    fn sources_spread_evenly_across_cells() {
+        let v = v4_mapped([192, 0, 2, 1]);
+        let mut cells = [0u32; 64];
+        for n in 0..6400u32 {
+            let s = v4_mapped(n.wrapping_mul(2654435761).to_be_bytes());
+            cells[sketch_cell(&v, &s, 99, 64) as usize] += 1;
+        }
+        assert!(cells.iter().all(|c| *c > 50 && *c < 160));
     }
 }
