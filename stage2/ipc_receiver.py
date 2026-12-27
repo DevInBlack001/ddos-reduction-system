@@ -478,7 +478,7 @@ def decode_ip(ip_bytes):
 
 def run_ipc_receiver():
     # Setup ipset
-    enforcement.setup_ipset()
+    enforcement.setup_firewall()
 
     # Load Model
     if not os.path.exists(config.MODEL_PATH):

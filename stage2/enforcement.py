@@ -13,6 +13,8 @@ import logging
 import config
 import state
 import db
+import firewall
+from firewall_base import KIND_BLOCK, KIND_RATELIMIT
 from storage import load_json_file
 
 # What gets written to logs.classification by an enforcement action.
@@ -130,102 +132,30 @@ def resolve_victim_ip(victim_ip=None):
 
 # Kernel netfilter blocklist control (ipset / iptables)
 
-def _ensure_hashlimit_rule(pps):
-    """Insert the ddos_ratelimit hashlimit rule (INPUT + FORWARD) at the
-    given pps cap, if not already present. Idempotent, iptables -C checks
-    before inserting, matching the pattern used for ddos_blocklist."""
-    for chain in ("INPUT", "FORWARD"):
-        check = subprocess.run(
-            ["iptables", "-C", chain, "-m", "set", "--match-set", "ddos_ratelimit", "src",
-             "-m", "hashlimit", "--hashlimit-above", f"{pps}/sec", "--hashlimit-burst", "20",
-             "--hashlimit-name", "ddoslimit", "--hashlimit-mode", "srcip", "-j", "DROP"],
-            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
-        )
-        if check.returncode != 0:
-            subprocess.run(
-                ["iptables", "-I", chain, "-m", "set", "--match-set", "ddos_ratelimit", "src",
-                 "-m", "hashlimit", "--hashlimit-above", f"{pps}/sec", "--hashlimit-burst", "20",
-                 "--hashlimit-name", "ddoslimit", "--hashlimit-mode", "srcip", "-j", "DROP"],
-                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
-            )
-            logging.info(f"[+] Linked 'ddos_ratelimit' with {pps}pps hashlimit to iptables {chain} chain.")
-
 def update_ratelimit_hashlimit(old_pps, new_pps):
-    """Called when the operator changes ratelimit_hashlimit_pps via the
-    dashboard. iptables rules are matched exactly on insert, including the
-    hashlimit value, so changing the cap means removing the rule that
-    matches the OLD value and inserting one with the new value, there's
-    no in-place edit. Safe to call even if old==new (no-op) or if the old
-    rule is somehow already gone (delete just fails silently, matched by
-    returncode, not raised)."""
+    """Called when the operator changes ratelimit_hashlimit_pps on the
+    dashboard. Every active backend replaces its cap rule."""
     if old_pps == new_pps:
         return
-    for chain in ("INPUT", "FORWARD"):
-        subprocess.run(
-            ["iptables", "-D", chain, "-m", "set", "--match-set", "ddos_ratelimit", "src",
-             "-m", "hashlimit", "--hashlimit-above", f"{old_pps}/sec", "--hashlimit-burst", "20",
-             "--hashlimit-name", "ddoslimit", "--hashlimit-mode", "srcip", "-j", "DROP"],
-            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
-        )
-    _ensure_hashlimit_rule(new_pps)
-    logging.warning(f"[+] Updated ddos_ratelimit hashlimit cap: {old_pps}/sec -> {new_pps}/sec")
+    firewall.manager.set_ratelimit(old_pps, new_pps)
+
+
+def setup_firewall():
+    """Detect the firewalls on the host, choose the enforcement backends and
+    set them up. The cap comes from the saved enforcement config so a value
+    saved before a restart takes effect immediately."""
+    try:
+        return firewall.manager.configure()
+    except Exception as e:
+        logging.warning(f"[-] Could not set up the firewall backends: {e}")
+        return []
+
 
 def setup_ipset():
-    """Ensure the target ipset lists exist and are linked to iptables rules."""
-    try:
-        # 1. Create ddos_blocklist set (outright drop)
-        subprocess.run(
-            ["ipset", "create", "ddos_blocklist", "hash:ip", "timeout", "3600"],
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL
-        )
-        logging.info("[+] Kernel ipset 'ddos_blocklist' verified/created.")
-
-        # Link ddos_blocklist to INPUT chain if not present
-        check_input = subprocess.run(
-            ["iptables", "-C", "INPUT", "-m", "set", "--match-set", "ddos_blocklist", "src", "-j", "DROP"],
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL
-        )
-        if check_input.returncode != 0:
-            subprocess.run(
-                ["iptables", "-I", "INPUT", "-m", "set", "--match-set", "ddos_blocklist", "src", "-j", "DROP"],
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL
-            )
-            logging.info("[+] Linked 'ddos_blocklist' to iptables INPUT chain.")
-
-        # Link ddos_blocklist to FORWARD chain if not present
-        check_forward = subprocess.run(
-            ["iptables", "-C", "FORWARD", "-m", "set", "--match-set", "ddos_blocklist", "src", "-j", "DROP"],
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL
-        )
-        if check_forward.returncode != 0:
-            subprocess.run(
-                ["iptables", "-I", "FORWARD", "-m", "set", "--match-set", "ddos_blocklist", "src", "-j", "DROP"],
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL
-            )
-            logging.info("[+] Linked 'ddos_blocklist' to iptables FORWARD chain.")
-
-        # 2. Create ddos_ratelimit set (rate-limits traffic per configured cap)
-        subprocess.run(
-            ["ipset", "create", "ddos_ratelimit", "hash:ip", "timeout", "3600"],
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL
-        )
-        logging.info("[+] Kernel ipset 'ddos_ratelimit' verified/created.")
-
-        # Hashlimit cap is operator-configurable (see enforcement_config.json,
-        # ratelimit_hashlimit_pps), ensure the rule reflects whatever is
-        # currently configured, not a hardcoded value, so a value saved
-        # before a restart takes effect immediately on startup too.
-        _ensure_hashlimit_rule(config.get_enforcement_config()["ratelimit_hashlimit_pps"])
-        clear_stale_victim_limits()
-
-    except Exception as e:
-        logging.warning(f"[-] Could not setup/verify ipset or iptables: {e}")
+    """Name kept for callers that predate the backend choice."""
+    if firewall.manager.configured:
+        return [b.name for b in firewall.manager.active()]
+    return setup_firewall()
 
 
 _LOCAL_ADDR_TTL = 60.0
@@ -363,19 +293,14 @@ def block_ip(ip, duration=3600, victim_ip="Unknown", src_rate=None, entropy=None
                          entropy=entropy)
             return
 
-        res = subprocess.run(
-            ["ipset", "add", "ddos_blocklist", ip, "timeout", str(duration), "-exist"],
-            capture_output=True,
-            text=True
-        )
-        if res.returncode == 0:
+        if firewall.manager.add(KIND_BLOCK, [ip], duration):
             logging.warning(f"[!!!] MITIGATION TRIGGERED: Blocked offending IP {ip} (duration: {duration}s)")
             db.log_incident(now, ip, CLASS_BLOCKED, victim_ip, src_rate, entropy)
             record_ddos_source(ip, CLASS_BLOCKED, victim_ip, src_rate, now)
         else:
-            logging.error(f"[-] Failed to block IP {ip}: {res.stderr.strip()}")
+            logging.error(f"[-] Failed to block IP {ip}")
     except Exception as e:
-        logging.error(f"[-] Error calling ipset: {e}")
+        logging.error(f"[-] Error enforcing a block: {e}")
     finally:
         state.recently_blocked[ip] = now
 
@@ -402,20 +327,15 @@ def ratelimit_ip(ip, duration=3600, victim_ip="Unknown", src_rate=None,
             logging.warning(f"[Enforcement] Skipping rate-limit for {ip}: {reason}.")
             return
 
-        res = subprocess.run(
-            ["ipset", "add", "ddos_ratelimit", ip, "timeout", str(duration), "-exist"],
-            capture_output=True,
-            text=True
-        )
-        if res.returncode == 0:
+        if firewall.manager.add(KIND_RATELIMIT, [ip], duration):
             rl_cap = config.get_enforcement_config()["ratelimit_hashlimit_pps"]
             logging.warning(f"[!!!] MITIGATION TRIGGERED: Rate-limited offending IP {ip} (duration: {duration}s, {rl_cap}pps cap)")
             db.log_incident(now, ip, classification, victim_ip, src_rate, entropy)
             record_ddos_source(ip, classification, victim_ip, src_rate, now)
         else:
-            logging.error(f"[-] Failed to rate-limit IP {ip}: {res.stderr.strip()}")
+            logging.error(f"[-] Failed to rate-limit IP {ip}")
     except Exception as e:
-        logging.error(f"[-] Error calling ipset: {e}")
+        logging.error(f"[-] Error enforcing a rate limit: {e}")
     finally:
         state.recently_blocked[ip] = now
 
@@ -444,17 +364,13 @@ def ratelimit_ips(entries, duration=3600, victim_ip="Unknown",
     if not accepted:
         return 0
 
-    script = "".join(
-        f"add ddos_ratelimit {ip} timeout {int(duration)} -exist\n" for ip, _ in accepted
-    )
     try:
-        res = subprocess.run(["ipset", "restore", "-exist"], input=script,
-                             capture_output=True, text=True)
+        ok = firewall.manager.add_bulk(KIND_RATELIMIT, [ip for ip, _ in accepted], int(duration))
     except Exception as e:
-        logging.error(f"[-] Error calling ipset: {e}")
+        logging.error(f"[-] Error enforcing a rate limit: {e}")
         return 0
-    if res.returncode != 0:
-        logging.error(f"[-] Failed to rate-limit {len(accepted)} addresses: {res.stderr.strip()}")
+    if not ok:
+        logging.error(f"[-] Failed to rate-limit {len(accepted)} addresses")
         return 0
 
     rl_cap = config.get_enforcement_config()["ratelimit_hashlimit_pps"]
@@ -473,122 +389,57 @@ def unblock_ip(ip, victim_ip="Unknown"):
     """Remove IP from both ddos_blocklist and ddos_ratelimit."""
     victim_ip = resolve_victim_ip(victim_ip)
     try:
-        res1 = subprocess.run(
-            ["ipset", "del", "ddos_blocklist", ip],
-            capture_output=True,
-            text=True
-        )
-        res2 = subprocess.run(
-            ["ipset", "del", "ddos_ratelimit", ip],
-            capture_output=True,
-            text=True
-        )
-        if res1.returncode == 0 or res2.returncode == 0:
+        if firewall.manager.remove(ip):
             logging.info(f"[+] Released firewall block/rate-limit for IP {ip}")
             db.log_incident(time.time(), ip, CLASS_RELEASED, victim_ip)
             return True
-        else:
-            logging.error(f"[-] Failed to release IP {ip}: {res1.stderr.strip()} / {res2.stderr.strip()}")
-            return False
+        logging.error(f"[-] Failed to release IP {ip}")
+        return False
     except Exception as e:
-        logging.error(f"[-] Error calling ipset: {e}")
+        logging.error(f"[-] Error releasing {ip}: {e}")
         return False
 
 
 def check_ipset_capacity():
-    """Check both sets' entry counts against maxelem and log an alert above
-    config.IPSET_WARN_FRACTION."""
-    for set_name in ("ddos_blocklist", "ddos_ratelimit"):
-        _check_one_set_capacity(set_name)
-
-
-def _check_one_set_capacity(set_name):
-    try:
-        res = subprocess.run(
-            ["ipset", "list", set_name],
-            capture_output=True,
-            text=True
-        )
-        if res.returncode == 0:
-            lines = res.stdout.splitlines()
-            maxelem = 65536
-            entries = 0
-            for line in lines:
-                if "maxelem" in line:
-                    parts = line.split()
-                    try:
-                        # Find maxelem token
-                        for idx, p in enumerate(parts):
-                            if p == "maxelem":
-                                maxelem = int(parts[idx + 1])
-                                break
-                    except (ValueError, IndexError):
-                        pass
-                elif line.startswith("Number of entries:"):
-                    try:
-                        entries = int(line.split(":")[-1].strip())
-                    except ValueError:
-                        pass
-
-            if maxelem > 0:
-                usage = entries / maxelem
-                if usage > config.IPSET_WARN_FRACTION:
-                    logging.critical(
-                        f"[!!!] IPSET CAPACITY ALERT: {set_name} is at {usage:.1%} capacity "
-                        f"({entries}/{maxelem} entries). New attackers may fail to be enforced."
-                    )
-                else:
-                    logging.info(f"[+] ipset {set_name} capacity: {entries}/{maxelem} entries ({usage:.1%})")
+    """Log an alert when an enforcement set passes config.IPSET_WARN_FRACTION
+    of its capacity, for every active backend."""
+    for name, entries, maxelem in firewall.manager.capacity():
+        if maxelem <= 0:
+            continue
+        usage = entries / maxelem
+        if usage > config.IPSET_WARN_FRACTION:
+            logging.critical(
+                f"[!!!] CAPACITY ALERT: {name} is at {usage:.1%} capacity "
+                f"({entries}/{maxelem} entries). New attackers may fail to be enforced."
+            )
         else:
-            logging.error(f"[-] Failed to query ipset list: {res.stderr.strip()}")
-    except Exception as e:
-        logging.error(f"[-] Error checking ipset capacity: {e}")
+            logging.info(f"[+] {name} capacity: {entries}/{maxelem} entries ({usage:.1%})")
+
 
 def run_ipset_monitor():
-    """Background thread to monitor ipset capacity status every 30 seconds."""
-    logging.info("[+] Starting ipset capacity monitor thread...")
+    """Background thread: every 30 seconds, re-check that each backend's hook
+    is still in place (a firewall reload removes it) and watch capacity."""
+    logging.info("[+] Starting firewall monitor thread...")
     while True:
-        check_ipset_capacity()
+        try:
+            restored = firewall.manager.reconcile()
+            if restored:
+                logging.warning(f"[Firewall] Restored enforcement after a reload: {', '.join(restored)}")
+            check_ipset_capacity()
+        except Exception as e:
+            logging.error(f"[-] Firewall monitor error: {e}")
         time.sleep(30)
 
-def _get_ipset_members(set_name):
-    """Extract member IPs and remaining timeouts directly from a kernel ipset."""
-    try:
-        res = subprocess.run(["ipset", "list", set_name], capture_output=True, text=True)
-        if res.returncode != 0:
-            return []
-        lines = res.stdout.split('\n')
-        members_idx = -1
-        for i, line in enumerate(lines):
-            if line.startswith("Members:"):
-                members_idx = i
-                break
-        if members_idx == -1:
-            return []
-
-        members = []
-        for line in lines[members_idx+1:]:
-            line = line.strip()
-            if not line:
-                continue
-            parts = line.split()
-            if len(parts) >= 3 and parts[1] == "timeout":
-                members.append({"ip": parts[0], "remaining_seconds": int(parts[2])})
-            else:
-                members.append({"ip": parts[0], "remaining_seconds": 3600})
-        return members
-    except Exception:
-        return []
 
 def get_blocked_ips():
-    """Extract hard-blocked IPs and remaining timeouts directly from kernel."""
-    return _get_ipset_members("ddos_blocklist")
+    """Blocked IPs and remaining seconds, read from the active backends."""
+    return firewall.manager.members(KIND_BLOCK)
+
 
 def get_ratelimited_ips():
-    """Extract throttled IPs and remaining timeouts directly from kernel.
-
-    The cap itself is operator-configurable (ratelimit_hashlimit_pps)."""
-    return _get_ipset_members("ddos_ratelimit")
+    """Throttled IPs and remaining seconds. The cap is operator-configurable
+    (ratelimit_hashlimit_pps)."""
+    return firewall.manager.members(KIND_RATELIMIT)
 
 
 # Victim level limit, for floods no single source carries.
@@ -607,13 +458,6 @@ def victim_limit_pps(cfg, calm_rate):
     return int(cap)
 
 
-def _victim_rule(action, victim_ip, pps, chain):
-    return ["iptables", action, chain, "-d", victim_ip, "-m", "hashlimit",
-            "--hashlimit-above", f"{pps}/sec", "--hashlimit-burst", str(max(20, pps // 10)),
-            "--hashlimit-mode", "dstip", "--hashlimit-name", "flodvictim",
-            "-m", "comment", "--comment", _VICTIM_LIMIT_COMMENT, "-j", "DROP"]
-
-
 def limit_victim(victim_ip, pps, duration, now=None):
     """Cap packets per second toward one victim for `duration` seconds.
     Renewing an active limit moves its expiry and keeps its cap."""
@@ -626,13 +470,8 @@ def limit_victim(victim_ip, pps, duration, now=None):
     if active is not None:
         _victim_limits[victim_ip] = (active[0], now + duration)
         return True
-    ok = True
-    for chain in ("INPUT", "FORWARD"):
-        result = subprocess.run(_victim_rule("-I", victim_ip, pps, chain),
-                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        ok = ok and result.returncode == 0
-    if not ok:
-        release_victim_limit(victim_ip)
+    if not firewall.manager.limit_victim(victim_ip, pps):
+        firewall.manager.release_victim(victim_ip, pps)
         logging.error(f"[!] Could not install the victim limit for {victim_ip}.")
         return False
     _victim_limits[victim_ip] = (pps, now + duration)
@@ -641,17 +480,8 @@ def limit_victim(victim_ip, pps, duration, now=None):
 
 
 def victim_limit_dropped(victim_ip):
-    """Packets the victim's limit rules have dropped so far, both chains."""
-    total = 0
-    for chain in ("INPUT", "FORWARD"):
-        listing = subprocess.run(["iptables", "-w", "2", "-nvxL", chain],
-                                 capture_output=True, text=True)
-        for line in listing.stdout.splitlines():
-            fields = line.split()
-            if (_VICTIM_LIMIT_COMMENT in line and len(fields) > 8
-                    and fields[8] == victim_ip and fields[0].isdigit()):
-                total += int(fields[0])
-    return total
+    """Packets the victim's limit rules have dropped so far."""
+    return firewall.manager.victim_dropped(victim_ip)
 
 
 def release_victim_limit(victim_ip):
@@ -659,9 +489,7 @@ def release_victim_limit(victim_ip):
     if active is None:
         return
     dropped = victim_limit_dropped(victim_ip)
-    for chain in ("INPUT", "FORWARD"):
-        subprocess.run(_victim_rule("-D", victim_ip, active[0], chain),
-                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    firewall.manager.release_victim(victim_ip, active[0])
     logging.info(f"[+] Victim limit on {victim_ip} released after dropping {dropped} packets.")
 
 
@@ -677,12 +505,3 @@ def active_victim_limits():
             for ip, (pps, exp) in _victim_limits.items()}
 
 
-def clear_stale_victim_limits():
-    """Remove limit rules a previous Stage 2 left behind, found by their comment."""
-    for chain in ("INPUT", "FORWARD"):
-        listing = subprocess.run(["iptables", "-S", chain], capture_output=True, text=True)
-        for line in listing.stdout.splitlines():
-            if _VICTIM_LIMIT_COMMENT in line and line.startswith("-A "):
-                parts = line.replace('"', "").split()
-                subprocess.run(["iptables", "-D", chain] + parts[2:],
-                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
