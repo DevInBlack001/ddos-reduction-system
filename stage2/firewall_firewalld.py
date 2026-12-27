@@ -3,13 +3,13 @@ firewall_firewalld.py: blocks through firewalld's own objects.
 
 Blocked addresses live in a firewalld ipset bound as a source of the `drop`
 zone, which is the supported way to drop an address set and shows up in
-`firewall-cmd`. firewalld has no per source rate cap and no per entry timeout
-on the command line, so two things differ from the other backends:
+`firewall-cmd`. firewalld has no per source rate cap, and it rejects entry
+changes on an ipset that has a timeout, so two things differ from the other
+backends:
 
 - Rate caps and victim limits go to FLOD's own nftables table, which firewalld
   does not manage. The backend needs nft for those and reports it.
-- Entry lifetimes are tracked here and expired by `reconcile()`, with the set
-  default timeout as the backstop.
+- Entry lifetimes are tracked here and expired by `reconcile()`.
 """
 
 import logging
@@ -24,6 +24,7 @@ from firewall_nft import NftBackend
 
 IPSET = "ddos_blocklist"
 DEFAULT_TIMEOUT = 3600
+SET_MAXELEM = 65536
 
 
 def _cmd(*args):
@@ -61,11 +62,21 @@ class FirewalldBackend(FirewallBackend):
         res = _cmd("--zone=drop", "--list-sources")
         return f"ipset:{IPSET}" in (res.stdout or "").split()
 
+    def _ipset_has_timeout(self):
+        res = _cmd("--permanent", f"--info-ipset={IPSET}")
+        return "timeout=" in (res.stdout or "")
+
     def _setup(self):
         created = False
+        if self._ipset_exists() and self._ipset_has_timeout():
+            # firewalld refuses entry changes on a timeout ipset and drops them
+            # silently, so an ipset made that way is replaced.
+            _cmd("--permanent", "--zone=drop", f"--remove-source=ipset:{IPSET}")
+            _cmd("--permanent", f"--delete-ipset={IPSET}")
+            _cmd("--reload")
         if not self._ipset_exists():
             res = _cmd("--permanent", f"--new-ipset={IPSET}", "--type=hash:ip",
-                       f"--option=timeout={DEFAULT_TIMEOUT}")
+                       f"--option=maxelem={SET_MAXELEM}")
             if res.returncode != 0:
                 self.last_error = (res.stderr or "").strip()
                 return False
@@ -82,7 +93,15 @@ class FirewalldBackend(FirewallBackend):
         return self._bound() and self._limits.setup(self.ratelimit_pps)
 
     def _hooks_ok(self):
-        return self._bound() and self._limits._hooks_ok()
+        if not (self._bound() and self._limits._hooks_ok()):
+            return False
+        # A reload keeps the binding but empties the runtime ipset.
+        if self._expiry:
+            present = set((_cmd(f"--ipset={IPSET}", "--get-entries").stdout or "").split())
+            now = time.time()
+            if any(ip not in present for ip, exp in self._expiry.items() if exp > now):
+                return False
+        return True
 
     def _entry_file(self, ips):
         handle, path = tempfile.mkstemp(prefix="flod-fw-", suffix=".txt")
@@ -108,8 +127,14 @@ class FirewalldBackend(FirewallBackend):
             self.last_error = (res.stderr or "").strip()
             logging.error(f"[-] firewalld block failed: {self.last_error}")
             return False
+        present = set((_cmd(f"--ipset={IPSET}", "--get-entries").stdout or "").split())
+        stored = [ip for ip in ips if ip in present]
+        if not stored:
+            self.last_error = "firewalld accepted the entries but the ipset does not list them"
+            logging.error(f"[-] firewalld block failed: {self.last_error}")
+            return False
         expiry = time.time() + duration
-        for ip in ips:
+        for ip in stored:
             self._expiry[ip] = expiry
         return True
 

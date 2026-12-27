@@ -4,6 +4,7 @@ instead of run."""
 import json
 import os
 import subprocess
+import time
 import unittest
 from unittest import mock
 
@@ -358,11 +359,33 @@ class NftBackendTests(unittest.TestCase):
 class FirewalldBackendTests(unittest.TestCase):
     def test_blocks_go_into_the_firewalld_ipset(self):
         fake = Fake(answers={"--get-ipsets": (0, "ddos_blocklist"),
+                             "--get-entries": (0, "198.51.100.7"),
                              "--list-sources": (0, "ipset:ddos_blocklist")})
         with patched(fake):
             backend = FirewalldBackend()
             self.assertTrue(backend.add(KIND_BLOCK, ["198.51.100.7"], 600))
         self.assertTrue(fake.ran("firewall-cmd --ipset=ddos_blocklist --add-entries-from-file="))
+
+    def test_a_reload_that_empties_the_ipset_counts_as_a_lost_hook(self):
+        fake = Fake(answers={"--zone=drop --list-sources": (0, "ipset:ddos_blocklist"),
+                             "--get-entries": (0, "")})
+        backend = FirewalldBackend()
+        backend._expiry["198.51.100.7"] = time.time() + 300
+        with patched(fake), mock.patch.object(backend._limits, "_hooks_ok", return_value=True):
+            self.assertFalse(backend._hooks_ok())
+
+    def test_a_block_firewalld_accepted_but_did_not_store_is_a_failure(self):
+        fake = Fake(answers={"--get-entries": (0, "")})
+        with patched(fake):
+            self.assertFalse(FirewalldBackend().add(KIND_BLOCK, ["198.51.100.7"], 600))
+
+    def test_an_ipset_with_a_timeout_is_replaced_because_firewalld_drops_its_entries(self):
+        fake = Fake(answers={"--permanent --get-ipsets": (0, "ddos_blocklist"),
+                             "--info-ipset": (0, "options: timeout=3600"),
+                             "--zone=drop --list-sources": (0, "ipset:ddos_blocklist")})
+        with patched(fake):
+            FirewalldBackend()._setup()
+        self.assertTrue(fake.ran("--permanent --delete-ipset=ddos_blocklist"))
 
     def test_rate_caps_go_to_the_flod_nft_table(self):
         fake = Fake()
