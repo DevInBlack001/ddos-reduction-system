@@ -928,7 +928,7 @@ tr:hover td {
 }
 
 /* A short labelled list of facts inside an info panel, e.g. "Capture
-   mode: transparent bridge/tap", one or more per panel. .kv-list is the
+   mode: kernel", one or more per panel. .kv-list is the
    <dl>, block level; each .kv-row is one dt/dd pair, laid out as its own
    flex row so multiple rows stack instead of all their labels and
    values running together on one line. */

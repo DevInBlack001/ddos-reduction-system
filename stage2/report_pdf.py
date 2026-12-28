@@ -139,7 +139,7 @@ _TEMPLATE_SOURCE = r"""
     <div class="meta">
       <span>REPORT ID</span><span>{{ ctx.report_id }}</span>
       <span>GENERATED</span><span>{{ ctx.generated_at }}</span>
-      <span>MODE</span><span>Transparent bridge &middot; {{ ctx.ingress_iface }} &rarr; {{ ctx.egress_iface }}</span>
+      <span>MODE</span><span>Routed gateway &middot; {{ ctx.ingress_iface }} &rarr; {{ ctx.egress_iface }}</span>
       <span>VERSION</span><span>{{ ctx.version }}</span>
     </div>
   </div>

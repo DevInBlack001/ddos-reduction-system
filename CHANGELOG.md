@@ -115,6 +115,8 @@ minor bump adds a feature, milestones are numbered separately from tags.
   combined rate.
 - `uninstall.sh` removes the empty `ddos-stage1.service.d` folder and an empty `/opt/flod`
   it leaves behind.
+- The Interfaces page and the PDF report header no longer call the deployment a
+  transparent bridge. FLOD only sees traffic routed through the gateway, and both now say so.
 - Six Stage 2 tests no longer depend on the machine they run on (an installed `ipset`,
   a real firewall CLI, or running as root).
 

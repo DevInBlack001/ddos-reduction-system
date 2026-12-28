@@ -113,8 +113,9 @@
                     <div class="hud-panel-title">Monitoring Architecture</div>
                 </div>
                 <p style="font-size: 0.85rem; line-height: 1.6; color: var(--text-secondary); margin-bottom: 4px;">
-                    The FLOD System operates in <span style="color: var(--accent); font-weight: 600;">transparent bridge/tap mode</span>,
-                    capturing raw frames with zero-copy libpcap ring buffers directly from the active interface.
+                    The FLOD System runs on the <span style="color: var(--accent); font-weight: 600;">gateway that routes traffic</span>
+                    between the source and the protected networks. It captures raw frames on the interfaces set in the service,
+                    with libpcap or, in kernel mode, XDP and TC.
                 </p>
                 <dl class="kv-list">
                     <div class="kv-row">
