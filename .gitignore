@@ -270,6 +270,7 @@ lab/pcaps/*/kernel/
 lab/pcaps/*/pcap/
 lab/raw/
 lab/campaign_training.csv
+lab/.campaign/
 
 # labctl runtime data and venv
 runs/

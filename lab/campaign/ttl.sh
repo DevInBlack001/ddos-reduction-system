@@ -14,6 +14,7 @@ push_ttl_scripts() {
 
 session_ttl_normal() {
     local n="$1" users="$2"
+    campaign_gate ttl_normal "$n" || return 0
     log "=== TTL Normal session $n (users=$users) ==="
     start_stage1 0
     crowd "nohup /usr/local/bin/ttl_normal /tmp/targets.txt /tmp/normal_source_ips.txt 400 $users >/root/ttl_normal_session.log 2>&1 &"
@@ -22,10 +23,12 @@ session_ttl_normal() {
     sleep 120
     crowd 'pkill -9 -f ttl_normal 2>/dev/null; sleep 1; pkill -9 curl 2>/dev/null' || true
     stop_stage1
+    campaign_session_done ttl_normal "$n"
 }
 
 session_ttl_crowd() {
     local n="$1" delay_low="$2" delay_high="$3"
+    campaign_gate ttl_crowd "$n" || return 0
     log "=== TTL Flash Crowd session $n (delay ${delay_low}s to ${delay_high}s) ==="
     start_stage1 0
     wait_warmup
@@ -38,6 +41,7 @@ session_ttl_crowd() {
     sleep 20
     stop_stage1
     sleep 20
+    campaign_session_done ttl_crowd "$n"
 }
 
 run_ttl_sessions() {

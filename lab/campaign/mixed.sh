@@ -9,6 +9,7 @@
 
 session_mixed() {
     local n="$1" profile="$2" script="$3" args="$4"
+    campaign_gate mixed "$n" || return 0
     log "=== Mixed session $n (normal_mix profile=$profile + $script, args=$args) ==="
     start_stage1 0
     crowd "nohup /usr/local/bin/normal_mix /tmp/targets.txt /tmp/normal_source_ips.txt 400 $profile >/root/normal_session.log 2>&1 &"
@@ -25,6 +26,7 @@ session_mixed() {
     sleep 20
     stop_stage1
     sleep 15
+    campaign_session_done mixed "$n"
 }
 
 run_mixed_sessions() {

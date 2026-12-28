@@ -109,7 +109,7 @@ def test_load_rejects_script_without_command(tmp_path):
 
 def test_every_script_in_scripts_and_lab_has_a_manifest_entry():
     skip = {"scripts/lib-toolchain.sh", "scripts/labctl.sh", "scripts/pin-block-map.sh",
-            "lab/campaign/common.sh"}
+            "lab/campaign/common.sh", "lab/campaign/progress.sh"}
     found = set()
     for pattern in ("scripts/*.sh", "scripts/*.py", "lab/*.sh", "lab/campaign/*.sh", "lab/cic_replay/*.sh"):
         found |= {str(p.relative_to(REPO)) for p in REPO.glob(pattern)}

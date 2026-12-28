@@ -25,6 +25,7 @@ This folder is the extract step of a capture to training set pipeline:
 | File | Role |
 |-|-|
 | `common.sh` | Shared helpers: SSH wrappers (`gw`, `attacker`, `crowd`, `victim`), `push_scripts`, `setup_fixtures` and `teardown_fixtures`, `start_stage1` and `stop_stage1`, `set_label`, `wait_warmup`, and the randomisation helpers `rand_range`, `jitter` and `rate_arg`. Sourced by every runner. |
+| `progress.sh` | Pause and resume state, with no dependency on `lab.conf` or SSH: `campaign_session_done`, `campaign_session_finished`, `campaign_request_pause`, `campaign_pause_requested`, `campaign_clear_pause`, `campaign_reset_progress`, `campaign_progress_summary`. State is in `CAMPAIGN_STATE_DIR` (default `lab/.campaign`). `common.sh` sources it and adds `campaign_gate`, which every session function calls first: it skips a session already done when `CAMPAIGN_RESUME=1`, and pauses the campaign at the boundary when a pause was requested. Each session records itself done when it ends. |
 | `normal.sh` | `session_normal` and `run_normal_sessions`: 18 `normal_mix` sessions, label 0 |
 | `flash_crowd.sh` | `session_flash_crowd` and `run_flash_crowd_sessions`: 18 sessions, label 1, using `nat_crowd`, `nat_crowd_dense` and `wide_crowd_surge` |
 | `ddos.sh` | `session_ddos` and `run_ddos_sessions`: 18 sessions, label 2, covering the attack scenarios in `traffic-gen/` |

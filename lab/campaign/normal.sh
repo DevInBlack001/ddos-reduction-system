@@ -11,6 +11,7 @@
 
 session_normal() {
     local n="$1" profile="$2"
+    campaign_gate normal "$n" || return 0
     log "=== Normal session $n (profile=$profile) ==="
     start_stage1 0
     crowd "nohup /usr/local/bin/normal_mix /tmp/targets.txt /tmp/normal_source_ips.txt 400 $profile >/root/normal_session.log 2>&1 &"
@@ -19,6 +20,7 @@ session_normal() {
     sleep 120
     crowd 'pkill -9 -f normal_mix 2>/dev/null; pkill -9 curl 2>/dev/null; pkill -9 nc 2>/dev/null; sleep 1; pkill -9 curl 2>/dev/null' || true
     stop_stage1
+    campaign_session_done normal "$n"
 }
 
 run_normal_sessions() {

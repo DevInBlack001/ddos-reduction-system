@@ -14,6 +14,7 @@ the training label at the right moments, and copies back a labelled CSV.
 | `run_mixed_campaign.sh` | Normal sessions with a Flash Crowd added on top |
 | `run_spoof_campaign.sh` | Forged source flood sessions, label 2 |
 | `run_ttl_campaign.sh` | TTL-diverse Normal and Flash Crowd sessions |
+| `pause_campaign.sh`, `resume_campaign.sh` | Pause a running `run_campaign.sh` at a session boundary and continue it later |
 | `rerun_ddos_only.sh`, `rerun_fc_session12.sh`, `rerun_slowloris_only.sh` | Reruns of one part of a campaign, kept as recovery tools |
 | `resume_campaign_run2.sh`, `resume_campaign_run2b.sh`, `resume_campaign_run2c.sh` | Resumes of campaign run 2 after interruptions |
 | `campaign/` | Shared helpers and session definitions, sourced by the runners |
@@ -127,6 +128,26 @@ fixtures. The attacker draws 120 addresses from 198.51.100.0/24. The crowd gets
 its own /24). The victim runs an HTTP listener that answers with
 `http_response.sh`. At the end the fixtures are torn down, `ddos-stage2` and
 `ddos-stage1` are started again, and the CSV is copied back.
+
+## Pause and resume
+
+`pause_campaign.sh` creates a pause flag and prints the next session to run.
+`run_campaign.sh` checks the flag at the start of every session. A session that
+is already running always finishes, so the pause takes effect at the next
+session boundary. The campaign then stops the sensor, tears down the fixtures,
+starts production `ddos-stage1` again, copies the partial training CSV to
+`csv_out`, logs `paused before LABEL N` and exits cleanly.
+
+`resume_campaign.sh [conf] [csv_out]` clears the flag and runs `run_campaign.sh`
+with `CAMPAIGN_RESUME=1`. Sessions recorded as done are skipped and the remote
+training CSV is kept. A run without `CAMPAIGN_RESUME` resets the progress and
+any stale flag. `pause_campaign.sh --status` shows progress and whether a pause
+is pending, and `--cancel` clears the flag.
+
+Progress lives in `lab/.campaign/` (`done` and `pause`, git-ignored), or in
+`CAMPAIGN_STATE_DIR` when set. This is separate from the `resume_campaign_run2*.sh`
+scripts below, which are one-off recoveries for a run that was interrupted
+without any progress record.
 
 Reruns and resumes:
 
