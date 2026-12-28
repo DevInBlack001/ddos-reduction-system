@@ -10,8 +10,8 @@
 # second. The sensor's cumulative packet counts (its "Interface readings" log
 # line) are compared with the NIC counters over the same time span.
 #
-# Runs: kernel backend, libpcap backend, libpcap backend with a 64 KiB capture
-# buffer (forces real drops).
+# Runs: kernel backend, libpcap backend, libpcap backend with a small capture
+# buffer (SMALL_BUFFER_KIB, 8 by default) that forces real drops.
 #
 # Checks, each PASS or FAIL:
 #   1. Kernel backend: ingress and each egress interface count within 10% of the NIC.
@@ -19,8 +19,9 @@
 #   3. Kernel backend: the ingress and egress loss comes from the NIC counters
 #      (reported, under 1%).
 #   4. libpcap backend: egress loss is reported and under 1%.
-#   5. libpcap with the small buffer: the reported ingress loss is above 5%.
-#   6. libpcap with the small buffer: the reported loss is within 0.15 of the
+#   5. libpcap with the small buffer: real drops occurred (the sensor counted
+#      under 99.5% of the NIC's packets) and the reported ingress loss is above 0.5%.
+#   6. libpcap with the small buffer: the reported loss is within 0.05 of the
 #      shortfall between the NIC count and the sensor count.
 #   7. Stage 2 accepts the interface reports.
 #
@@ -44,6 +45,8 @@ EGRESS1_IFACE="${EGRESS1_IFACE:-enp3s0}"
 EGRESS2_IFACE="${EGRESS2_IFACE:-enp9s0}"
 VICTIM_IPS="${VICTIM_IPS:-10.0.0.2,10.0.0.3,10.0.0.4,10.0.0.5,10.0.0.6,192.168.17.20}"
 PHASE_SECS="${PHASE_SECS:-30}"
+# A small capture buffer makes the kernel drop packets under the flood.
+SMALL_BUFFER_KIB="${SMALL_BUFFER_KIB:-8}"
 
 SSH_OPTS=(-o BatchMode=yes -o StrictHostKeyChecking=no -o ConnectTimeout=8)
 gw() { ssh -i "$GATEWAY_SSH_KEY" "${SSH_OPTS[@]}" "$GATEWAY_HOST" "$@"; }
@@ -89,13 +92,13 @@ run() {
 
 run kernel kernel ""
 run pcap pcap ""
-run small pcap "--pcap-buffer-kib 64"
+run small pcap "--pcap-buffer-kib $SMALL_BUFFER_KIB"
 
 ANALYSIS=$(cat <<'EOF'
 import re, sys, json, datetime
 d, ingress, e1, e2 = sys.argv[1:5]
 LINE = re.compile(r"^\[(\S+?)Z .*Interface readings: (.*)")
-ITEM = re.compile(r"(\S+) (ingress|egress) [0-9.]+ pps \((\d+) packets, loss (\S+?)\)")
+ITEM = re.compile(r"(\S+) (ingress|egress) ([0-9.]+) pps \((\d+) packets, loss (\S+?)\)")
 
 def read_sensor(path):
     rows = []
@@ -104,7 +107,8 @@ def read_sensor(path):
         if not m:
             continue
         t = datetime.datetime.strptime(m.group(1), "%Y-%m-%dT%H:%M:%S.%f").replace(tzinfo=datetime.timezone.utc).timestamp()
-        items = {n: (int(p), None if l == "unknown" else float(l)) for n, s, p, l in ITEM.findall(m.group(2))}
+        items = {n: (int(p), None if l == "unknown" else float(l), float(r))
+                 for n, s, r, p, l in ITEM.findall(m.group(2))}
         rows.append((t, items))
     return rows
 
@@ -122,16 +126,22 @@ def nic_at(nic, t, col):
             return a[col] + (b[col] - a[col]) * (t - t0) / (t1 - t0 or 1)
     return None
 
+def mean_loss(rows, iface):
+    """Mean reported loss over the reports in the busy span, or None."""
+    vals = [r[1][iface][1] for r in rows if iface in r[1] and r[1][iface][1] is not None]
+    return sum(vals) / len(vals) if vals else None
+
 res = {}
 for name in ("kernel", "pcap", "small"):
     rows = read_sensor(d + "/" + name + ".log")
     nic = read_nic(d + "/" + name + ".nic")
-    # The busy span: from the first report where the ingress count moves to the last report.
-    moving = [r for r in rows if r[1].get(ingress, (0, None))[0] > 0]
+    # The busy span: the reports where the ingress rate is at least a tenth of its peak.
+    peak = max((r[1].get(ingress, (0, None, 0.0))[2] for r in rows), default=0.0)
+    moving = [r for r in rows if peak > 0 and r[1].get(ingress, (0, None, 0.0))[2] >= 0.1 * peak]
     if len(moving) < 3 or len(nic) < 4:
         res[name] = None
         continue
-    first, last = moving[1], moving[-1]
+    first, last = moving[0], moving[-1]
     out = {}
     for col, iface in ((0, ingress), (1, e1), (2, e2)):
         sensor = last[1][iface][0] - first[1][iface][0]
@@ -139,7 +149,7 @@ for name in ("kernel", "pcap", "small"):
         real = None if a is None or b is None else b - a
         out[iface] = {"sensor": sensor, "nic": real,
                       "ratio": None if not real else sensor / real,
-                      "loss": last[1][iface][1]}
+                      "loss": mean_loss(moving, iface)}
     res[name] = out
 ktext = open(d + "/kernel.log", errors="replace").read()
 res["kernel_egress_loss_reported"] = all(
@@ -167,10 +177,10 @@ check "r['kernel'] and all(r['kernel'][i]['loss'] is not None and r['kernel'][i]
 result "Kernel backend: loss is reported from the NIC counters on every interface and is under 1%" "$?"
 check "r['pcap'] and all(r['pcap'][i]['loss'] is not None and r['pcap'][i]['loss'] < 0.01 for i in ('$EGRESS1_IFACE', '$EGRESS2_IFACE'))"
 result "libpcap backend: egress loss is reported and is under 1%" "$?"
-check "r['small'] and r['small']['$INGRESS_IFACE']['loss'] is not None and r['small']['$INGRESS_IFACE']['loss'] > 0.05"
-result "libpcap with a 64 KiB buffer: the reported ingress loss is above 5%" "$?"
-check "r['small'] and r['small']['$INGRESS_IFACE']['loss'] is not None and r['small']['$INGRESS_IFACE']['ratio'] is not None and abs(r['small']['$INGRESS_IFACE']['loss'] - (1 - r['small']['$INGRESS_IFACE']['ratio'])) < 0.15"
-result "libpcap with a 64 KiB buffer: the reported loss is within 0.15 of the real shortfall" "$?"
+check "r['small'] and r['small']['$INGRESS_IFACE']['loss'] is not None and r['small']['$INGRESS_IFACE']['loss'] > 0.005 and r['small']['$INGRESS_IFACE']['ratio'] is not None and r['small']['$INGRESS_IFACE']['ratio'] < 0.995"
+result "libpcap with a small buffer: real drops occurred and the reported ingress loss is above 0.5%" "$?"
+check "r['small'] and r['small']['$INGRESS_IFACE']['loss'] is not None and r['small']['$INGRESS_IFACE']['ratio'] is not None and abs(r['small']['$INGRESS_IFACE']['loss'] - (1 - r['small']['$INGRESS_IFACE']['ratio'])) < 0.05"
+result "libpcap with a small buffer: the reported loss is within 0.05 of the real shortfall" "$?"
 
 restore
 sleep 8

@@ -104,13 +104,19 @@ pub fn read_nic(name: &str, direction: Direction) -> Option<(u64, u64)> {
     Some((read(packets)?, read(errors)? + read(dropped)?))
 }
 
+/// Fewest packets an interval must have attempted before its drop share means
+/// anything. One dropped packet out of two is not 50% loss. A starting point,
+/// not a proven value.
+pub const MIN_NIC_PACKETS: u64 = 100;
+
 /// Share of packets the NIC failed to move between two readings of
-/// (packets, dropped): dropped / (packets + dropped), 0 when nothing moved.
+/// (packets, dropped): dropped / (packets + dropped), 0 when too few packets
+/// moved for the ratio to mean anything.
 pub fn nic_loss(previous: (u64, u64), now: (u64, u64)) -> f64 {
     let sent = now.0.saturating_sub(previous.0);
     let dropped = now.1.saturating_sub(previous.1);
     let total = sent + dropped;
-    if total == 0 {
+    if total < MIN_NIC_PACKETS {
         0.0
     } else {
         dropped as f64 / total as f64
@@ -268,6 +274,13 @@ mod tests {
         assert_eq!(nic_loss((1000, 5), (1900, 105)), 0.1);
         assert_eq!(nic_loss((1000, 5), (1000, 5)), 0.0);
         assert_eq!(nic_loss((1000, 5), (900, 4)), 0.0);
+    }
+
+    #[test]
+    fn a_handful_of_packets_does_not_read_as_loss() {
+        assert_eq!(nic_loss((1000, 5), (1001, 6)), 0.0);
+        assert_eq!(nic_loss((0, 0), (MIN_NIC_PACKETS - 1, 0)), 0.0);
+        assert!(nic_loss((0, 0), (MIN_NIC_PACKETS - 10, 10)) > 0.0);
     }
 
     #[test]
