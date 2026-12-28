@@ -183,7 +183,7 @@
             let html = '';
             data.interfaces.forEach(u => {
                 const side = u.direction === 'ingress' ? 'Ingress' : 'Egress';
-                const loss = u.loss === null ? 'Not measured' : (u.loss * 100).toFixed(1) + '%';
+                const loss = u.loss === null ? 'Not measured in kernel mode' : (u.loss * 100).toFixed(1) + '%';
                 html += `<tr>
                     <td style="font-weight: 600;">${FlodSafe.escapeHtml(u.name)}</td>
                     <td>${side}</td>
@@ -270,7 +270,7 @@
         }
 
         fetchInterfaces();
-        setInterval(fetchInterfaces, 10000);
+        setInterval(fetchInterfaces, 2000);
     </script>
 </body>
 </html>
