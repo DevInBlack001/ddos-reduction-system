@@ -14,7 +14,7 @@ the training label at the right moments, and copies back a labelled CSV.
 | `run_mixed_campaign.sh` | Normal sessions with a Flash Crowd added on top |
 | `run_spoof_campaign.sh` | Forged source flood sessions, label 2 |
 | `run_ttl_campaign.sh` | TTL-diverse Normal and Flash Crowd sessions |
-| `rerun_ddos_only.sh`, `rerun_fc_session12.sh`, `rerun_slowloris_only.sh` | One-off reruns of one part of a campaign |
+| `rerun_ddos_only.sh`, `rerun_fc_session12.sh`, `rerun_slowloris_only.sh` | Reruns of one part of a campaign, kept as recovery tools |
 | `resume_campaign_run2.sh`, `resume_campaign_run2b.sh`, `resume_campaign_run2c.sh` | Resumes of campaign run 2 after interruptions |
 | `campaign/` | Shared helpers and session definitions, sourced by the runners |
 | `cic_replay/` | CIC-DDoS2019 zero-shot portability replay |
@@ -138,7 +138,7 @@ Reruns and resumes:
   interruption stopped it. They do not call `setup_fixtures`, so the remote
   CSV they append to is kept.
 
-The headers of all six say they are one-off and should be deleted after use.
+All six are kept as recovery tools and are listed in Lab Control: they resume or repeat part of a campaign after an interruption, so an operator can pick up from where a run stopped.
 They are still in the folder.
 
 ## lab.conf
@@ -198,15 +198,15 @@ Labels: 0 Normal, 1 Flash Crowd, 2 DDoS. Counts were taken from the files.
 
 | File | Rows | Label 0 / 1 / 2 | What it is |
 |-|-|-|-|
-| `campaign_training.csv` | 9,158 | 5,193 / 2,490 / 1,475 | Default output of `run_campaign.sh`. The run it came from is not recorded in `lab/`. Git-ignored. |
-| `campaign_training_run1.csv` | 18,978 | 10,702 / 4,615 / 3,661 | Campaign run 1, as captured |
-| `campaign_training_run1_clean.csv` | 9,820 | 5,509 / 2,125 / 2,186 | Run 1 after cleaning. The cleaning steps are not recorded in `lab/`. |
+| `campaign_training.csv` | 9,158 | 5,193 / 2,490 / 1,475 | Default output of `run_campaign.sh`. Its rows are the first part of run 1 (9 Dec 2026): every timestamp is in `campaign_training_run1.csv`. Git-ignored. |
+| `campaign_training_run1.csv` | 18,978 | 10,702 / 4,615 / 3,661 | Campaign run 1, as captured, 9 to 10 Dec 2026. It is exactly `campaign_training.csv` plus `campaign_training_run1_clean.csv` (checked by timestamp). |
+| `campaign_training_run1_clean.csv` | 9,820 | 5,509 / 2,125 / 2,186 | The later part of run 1 (10 Dec 2026, 10:33 to 16:57 UTC), after the lab fixes of that day. Every row is identical to a row of run 1 with the same label, so nothing was relabeled. |
 | `campaign_training_run2.csv` | 14,391 | 8,603 / 2,949 / 2,839 | Campaign run 2, including resumed sessions |
 | `campaign_training_run3.csv` | 14,189 | 8,111 / 3,220 / 2,858 | Campaign run 3 |
 | `campaign_training_ddos_rerun.csv` | 2,905 | 804 / 0 / 2,101 | Output of `rerun_ddos_only.sh` |
 | `campaign_training_fc12_rerun.csv` | 219 | 82 / 137 / 0 | Output of `rerun_fc_session12.sh` |
 | `campaign_training_slowloris_rerun.csv` | 72 | 20 / 0 / 52 | Output of `rerun_slowloris_only.sh` |
-| `campaign_training_clean_normal_fc.csv` | 7,088 | 4,598 / 2,490 / 0 | Normal and Flash Crowd only. The name says clean; the steps are not recorded in `lab/`. |
+| `campaign_training_clean_normal_fc.csv` | 7,088 | 4,598 / 2,490 / 0 | Normal and Flash Crowd only, captured 9 Dec 2026 (04:06 to 08:12 UTC). 6,413 of its 7,088 timestamps are also in `campaign_training.csv`; the other 675 rows and the steps that produced the file are not recorded. |
 | `mixed_training_20261224.csv` | 3,103 | 1,725 / 1,378 / 0 | Output of `run_mixed_campaign.sh`, 24 Dec |
 | `ttl_training_20261221.csv` | 3,114 | 2,356 / 758 / 0 | Output of `run_ttl_campaign.sh`, 21 Dec |
 | `spoof_training_20261225.csv` | 1,584 | 0 / 0 / 1,584 | Output of `run_spoof_campaign.sh`, 25 Dec, not cleaned |
@@ -214,9 +214,9 @@ Labels: 0 Normal, 1 Flash Crowd, 2 DDoS. Counts were taken from the files.
 | `spoof_training_20261227_clean.csv` | 3,830 | 926 / 0 / 2,904 | The 27 Dec capture after the rate rule in `docs/training.md` |
 | `spoof_training_20261228.csv` | 2,176 | 1,365 / 0 / 811 | Spoof capture, 28 Dec, not cleaned. Untracked in git. |
 | `spoof_training_20261228_clean.csv` | 2,162 | 604 / 0 / 1,558 | The 28 Dec capture after the rate rule |
-| `extra_ddos_training.csv` | 940 | 320 / 0 / 620 | Provenance not recorded in the repository |
-| `extra_entropy_training.csv` | 312 | 66 / 0 / 246 | Provenance not recorded in the repository |
-| `extra_legit_training.csv` | 1,013 | 653 / 360 / 0 | Provenance not recorded in the repository |
+| `extra_ddos_training.csv` | 940 | 320 / 0 / 620 | Captured 8 Dec 2026 (09:31 to 10:32 UTC), before the campaign scripts. 778 rows are all-zero idle windows, which training discards. The generator used is not recorded. |
+| `extra_entropy_training.csv` | 312 | 66 / 0 / 246 | Captured 8 Dec 2026 (10:40 to 10:57 UTC). The DDoS rows are single source floods (median 16,670 pps, entropy 0, dominance 0.53); 150 rows are all-zero idle windows. The generator used is not recorded. |
+| `extra_legit_training.csv` | 1,013 | 653 / 360 / 0 | Captured 8 Dec 2026 (11:01 to 11:25 UTC): Normal and Flash Crowd with median rates of 7 and 270 pps; 112 rows are all-zero idle windows. The generator used is not recorded. |
 
 ### Merged training sets
 

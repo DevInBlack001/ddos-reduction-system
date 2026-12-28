@@ -2,8 +2,8 @@
 # One-off: re-run only the slowloris session, against a fresh remote CSV,
 # after run #1's own slowloris session was captured while the lab's HTTP
 # listener fixture had silently died (see common.sh's setup_fixtures fix
-# and slowloris's own refill-loop fix, 2026-12-10). Not meant to be kept;
-# delete after use.
+# and slowloris's own refill-loop fix, 2026-12-10). Kept as a recovery
+# tool, run from Lab Control.
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

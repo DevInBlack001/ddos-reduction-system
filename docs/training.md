@@ -1102,10 +1102,13 @@ lab environment, so they are a starting point. A model file is a pickle and load
 runs code, so the signature is what lets an installer trust it: anyone who can replace
 release assets cannot produce a valid signature without the private key.
 
-The data the models were trained on is published as well. The training set is
-`lab/training_data_merged_v9_20261225.csv` in the repository, and the other lab datasets
-and benchmark reports are in the `lab-datasets-20261225` GitHub release (the 19 Dec packet
-captures stay in `lab-datasets-20261219`). The model
+The data the models were trained on is published as well. The current training set is
+`lab/training_data_merged_v11_20261228.csv` in the repository (135,309 rows), and the other
+lab datasets and benchmark reports are in the `lab-datasets-20261228` GitHub release (the
+19 Dec packet captures stay in `lab-datasets-20261219`). Earlier versions, v6 to v10, stay
+in `lab/` so the dated results that used them can be reproduced: the Isolation Forest
+leave one session out script and the CIC replay default to v6, and the 25 Dec models were
+trained on v9. `lab/README.md` lists each version and what was added to it. The model
 release notes link to that data and the dataset release notes link back to the models.
 
 `scripts/loso_scaled_validation.py` checks portability: leave one session out, with
