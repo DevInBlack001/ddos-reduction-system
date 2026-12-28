@@ -202,6 +202,15 @@ windows per capture were labelled Normal and had to be relabelled by rate. The
 rule: a rate from one run is a measurement of that run, so when a fix and a
 changed condition arrive together, say which one was shown to matter.
 
+On 28 Dec a second capture of six more `mixed` sessions was cleaned with the same
+rule (written down in [training.md](training.md#the-clean-rule)), merged into a
+135,309 row set and used to retrain. The clean validation of the same flood then
+gave a verdict on 99.2% of 738 flagged windows (kernel) and 99.9% of 1,196
+(libpcap), one run per backend. That does not show the extra capture moved the
+rate, because the same test already scored 99% on the old models. The
+labelling defect also repeated: 747 of 1,365 label 0 rows carried flood traffic,
+and one session never received label 2 at all.
+
 ## Comparing runs after changing the instrument
 
 Three benchmark reruns in one day each recalibrated the sensor's sigma floors

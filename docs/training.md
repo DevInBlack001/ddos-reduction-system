@@ -42,6 +42,24 @@ in the same capture, not from rate or entropy thresholds alone, since a
 distributed flood's entropy can look as high as a legitimate crowd's.
 Relabelled to match what the traffic actually was rather than discarded.
 
+**Cleaning a forged source capture.** The spoof sessions
+(`lab/campaign/spoof.sh`) start the flood before the label is set, so flood
+rows land under label 0, and a failed label write can leave a whole session
+without a single label 2 row (session 16 of the 28 Dec capture). The rule that
+reproduces the cleaned 27 Dec file exactly (2,009 of 2,009 label 0 rows) is
+based on the smoothed rate of each label 0 row:
+
+| Rate of a label 0 row | Action |
+|-|-|
+| 1000 packets per second or more | Relabel as 2 |
+| 100 to 999 packets per second | Drop, it is neither calm nor clearly the flood |
+| Under 100 packets per second | Keep as 0 |
+
+The thresholds fit the calm Normal rate of this lab (under 100 packets per
+second) and a flood of several thousand. Check them against a capture's own
+rate distribution before reusing them on another network. Rows already labelled
+2 are kept as they are.
+
 ### Capture Sequence
 
 **Phase 0, peacetime.** Run normal traffic for about four minutes so warm up
