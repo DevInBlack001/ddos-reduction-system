@@ -4,8 +4,8 @@
 # 2026-12-10: the local orchestrator was killed for an emergency low-power
 # pause a split second before its own cleanup step ran, leaving that
 # session's curl flood running against the victim for roughly two extra
-# minutes before being killed directly. Not meant to be kept; delete after
-# use.
+# minutes before being killed directly. Kept as a recovery
+# tool, run from Lab Control.
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

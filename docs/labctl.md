@@ -36,7 +36,15 @@ from the address bar after loading. Restart the script to get a new link.
 
 Only one job runs at a time. A running job streams its output and can be
 stopped. Each run is kept under `runs/<time>-<id>/` with `log.txt`,
-`params.json`, `result.json` and an `outputs/` folder.
+`params.json` and `result.json`. The `outputs/` folder is created only when the
+entry lists files under `outputs` and they exist in the repository.
+
+The Validate group runs the `scripts/validate_*.sh` checks, each ending in PASS
+or FAIL lines. Three of them cover multi interface capture: `validate_v15_interfaces.sh`
+(several ingress interfaces), `validate_v15_counts.sh` (counts and loss against the
+NIC counters) and `validate_v15_egress.sh` (several egress
+interfaces, on the second victim network). All three need the lab set up by
+`scripts/prepare_benchmark_lab.sh`.
 
 ## Machines and backends
 
@@ -78,8 +86,9 @@ Playbooks come from `labctl/manifest.yaml`. An entry looks like this:
     - {name: conf, type: path, position: 1, default: lab/lab.conf}
 ```
 
-`kind: script` runs the file named in `command`, relative to the repository. `kind: task` runs a Python
-function. Parameter types are `str`, `int`, `float`, `bool`, `path` and
+`kind: script` runs the file named in `command`, relative to the repository. `kind: task` is
+accepted by the manifest loader but cannot run yet: the job runner only launches `script` entries, and
+starting a `task` entry is refused. Parameter types are `str`, `int`, `float`, `bool`, `path` and
 `choice`. A parameter has either a `flag` or a `position`, and may be `required`
 or `multiple`. Mark an entry `dangerous: true` to require a confirmation, or
 `hidden: true` to keep it off the Playbooks page.
@@ -92,6 +101,17 @@ A script can report progress by printing a line like this:
 
 The run page shows it as a bar.
 
+## Tests
+
+The labctl suite is pytest, pinned in `labctl/requirements.txt`, and is separate
+from `scripts/test.sh`. After `scripts/labctl.sh` has created the venv:
+
+```bash
+labctl/.venv/bin/python -m pytest labctl/tests
+```
+
+It runs 166 tests.
+
 ## Safety
 
 - The server listens on 127.0.0.1 only and checks the token on every request.
@@ -102,5 +122,6 @@ The run page shows it as a bar.
   backslashes, newlines or `$` (except `$HOME`), because the lab scripts source
   that file.
 - File and table reads are capped by size, rows, fields and columns.
-- Scripts that need root (install, update, uninstall, run) only work when labctl
-  itself was started as root.
+- The install, update, uninstall and run scripts check for root themselves and
+  stop with an error when not run as root. labctl does not check this, so start
+  it as root to use them.

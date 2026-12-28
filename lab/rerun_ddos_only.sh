@@ -3,7 +3,7 @@
 # remote CSV, after the Normal and Flash Crowd blocks of a full
 # run_campaign.sh pass already captured clean data but the DDoS block was
 # degraded by attacker-VM resource exhaustion (see traffic-gen scenario
-# fixes, 2026-12-09). Not meant to be kept; delete after use.
+# fixes, 2026-12-09). Kept as a recovery tool, run from Lab Control.
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

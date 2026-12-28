@@ -30,6 +30,7 @@
 
 session_ddos() {
     local n="$1" script="$2" args="$3"
+    campaign_gate ddos "$n" || return 0
     log "=== DDoS session $n ($script) ==="
     start_stage1 0
     wait_warmup
@@ -42,6 +43,7 @@ session_ddos() {
     sleep 20
     stop_stage1
     sleep 20
+    campaign_session_done ddos "$n"
 }
 
 run_ddos_sessions() {

@@ -23,6 +23,7 @@
 
 session_flash_crowd() {
     local n="$1" script="$2" args="$3"
+    campaign_gate flash_crowd "$n" || return 0
     log "=== Flash Crowd session $n ($script, args=$args) ==="
     start_stage1 0
     wait_warmup
@@ -35,6 +36,7 @@ session_flash_crowd() {
     sleep 20
     stop_stage1
     sleep 20
+    campaign_session_done flash_crowd "$n"
 }
 
 run_flash_crowd_sessions() {

@@ -11,8 +11,8 @@ for historical reference only.
 
 | Version | Supported          |
 |-|-|
-| 1.15.x  | :white_check_mark: |
-| < 1.15  | :x:                |
+| 2.10.x  | :white_check_mark: |
+| < 2.10  | :x:                |
 
 The `v1` through `v5` branches are frozen mirrors of tags `0.1` through `0.5`,
 kept so each version stays browsable. They are **not** maintained lines and
@@ -25,7 +25,7 @@ That includes GitHub Issues, Discussions, and the Wiki.
 
 Use GitHub's private vulnerability reporting instead:
 
-1. Go to the [Security tab](../../security) of this repository.
+1. Go to the [Security tab](https://github.com/DevInBlack001/ddos-reduction-system/security) of this repository.
 2. Click **"Report a vulnerability"**.
 3. Include what you'd normally include in a report: affected component
    (Stage 1 sniffer/enforcement, Stage 2 API/dashboard, IPC layer), steps to
@@ -39,8 +39,8 @@ unless you'd prefer otherwise.
 
 In scope:
 - Stage 1 (Rust): packet capture, feature extraction, IPC to Stage 2.
-- Stage 2 (Python): FastAPI dashboard, auth, enforcement logic (`ipset`/`iptables`
-  rule generation), report generation.
+- Stage 2 (Python): FastAPI dashboard, auth, enforcement logic (`ipset`, `nftables`,
+  `iptables`, `firewalld`, `ufw` and XDP block rule generation), report generation.
 - The IPC channel between the two stages.
 
 Out of scope:
@@ -51,10 +51,12 @@ Out of scope:
 
 Explicitly **in** scope, despite the above: anything reachable by an
 *unprivileged local account* on the sensor host. Privilege boundaries on that
-host are part of the threat model, not outside it. Stage 1 runs as a dedicated
-service account holding only `CAP_NET_RAW`, the IPC socket and runtime files
-live in a root-owned directory rather than a world-writable one, and the
-credential store is mode 0600. Anything that defeats one of those separations
+host are part of the threat model. Stage 1 runs as a dedicated
+service account holding only the capabilities it needs (`CAP_NET_RAW` for
+libpcap, plus `CAP_BPF`, `CAP_NET_ADMIN` and `CAP_PERFMON` for the kernel
+backend), the IPC socket and runtime files live under `/run/ddos_stage1` rather
+than a world-writable directory, and the database holding credentials is mode
+0600. Anything that defeats one of those separations
 is a valid report.
 
 ## Security Considerations for Deployment

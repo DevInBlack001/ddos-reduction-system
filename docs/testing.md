@@ -28,7 +28,7 @@ cd stage1
 cargo test
 ```
 
-105 tests across the online variance accumulator, receive path loss, the smoothed rate, entropy,
+132 tests across the online variance accumulator, receive path loss, the smoothed rate, entropy,
 IPC serialisation, baseline persistence, victim target and exclusion
 matching, the kernel backend's address
 handling, the analysis loop, and the relative rate sigma floor
@@ -56,8 +56,9 @@ cd stage2
 python3 -m unittest discover -s tests -t tests -q
 ```
 
-921 tests across the model registry, retrain trigger and training merge ledger
+1189 tests across the model registry, retrain trigger and training merge ledger
 (`test_model_registry.py`, `test_training_ledger.py`), storage, configuration, request models, the database schema,
+the interface readings and their API (`test_interface_readings.py`), the system sampler (`test_system_sampler.py`),
 the audit writers, enforcement, authentication, the three capture CSV writers
 (Anomalous, cold start, and DDoS), the Auto Label review queue and its paging,
 the deterministic safety overrides, IPC peer verification, the latency summary
@@ -91,7 +92,9 @@ of it needs a run in the simulated lab environment to count as verified.
 Written against the standard library's `unittest`. Keep it that way: the suite
 runs anywhere the service runs, with no extra dependency to install.
 
-`httpx` is absent, so `fastapi.testclient` is unavailable. The auth routes are
+`httpx` is not a runtime dependency. `stage2/requirements-dev.txt` pins it, and
+without it `fastapi.testclient` is unavailable, so `test_security_headers.py`
+skips. The auth routes are
 plain functions and are called directly with a stand in request object, and the
 async middleware is driven through a small helper.
 
@@ -153,7 +156,8 @@ Described in `stage2/tests/_support.py`, and enforced by review.
 
 **Never touch the host.** Enforcement tests replace `subprocess.run` with a
 recorder and assert on the firewall command arguments (`nft`, `iptables`,
-`ipset`, `firewall-cmd`, `busctl`) that would have been executed. A test that edits the real firewall is a bug in the test.
+`ipset`, `firewall-cmd`, `busctl`) that would have been executed. A test that
+edits the real firewall is a bug in the test.
 
 **Redirect every path.** Stage 2 modules read paths from module level
 attributes on `config`. Tests point those at temporary files and restore them
@@ -161,7 +165,7 @@ afterwards, so tests stay order independent.
 
 **Build databases from the real schema.** The helper applies the same
 definition the running system uses. It once carried its own copy, which is how
-a constraint mismatch between two modules reached production without a test
+a constraint mismatch between two modules reached a release without a test
 failing.
 
 **Use documentation addresses.** No address belonging to a real network appears

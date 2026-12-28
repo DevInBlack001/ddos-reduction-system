@@ -97,6 +97,11 @@ python3 score_cic_v2.py ./output <attack-csv> <benign-csv> \
     <portmap-replay-start-iso> <portmap-replay-end-iso> <syn-replay-start-iso>
 ```
 
+`score_cic.py` is the earlier scorer. It loads two models (RandomForest and
+GradientBoosting, no Isolation Forest) and takes an output directory and four
+replay timestamps. The result below comes from `score_cic_v2.py`, which
+scores all three models.
+
 ## Benign traffic
 
 CIC-DDoS2019's flow CSVs (`Portmap.csv`, `Syn.csv`) give ground truth
@@ -112,8 +117,8 @@ less than delivering the traffic at all. The same trickle-plus-Stage-1
 warm-up procedure applies; the benign replay can run as its own
 session, separate from the attack replay.
 
-## Result (2026-12-14, this project's own sandboxed replay environment,
-not the sensor VM used for the other benchmarks in
+## Result (2026-12-14, the simulated lab environment, not the sensor VM used
+for the other benchmarks in
 [benchmark-results.md](../../docs/benchmark-results.md))
 
 All three portable models (RandomForest, GradientBoosting, Isolation

@@ -98,6 +98,8 @@ source "$CONFIG"
 : "${CAPTURE_MODES:=kernel pcap}"
 : "${RUNS_PER_MODE:=1}"
 : "${INGRESS_IFACE:=}"
+: "${EXTRA_INGRESS_IFACES:=}"
+: "${EXTRA_EGRESS_IFACES:=}"
 : "${EGRESS_IFACE:=}"
 : "${BASELINE_DIR:=/var/lib/ddos_stage1}"
 : "${REMOTE_DIR:=/root/.flod_benchmark}"
@@ -116,6 +118,7 @@ PATH_SHIFT_APPLIED=0
 : "${CALIBRATE_WINDOWS:=1000}"
 : "${CALIBRATE_TIMEOUT_MINS:=30}"
 : "${CALIBRATE_ACCEPT_FLAGGED:=0}"
+: "${CALIBRATE_MAX_APPLIES:=3}"
 : "${NORMAL_SOURCE_FILE:=}"
 : "${FLASHCROWD_SOURCE_FILE:=}"
 : "${IDLE_INGRESS_MAX_PPS:=300}"
@@ -167,6 +170,16 @@ validate_config() {
     check_value TARGET_IPS "$TARGET_IPS" '^[0-9A-Fa-f:.,]+$'
     [ -z "$INGRESS_IFACE" ] || check_value INGRESS_IFACE "$INGRESS_IFACE" "$iface_re"
     [ -z "$EGRESS_IFACE" ] || check_value EGRESS_IFACE "$EGRESS_IFACE" "$iface_re"
+    local extra
+    for extra in $EXTRA_INGRESS_IFACES; do
+        check_value EXTRA_INGRESS_IFACES "$extra" "$iface_re"
+        [ "$extra" != "$INGRESS_IFACE" ] || config_error "EXTRA_INGRESS_IFACES repeats INGRESS_IFACE ($extra)"
+    done
+    for extra in $EXTRA_EGRESS_IFACES; do
+        check_value EXTRA_EGRESS_IFACES "$extra" "$iface_re"
+        [ "$extra" != "$EGRESS_IFACE" ] || config_error "EXTRA_EGRESS_IFACES repeats EGRESS_IFACE ($extra)"
+        case " $INGRESS_IFACE $EXTRA_INGRESS_IFACES " in *" $extra "*) config_error "EXTRA_EGRESS_IFACES lists an ingress interface ($extra)";; esac
+    done
     for name in BASELINE_DIR REMOTE_DIR; do
         check_value "$name" "${!name}" "$path_re"
         case "${!name}" in *..*|/) config_error "$name has an invalid value: '${!name}'" ;; esac
@@ -184,6 +197,7 @@ validate_config() {
         check_value "$name" "${!name}" '^[0-9]{1,6}$'
     done
     [ "$CALIBRATE_WINDOWS" -ge 2 ] || config_error "CALIBRATE_WINDOWS must be at least 2"
+    check_value CALIBRATE_MAX_APPLIES "$CALIBRATE_MAX_APPLIES" '^[1-5]$'
     check_value TTL_REPEATS "$TTL_REPEATS" '^[0-9]{1,3}$'
     check_value TTL_REPEAT_SECS "$TTL_REPEAT_SECS" '^[0-9]{1,6}$'
     check_value PATH_SHIFT_SECS "$PATH_SHIFT_SECS" '^[0-9]{1,6}$'
@@ -414,22 +428,34 @@ check_egress_interface() {
 # carries more than IDLE_INGRESS_MAX_PPS packets a second.
 check_idle_ingress() {
     [ -n "$INGRESS_IFACE" ] || return 0
-    local counter="/sys/class/net/$INGRESS_IFACE/statistics/rx_packets" first second pps
+    local iface counter first second pps ifaces="$INGRESS_IFACE $EXTRA_INGRESS_IFACES"
+    local -A before=()
     stop_class NORMAL; stop_class FLASHCROWD; stop_class ATTACK
     sleep 10
-    first=$($GW_SSH "cat $counter" 2>/dev/null | tr -d '[:space:]')
+    for iface in $ifaces; do
+        counter="/sys/class/net/$iface/statistics/rx_packets"
+        first=$($GW_SSH "cat $counter" 2>/dev/null | tr -d '[:space:]')
+        if ! [[ "$first" =~ ^[0-9]+$ ]]; then
+            log "ERROR: could not read $counter on the gateway"
+            exit 1
+        fi
+        before[$iface]=$first
+    done
     sleep 10
-    second=$($GW_SSH "cat $counter" 2>/dev/null | tr -d '[:space:]')
-    if ! [[ "$first" =~ ^[0-9]+$ && "$second" =~ ^[0-9]+$ ]]; then
-        log "ERROR: could not read $counter on the gateway"
-        exit 1
-    fi
-    pps=$(( (second - first) / 10 ))
-    if [ "$pps" -gt "$IDLE_INGRESS_MAX_PPS" ]; then
-        log "ERROR: $INGRESS_IFACE carries $pps packets a second with every generator stopped (limit $IDLE_INGRESS_MAX_PPS). Find the traffic source before running: calibration would learn it as Normal."
-        exit 1
-    fi
-    log "Ingress interface $INGRESS_IFACE is idle ($pps packets a second)"
+    for iface in $ifaces; do
+        counter="/sys/class/net/$iface/statistics/rx_packets"
+        second=$($GW_SSH "cat $counter" 2>/dev/null | tr -d '[:space:]')
+        if ! [[ "$second" =~ ^[0-9]+$ ]]; then
+            log "ERROR: could not read $counter on the gateway"
+            exit 1
+        fi
+        pps=$(( (second - ${before[$iface]}) / 10 ))
+        if [ "$pps" -gt "$IDLE_INGRESS_MAX_PPS" ]; then
+            log "ERROR: $iface carries $pps packets a second with every generator stopped (limit $IDLE_INGRESS_MAX_PPS). Find the traffic source before running: calibration would learn it as Normal."
+            exit 1
+        fi
+        log "Ingress interface $iface is idle ($pps packets a second)"
+    done
 }
 
 # The attack's spread of source addresses decides how much entropy separates
@@ -470,7 +496,7 @@ start_system_sampling() {
         log "WARNING: could not copy $SAMPLER_LOCAL to the gateway, system-health sampling will be skipped"
         return
     fi
-    $GW_SSH "chmod +x $SAMPLER_REMOTE; nohup $SAMPLER_REMOTE $SYSTEM_SAMPLE_INTERVAL_SECS $STAGE1_UNIT $STAGE2_UNIT $SAMPLER_OUT_REMOTE '$INGRESS_IFACE' '$EGRESS_IFACE' >$SAMPLER_LOG_REMOTE 2>&1 & echo \$! > $SAMPLER_PIDFILE" >/dev/null 2>&1
+    $GW_SSH "chmod +x $SAMPLER_REMOTE; nohup $SAMPLER_REMOTE $SYSTEM_SAMPLE_INTERVAL_SECS $STAGE1_UNIT $STAGE2_UNIT $SAMPLER_OUT_REMOTE '$INGRESS_IFACE' '$EGRESS_IFACE' '$EXTRA_INGRESS_IFACES' '$EXTRA_EGRESS_IFACES' >$SAMPLER_LOG_REMOTE 2>&1 & echo \$! > $SAMPLER_PIDFILE" >/dev/null 2>&1
     log "system-health sampler started (interval ${SYSTEM_SAMPLE_INTERVAL_SECS}s)"
 }
 stop_system_sampling() {
@@ -736,7 +762,7 @@ switch_mode() {
     fi
     log "Switching Stage 1 to the $mode backend (fresh baseline file $baseline)..."
     SWITCHED=1
-    $GW_SSH "$HELPER_REMOTE switch $mode $baseline $STAGE1_UNIT $REMOTE_DIR/mode_switch.txt $STAGE2_UNIT $BLOCKLIST_SET $RATELIMIT_SET"
+    $GW_SSH "FLOD_EXTRA_IFACES='$EXTRA_INGRESS_IFACES' FLOD_EXTRA_EGRESS_IFACES='$EXTRA_EGRESS_IFACES' FLOD_VICTIM_IPS='$([ -n "$EXTRA_EGRESS_IFACES" ] && echo "$TARGET_IPS")' $HELPER_REMOTE switch $mode $baseline $STAGE1_UNIT $REMOTE_DIR/mode_switch.txt $STAGE2_UNIT $BLOCKLIST_SET $RATELIMIT_SET"
     $GW_SCP "$GATEWAY_HOST:$REMOTE_DIR/mode_switch.txt" "$dir/mode_switch.txt" >/dev/null 2>&1
     verify_gateway "$mode" "$dir/mode_verify.txt"
     log "Switch to $mode: $(grep -E '^downtime_to_first_status_secs=' "$dir/mode_switch.txt" | tr '\n' ' ')"
@@ -941,7 +967,7 @@ CALIBRATE_LOCAL="$(dirname "$0")/calibrate.py"
 CALIBRATE_REMOTE="$REMOTE_DIR/calibrate.py"
 FLOORS_LINE_RE='^--rate-sigma-floor [0-9]+(\.[0-9]+)?( --entropy-sigma-floor [0-9]+(\.[0-9]+)?)?( --rate-sigma-floor-ratio [0-9]+(\.[0-9]+)?)?( --entropy-sigma-ceiling [0-9]+(\.[0-9]+)?)?$'
 run_calibration() {
-    local mode="$1" dir="$2" status="failed" rc=0 started ended flags="" apply_since rewarm_ok=0 rewarm_secs=0
+    local mode="$1" dir="$2" status="failed" rc=0 started ended flags="" apply_since rewarm_ok=0 rewarm_secs=0 two_pass=0 verify_rc="" applies=0
     log "Calibrating the sigma floors under this run's Normal traffic ($CALIBRATE, $CALIBRATE_WINDOWS windows per target, up to $CALIBRATE_TIMEOUT_MINS minutes)..."
     if ! $GW_SCP "$CALIBRATE_LOCAL" "$GATEWAY_HOST:$CALIBRATE_REMOTE" >/dev/null 2>&1; then
         log "WARNING: could not copy calibrate.py to the gateway, skipping calibration"
@@ -953,12 +979,15 @@ run_calibration() {
     [ "$CALIBRATE_ACCEPT_FLAGGED" = 1 ] && strict_flag="--accept-flagged"
     $GW_SSH "python3 $CALIBRATE_REMOTE --windows $CALIBRATE_WINDOWS --timeout $CALIBRATE_TIMEOUT_MINS --partial --auto-debug $strict_flag" > "$dir/calibration.log" 2>&1
     rc=$?
-    if [ "$rc" -eq 3 ]; then
+    if [ "$rc" -eq 3 ] && [ "$CALIBRATE" = apply ]; then
+        two_pass=1
+        log "The first sample was heavily flagged (the baseline was still young). Applying the floors derived from its clean windows, then measuring again to verify."
+    elif [ "$rc" -eq 3 ]; then
         log "WARNING: calibration refused: a target spent too much of the sample flagged, so its floors would be biased (see calibration.log). Set CALIBRATE_ACCEPT_FLAGGED=1 to apply anyway."
     fi
     ended=$(date +%s)
     flags=$(tr '\r' '\n' < "$dir/calibration.log" | sed -n '/^Recommended, covering every target:/{n;s/^ *//;p;q}')
-    if [ "$rc" -eq 0 ] && [[ "$flags" =~ $FLOORS_LINE_RE ]]; then
+    if { [ "$rc" -eq 0 ] || [ "$two_pass" = 1 ]; } && [[ "$flags" =~ $FLOORS_LINE_RE ]]; then
         status="measured"
         if [ "$CALIBRATE" = apply ]; then
             $GW_SSH "$HELPER_REMOTE apply-floors '$flags' $STAGE1_UNIT $REMOTE_DIR/calibration_apply.txt $mode" >/dev/null 2>&1
@@ -969,6 +998,35 @@ run_calibration() {
                 wait_for_warmup "@${apply_since%.*}"
                 rewarm_ok="$WARM_OK"; rewarm_secs="$WARM_SECS"
                 status="applied"
+                if [ "$two_pass" = 1 ]; then
+                    # A young baseline flags more than a settled one, so the
+                    # floors converge over a few passes. Apply the newly
+                    # recommended floors and measure again, at most
+                    # CALIBRATE_MAX_APPLIES times in all.
+                    applies=1
+                    while :; do
+                        $GW_SSH "python3 $CALIBRATE_REMOTE --windows $CALIBRATE_WINDOWS --timeout $CALIBRATE_TIMEOUT_MINS --partial --auto-debug --strict" > "$dir/calibration_verify.log" 2>&1
+                        verify_rc=$?
+                        [ "$verify_rc" -ne 3 ] && break
+                        flags=$(tr '\r' '\n' < "$dir/calibration_verify.log" | sed -n '/^Recommended, covering every target:/{n;s/^ *//;p;q}')
+                        if [ "$applies" -ge "$CALIBRATE_MAX_APPLIES" ] || ! [[ "$flags" =~ $FLOORS_LINE_RE ]]; then
+                            break
+                        fi
+                        applies=$((applies + 1))
+                        log "A target is still flagged too often. Applying the floors from this pass ($flags), apply $applies of $CALIBRATE_MAX_APPLIES."
+                        $GW_SSH "$HELPER_REMOTE apply-floors '$flags' $STAGE1_UNIT $REMOTE_DIR/calibration_apply.txt $mode" >/dev/null 2>&1
+                        $GW_SCP "$GATEWAY_HOST:$REMOTE_DIR/calibration_apply.txt" "$dir/calibration_apply.txt" >/dev/null 2>&1
+                        apply_since=$(sed -n 's/^t_started=//p' "$dir/calibration_apply.txt")
+                        [ -n "$apply_since" ] || break
+                        wait_for_warmup "@${apply_since%.*}"
+                        rewarm_ok="$WARM_OK"; rewarm_secs=$((rewarm_secs + WARM_SECS))
+                    done
+                    if [ "$verify_rc" -eq 0 ]; then
+                        log "Verification passed after $applies apply(s): no target spent more than the allowed share of the new sample flagged."
+                    else
+                        log "WARNING: verification exit $verify_rc after $applies apply(s): a target is still flagged too often on the new floors (see calibration_verify.log). The run continues with them."
+                    fi
+                fi
             else
                 log "WARNING: the helper did not report the floors restart, treating calibration as failed"
                 status="failed"
@@ -988,6 +1046,9 @@ run_calibration() {
         echo "recommended_flags=$flags"
         echo "rewarm_ok=$rewarm_ok"
         echo "rewarm_secs=$rewarm_secs"
+        echo "two_pass=$two_pass"
+        echo "verify_exit_code=$verify_rc"
+        echo "applies=$applies"
     } > "$dir/calibration.txt"
     log "Calibration $status in $((ended - started))s"
 }
@@ -1048,6 +1109,8 @@ run_session() {
         echo "warmup_secs=$elapsed"
         echo "targets=$TARGET_IPS"
         echo "ingress_iface=$INGRESS_IFACE"
+        echo "extra_ingress_ifaces=$EXTRA_INGRESS_IFACES"
+        echo "extra_egress_ifaces=$EXTRA_EGRESS_IFACES"
         echo "egress_iface=$EGRESS_IFACE"
         echo "original_mode=$ORIGINAL_MODE"
         echo "attack_sources=$ATTACK_SOURCES"

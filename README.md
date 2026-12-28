@@ -45,10 +45,21 @@ window, classifies it with a Random Forest, and issues kernel level enforcement
 through the host's firewall (nftables, iptables, ipset, firewalld or ufw, with an
 optional XDP block path). An Isolation Forest runs alongside it on every
 window, flagging traffic unlike anything either model has learned, surfaced as
-a separate `Anomalous` state rather than driving enforcement. Stage 2 also
+a separate `Anomalous` state that does not drive enforcement. Stage 2 also
 serves the web dashboard.
 
 The two are connected by a Unix domain socket.
+
+A gateway with several ingress interfaces, for example two network cards on two networks, can
+capture all of them at once. Their traffic is merged into one window per
+protected host, so detection sees the whole gateway, and each interface also
+keeps its own reading, shown beside the merged one on the dashboard.
+
+Stage 2 also samples the health of the two services and the receive loss
+every 10 seconds by default (`FLOD_SYSTEM_SAMPLE_INTERVAL_SECS`), and stores each
+interface's reading with it. The PDF incident report draws on those samples for its
+System performance and Receive loss sections, and lists each capture interface
+under Capture interfaces with its average and peak over the report window.
 
 
 ## Learning From Its Own Traffic
@@ -78,7 +89,7 @@ request floods and connection exhaustion are outside what a header only feature
 set can observe.
 
 **Randomized source spoofing.** Forging a new source address per packet raises
-entropy instead of lowering it, inverting the signal the address based
+entropy, which inverts the signal the address based
 features look for. Source port entropy, TTL variance, and TCP SYN
 fingerprint diversity are invariant under address forgery and close this
 detection blind spot, but detecting a spoofed flood is a narrower problem
@@ -99,6 +110,9 @@ sudo systemctl enable --now ddos-stage2
 sudo systemctl enable --now ddos-stage1
 ```
 
+For several ingress interfaces, give a comma list: `--interface <IFACE1>,<IFACE2>`.
+The egress option takes the same form: `--egress-interface <IFACE1>,<IFACE2>`.
+
 The installer builds Stage 1, then copies Stage 2's code and virtual
 environment into `/opt/flod/stage2` (root owned) and sets up the
 administrative account there, since Stage 2 runs as root and must not
@@ -109,16 +123,17 @@ on; re-running `scripts/install.sh` or `scripts/update.sh` refreshes the
 installed copy from it. See [Security](docs/security.md) for why.
 
 The installer also downloads the published portable starting models from the
-latest [`models-*` release](https://github.com/DevInBlack001/ddos-reduction-system/releases/tag/models-2.4.0)
+latest [`models-*` release](https://github.com/DevInBlack001/ddos-reduction-system/releases/tag/models-2.10.0)
 into `/var/lib/flod` (signed and checksummed, and only when none exist). They
 were trained in the simulated lab environment, so they are a starting point: the
 retrain timer replaces them with models trained on your own traffic.
 `scripts/fetch_models.sh` runs the download on its own.
 
 The data they were trained on is published too. The training set is
-[`lab/training_data_merged_v9_20261225.csv`](lab/training_data_merged_v9_20261225.csv)
+[`lab/training_data_merged_v11_20261228.csv`](lab/training_data_merged_v11_20261228.csv)
 in this repository, and the other lab datasets and packet captures are in the
-[`lab-datasets-20261225` release](https://github.com/DevInBlack001/ddos-reduction-system/releases/tag/lab-datasets-20261225).
+[`lab-datasets-20261228` release](https://github.com/DevInBlack001/ddos-reduction-system/releases/tag/lab-datasets-20261228)
+and the earlier `lab-datasets-*` releases.
 Both releases link to each other, and [Training](docs/training.md) describes the
 columns and labels.
 
@@ -132,10 +147,9 @@ sensor still builds and runs on libpcap.
 
 The sensor has two capture backends. libpcap is the default and works
 anywhere. With the toolchain in place, `--capture-mode kernel` counts packets
-in the driver path via XDP and TC instead, waking user space once per window
-rather than once per packet. Detection is identical either way.
+in the driver path via XDP and TC instead, waking user space once per window. Detection is identical either way.
 
-Detection tuning is measured rather than guessed. `scripts/calibrate.py` reads
+Detection tuning is measured. `scripts/calibrate.py` reads
 the sensor's own log, samples ordinary traffic, and works out where the anomaly
 boundaries belong on your network.
 
@@ -177,10 +191,10 @@ results. See [docs/labctl.md](docs/labctl.md).
 
 | Document | Covers |
 |-|-|
-| [Architecture](docs/architecture.md) | The pipeline, threading, capture tuning, egress measurement |
+| [Architecture](docs/architecture.md) | The pipeline, threading, capture tuning, egress measurement, capture on several interfaces |
 | [Detection](docs/detection.md) | Welford, EWMA, entropy, anomaly boundaries, baseline persistence |
 | [Explainer](docs/explainer.md) | Every term and every wire format field, explained for a non-technical reader |
-| [IPC](docs/ipc.md) | The feature vector wire format |
+| [IPC](docs/ipc.md) | The feature vector wire format and the per interface report |
 | [Enforcement](docs/enforcement.md) | Classification, the four mitigation tiers, NAT handling, firewall backends |
 | [Playbooks](docs/playbooks.md) | Operator-defined trigger/stage sequences layered on top of the four tiers |
 | [Alerts](docs/alerts.md) | Discord, email, Telegram, and a generic webhook for anything else |
@@ -188,10 +202,14 @@ results. See [docs/labctl.md](docs/labctl.md).
 | [Testing](docs/testing.md) | Running both test suites |
 | [Security](docs/security.md) | The hardening pass and the threat model |
 | [Roadmap](docs/roadmap.md) | Completed and planned versions |
+| [Beyond Layer 4](docs/roadmap-beyond-l4.md) | The direction past Layer 4, as part of a bigger system |
 | [Benchmark Results](docs/benchmark-results.md) | FLOD vs. a fixed threshold: hardware, methodology, full output |
 | [Live Benchmark](docs/benchmark-live-v1.3.0.md) | The seven phase traffic campaign against the deployed gateway |
 | [Backend Benchmark](docs/benchmark-backends.md) | Kernel and libpcap compared on throughput, bandwidth, packet latency, CPU, switching, and the gateway's limits |
 | [Lab Control](docs/labctl.md) | The local web console that runs the lab scripts and drives the lab VMs |
+| [Scripts](scripts/README.md) | What each script in `scripts/` does: install, build, models, training data, benchmarks, validation |
+| [Lab automation](lab/README.md) | The capture campaigns, lab network and datasets |
+| [Traffic generators](traffic-gen/README.md) | The attacker, crowd and scenario generators and which script runs each |
 | [Presentation](docs/presentation.md) | A terminal walkthrough of the pipeline, stage by stage |
 | [Lessons Learned](docs/lessons-learned.md) | Real bugs found during development, kept for what they generalize to |
 
@@ -216,11 +234,11 @@ should behave were mine.
 ## Status
 
 A personal, open source project, and a working system, but not one that has
-been through the adversarial testing a production security product needs.
+been through the adversarial testing that a security product in regular use needs.
 Deploy it on a lab network or somewhere you can afford to have it be wrong.
 
 The dashboard has three selectable design families and operator-defined
-playbooks as of V10; see the [roadmap](docs/roadmap.md#completed).
+playbooks as of V10; see the [roadmap](docs/roadmap.md#done).
 
 
 ## Licence

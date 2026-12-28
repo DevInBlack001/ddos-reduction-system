@@ -11,7 +11,7 @@
 # contaminated, and is safe to just run again. Like the resumes before
 # it, this does NOT call setup_fixtures, which would wipe the remote CSV
 # this run has already written; it rebuilds the rest of that state by
-# hand instead. Not meant to be kept; delete after this run completes.
+# hand instead. Kept as a recovery tool, run from Lab Control, for resuming an interrupted run.
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

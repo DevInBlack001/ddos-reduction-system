@@ -65,6 +65,33 @@ class LatencyStatsTests(unittest.TestCase):
         line = stats.summary_line(30)
         self.assertIn(f"handoff_n={latency.MAX_SAMPLES_PER_KIND + 5}", line)
 
+    def test_a_p95_is_kept_for_the_report_only_with_enough_samples(self):
+        stats = LatencyStats()
+        for _ in range(latency.MIN_SAMPLES_FOR_P95):
+            stats.record("inference", 2.0)
+        for _ in range(latency.MIN_SAMPLES_FOR_P95 - 1):
+            stats.record("handoff", 1.0)
+        stats.summary_line(30)
+        self.assertEqual(stats.last_p95["inference"], 2.0)
+        self.assertNotIn("handoff", stats.last_p95)
+
+    def test_a_thin_interval_removes_the_earlier_p95(self):
+        stats = LatencyStats()
+        for _ in range(latency.MIN_SAMPLES_FOR_P95):
+            stats.record("inference", 2.0)
+        stats.summary_line(30)
+        stats.record("inference", 9.0)
+        stats.summary_line(30)
+        self.assertNotIn("inference", stats.last_p95)
+
+    def test_clearing_forgets_every_stored_p95(self):
+        stats = LatencyStats()
+        for _ in range(latency.MIN_SAMPLES_FOR_P95):
+            stats.record("inference", 2.0)
+        stats.summary_line(30)
+        stats.clear_p95()
+        self.assertEqual(stats.last_p95, {})
+
 
 if __name__ == "__main__":
     unittest.main()

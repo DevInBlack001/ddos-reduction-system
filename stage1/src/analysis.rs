@@ -374,9 +374,44 @@ pub fn run_analysis_thread(cfg: AnalysisConfig, mut source: PacketSource) {
     let mut current_train_label = cfg.train_label;
     let mut last_label_check = Instant::now();
 
+    let mut interface_tracker =
+        crate::interface_readings::InterfaceTracker::new(cfg.interface_stats.clone());
+    let mut readings_logged: u32 = 0;
+
     // Main loop. Driven by arriving packets, but also ticks on a timeout so
     // window closes keep happening when no traffic is arriving.
     loop {
+        // Per interface readings go out about once a second, ahead of the
+        // packet handling below so a stream of packets that all `continue`
+        // cannot starve them.
+        if !interface_tracker.is_empty() && interface_tracker.due() {
+            if let PacketSource::Kernel(ref mut capture) = source {
+                capture.sync_interface_stats();
+            }
+            let readings = interface_tracker.read();
+            // Logged at info on every 5th report so the default log level
+            // records them without flooding.
+            if readings_logged % 5 == 0 {
+                log::info!(
+                    "Interface readings: {}",
+                    readings
+                        .iter()
+                        .map(|r| format!(
+                            "{} {} {:.1} pps ({} packets, loss {})",
+                            r.name,
+                            if r.direction == Direction::Ingress { "ingress" } else { "egress" },
+                            r.rate,
+                            r.packets,
+                            if r.loss < 0.0 { "unknown".to_string() } else { format!("{:.4}", r.loss) }
+                        ))
+                        .collect::<Vec<_>>()
+                        .join(" | ")
+                );
+            }
+            readings_logged = readings_logged.wrapping_add(1);
+            ipc.send_frame(&crate::interface_readings::encode_report(&readings));
+        }
+
         // Which victims to evaluate for a window close this iteration. A
         // packet implicates only its own destination; a timeout tick has to
         // consider every victim being tracked, since any of them could be

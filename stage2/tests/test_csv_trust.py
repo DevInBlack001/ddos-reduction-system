@@ -29,6 +29,8 @@ class CsvTrustTests(unittest.TestCase):
         self.assertIn("symlink", csv_trust.problem_with(link))
 
     def test_a_file_owned_by_another_account_is_refused(self):
+        if os.geteuid() == 0:
+            self.skipTest("the test account is root")
         with mock.patch("os.geteuid", return_value=self_uid() + 1):
             self.assertIn("owned by", csv_trust.problem_with(self.path))
 
@@ -39,6 +41,8 @@ class CsvTrustTests(unittest.TestCase):
             self.assertIn("writable", csv_trust.problem_with(self.path))
 
     def test_a_group_writable_file_is_accepted_for_an_ordinary_user(self):
+        if os.geteuid() == 0:
+            self.skipTest("the test account is root")
         os.chmod(self.path, 0o660)
         self.assertIsNone(csv_trust.problem_with(self.path))
 

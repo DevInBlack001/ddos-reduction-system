@@ -1,9 +1,10 @@
 # Lab VM locations for lab/run_campaign.sh and friends.
 #
 # Copy this file to lab.conf (gitignored, never committed) and fill in your
-# own lab's addresses, SSH key paths, and victim target. Every script in
-# this directory sources lab.conf and nothing else, so this is the only
-# file that needs to change to point the automation at a different lab.
+# own lab's addresses, SSH key paths, and victim target. The campaign
+# scripts in this directory read their hosts from lab.conf (some values can
+# also be overridden by environment variables), so this is the file to change
+# to point the automation at a different lab.
 
 # The gateway running Stage 1 and Stage 2.
 GW_HOST="root@gateway.lab.example"

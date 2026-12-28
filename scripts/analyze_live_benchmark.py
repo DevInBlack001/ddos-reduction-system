@@ -179,6 +179,54 @@ KERNEL_STATUS_RE = re.compile(
 )
 
 
+INTERFACE_READINGS_RE = re.compile(r"Interface readings: (.*)")
+INTERFACE_ITEM_RE = re.compile(r"(\S+) (ingress|egress) ([0-9.]+) pps")
+
+
+def interface_reading_metrics(stage1_events):
+    """Median ingress pps per interface and each one's share of the total.
+
+    Returns None when the sensor log carries no readings, so runs from before
+    multi interface capture are unchanged.
+    """
+    samples = []
+    for _, line in stage1_events:
+        m = INTERFACE_READINGS_RE.search(line)
+        if not m:
+            continue
+        row = {name: float(rate) for name, direction, rate in INTERFACE_ITEM_RE.findall(m.group(1))
+               if direction == "ingress"}
+        if row:
+            samples.append(row)
+    if not samples:
+        return None
+    names = sorted({name for row in samples for name in row})
+    medians = {name: statistics.median(row.get(name, 0.0) for row in samples) for name in names}
+    total = sum(medians.values())
+    return {
+        "samples": len(samples),
+        "total_median_pps": total,
+        "interfaces": {name: {"median_pps": medians[name],
+                              "share_pct": (100.0 * medians[name] / total) if total > 0 else None}
+                       for name in names},
+    }
+
+
+def print_interface_readings(result):
+    rows = [(name, m["interface_readings"]) for name, m in result["phases"].items()
+            if m.get("interface_readings")]
+    if not rows:
+        return
+    print("--- Per interface readings ---")
+    for name, readings in rows:
+        parts = ", ".join(
+            f"{iface} {fmt(v['median_pps'], ',.1f')} pps ({fmt(v['share_pct'])}%)"
+            for iface, v in readings["interfaces"].items())
+        print(f"  {name}: {parts} (total {fmt(readings['total_median_pps'], ',.1f')} pps, "
+              f"{readings['samples']} readings)")
+    print()
+
+
 def first_capture_interface(stage1_events):
     """The interface named by the first capture status line."""
     for _, line in stage1_events:
@@ -963,6 +1011,9 @@ def analyze_run(run_dir, capture_pct=ZERO_LOSS_CAPTURE_PCT, probe_pct=ZERO_LOSS_
         m["victim_limits_installed"] = installed
         m["victim_limit_dropped"] = sum(limit_releases)
         m["latency"] = latency_metrics(s2)
+        readings = interface_reading_metrics(s1)
+        if readings:
+            m["interface_readings"] = readings
         if probe_samples:
             m["probe"] = probe_metrics(probe_samples, start_ts, end_ts, probe_offset)
         phases[name] = m
@@ -1200,6 +1251,7 @@ def print_run_report(result):
             print(f"  Packet latency through the gateway: all {probe['sent']} probes lost")
         print()
 
+    print_interface_readings(result)
     print_limits(result)
     print_switch(result)
 

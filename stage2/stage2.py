@@ -169,6 +169,11 @@ def main():
     alert_thread = threading.Thread(target=alerts.run_alert_worker, daemon=True)
     alert_thread.start()
 
+    # Start the host and process load sampler the incident report reads
+    import system_sampler
+    sampler_thread = threading.Thread(target=system_sampler.run_system_sampler, daemon=True)
+    sampler_thread.start()
+
     # Start FastAPI / Uvicorn server synchronously on main thread
     start_api_server()
 

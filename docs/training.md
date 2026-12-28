@@ -12,7 +12,7 @@ In this mode every window is written, not only the flagged ones.
 
 Traffic generation is deliberately not prescribed. Use whatever load testing
 tools, scripted clients, or packet crafting tools you have. What matters is the
-labelling procedure, not the tool.
+labelling procedure.
 
 ### The Clean Rule
 
@@ -40,7 +40,7 @@ label, sitting exactly at a phase boundary. Confirmed by comparing each
 one against the correctly-labelled session immediately next to it
 in the same capture, not from rate or entropy thresholds alone, since a
 distributed flood's entropy can look as high as a legitimate crowd's.
-Relabelled to match what the traffic actually was rather than discarded.
+Kept and relabelled to match what the traffic actually was.
 
 **Cleaning a forged source capture.** The spoof sessions
 (`lab/campaign/spoof.sh`) start the flood before the label is set, so flood
@@ -82,7 +82,7 @@ This part is easy to get wrong and it invalidates the evaluation.
 
 A single process run, even one cycling through all four phases, produces only
 **one** baseline draw per label, because the baseline lives in memory for the
-life of the process rather than the life of the label.
+life of the process, across any number of labels.
 
 Evaluating generalisation needs at least two independent sessions per label.
 Kill and restart the sensor, so it warms up fresh, before capturing a second
@@ -91,7 +91,7 @@ is not a second session.
 
 The CSV is opened in append mode, so every new session lands in the same file
 and is picked up automatically. The training script detects session boundaries
-from the data itself, using a timestamp gap or a label change, not from how the
+from the data itself, using a timestamp gap or a label change, regardless of how the
 file was written.
 
 ### An Archetype Worth Capturing
@@ -113,12 +113,12 @@ A scripted load or flood tool paces requests far more evenly than real
 clients or a real botnet do. `sigma_r`, the rate's standard deviation, is
 computed from window to window variation in the smoothed rate; if every
 source sends on a fixed schedule, or a flood tool runs unpaced (`hping3
---flood`, which sends as fast as the machine can rather than on any
+--flood`, which sends as fast as the machine can, on no
 schedule at all), that variation collapses to almost nothing and `sigma_r`
 sits at its configured floor for the entire session no matter how much
 traffic is flowing. Every row then carries the same value for a feature the
 classifier expects to vary, which teaches "this traffic is mechanically
-regular" instead of the class signature you actually want captured.
+regular", and hides the class signature you actually want captured.
 
 Before capturing Flash Crowd or DDoS sessions, check that whatever is
 generating the traffic:
@@ -146,8 +146,7 @@ pinned at the configured floor.
 `source_ips.txt` the lab scripts write on the attacker host. That pool used
 to be generated as a fixed, ordered sequence (`198.51.100.1` through
 `.120`) every single run, and `fingerprint_chaos`/`concentrated_flood` then
-always took the *first* few addresses from it rather than a random
-selection. Two campaigns run back to back, or a campaign repeated later,
+always took the *first* few addresses from it, a fixed slice. Two campaigns run back to back, or a campaign repeated later,
 therefore attacked from literally the same addresses in literally the same
 order every time: no variety for the model to generalise across, the same
 shape of generator regularity the rate-pacing problem above already
@@ -157,14 +156,13 @@ Fixed on both ends: the pool is now written as a random 120-address
 subset of the full `.1`-`.254` range, shuffled, so its membership and
 order differ every run (`seq 1 254 | shuf | head -120`), and
 `fingerprint_chaos`/`concentrated_flood` pick their smaller working subset
-with `shuf -n` from whatever pool they are handed instead of slicing the
-front of it. `low_and_slow` and `port_fixed_flood` already used the whole
+with `shuf -n` from whatever pool they are handed. `low_and_slow` and `port_fixed_flood` already used the whole
 pool, so the pool-generation fix alone gives them a different source set
 per run without any change to the scripts themselves.
 
 Every rate, duration, pps, and burst-shape argument `run_campaign.sh` passes
 to a scenario is now drawn from a random range (`rand_range`) or jittered
-around its intended sweep point (`jitter`), rather than a fixed literal.
+around its intended sweep point (`jitter`).
 No two sessions, and no two runs of the campaign, should produce the same
 traffic fingerprint.
 
@@ -203,9 +201,8 @@ is for the model to learn the nature of a class, not memorize however
 many examples one class happened to get, so Normal and Flash Crowd get
 the same count. `normal_mix`'s four profiles each jitter their client
 count and pacing within the scenario script itself, and pick a random
-subset of the address pool rather than always its first N, so cycling
-through the same profile 18 times still produces 18 different sessions
-rather than four fixed shapes repeated. `nat_crowd_dense` had the same
+subset of the address pool, so cycling
+through the same profile 18 times still produces 18 different sessions. `nat_crowd_dense` had the same
 front-of-pool slicing bug the DDoS scenarios did; fixed the same way,
 with `shuf -n`.
 
@@ -224,8 +221,7 @@ importance. `entropy`, `proto_ratio`, `ttl_variance`,
 `fingerprint_diversity`, and `source_port_entropy` all read at or near
 zero, several of them slightly negative, meaning the model had learned
 something about those features' values specific to the training
-sessions that does not transfer, not that the features carry no signal
-at all. The impurity-based importances in the Feature Importances print
+sessions that does not transfer. Those features may still carry signal. The impurity-based importances in the Feature Importances print
 above looked better (rate family down to ~67% combined from ~71-73%)
 precisely because that measure is blind to this: it credits a feature
 for reducing impurity within the sessions it was fit on, whether or not
@@ -256,10 +252,10 @@ structural features are not dead weight on their own: with rate gone,
 permutation importance, meaning they do generalize when the tree is
 forced to use them. `ttl_variance` (0.006) and `fingerprint_diversity`
 (0.0006) stay weak even with rate removed, which points at those two
-specifically needing new scenarios, not just rate competing them out.
+specifically needing new scenarios of their own, separate from rate competing them out.
 
 **Two new scenarios, written 2026-12-10, deliberately decoupling rate
-from structure rather than just randomizing each session's shape
+from structure, beyond randomizing each session's shape
 further:**
 
 - `concentrated_low_rate` (DDoS): the same shape as `concentrated_flood`,
@@ -267,7 +263,7 @@ further:**
   low and dominance stays high, but paced with hping3's `-i u<interval>`
   to a configurable low packets-per-source rate instead of `--flood`, so
   the session's total rate overlaps Normal/Flash Crowd's own range
-  instead of sitting in DDoS's. Wired into `lab/campaign/ddos.sh` as
+  and stays out of DDoS's. Wired into `lab/campaign/ddos.sh` as
   sessions 17-18, replacing two of the three `concentrated_flood` repeats
   (session 16 keeps the original high-rate shape for contrast).
 - `wide_crowd_surge` (Flash Crowd): the opposite pairing from
@@ -275,22 +271,21 @@ further:**
   NAT addresses, deliberately pairing high rate with low entropy and
   high dominance. `wide_crowd_surge` pushes rate up the same way (dense
   concurrent clients, a short sleep) while spreading across most or all
-  of the real address pool instead of narrowing it, so rate climbs into
+  of the real address pool, so rate climbs into
   DDoS territory without entropy or dominance following it. Wired into
   `lab/campaign/flash_crowd.sh`: every 6th session (3 of 18) now uses it
   in place of what would have been another `nat_crowd_dense` session.
 
 **`ttl_variance` and `fingerprint_diversity`'s real problem, found
-2026-12-10 by checking the actual value distributions rather than
-assuming the scenario count was the issue: both read exactly zero for
-the large majority of rows in every class, DDoS included, not just
-outranked by rate.** `ttl_variance` was only ever randomized by two of
+2026-12-10 by checking the actual value distributions: both read exactly zero for
+the large majority of rows in every class, DDoS included, a problem
+independent of rate.** `ttl_variance` was only ever randomized by two of
 the eight DDoS scenarios (`low_and_slow`, `port_fixed_flood`), so most
 DDoS sessions had no TTL diversity to offer at all, identical to
 Normal/Flash Crowd in that respect. Fixed: every DDoS scenario now
 randomizes TTL per packet or per source
 (`attack_mp`, `pulse_flood`, `proto_shift`, `concentrated_flood`,
-`concentrated_low_rate`), not just two of them.
+`concentrated_low_rate`), up from two of them.
 
 `fingerprint_diversity`'s ceiling was narrower still, and no number of
 extra sessions could have fixed it. `fingerprint_bucket`
@@ -305,14 +300,12 @@ live on the gateway's own capture (`tcpdump`) that `--tcp-timestamp`
 actually adds the option to the wire, not just to `--help` text.
 `fingerprint_chaos` now toggles it randomly alongside window size,
 reaching up to 8 of 64 buckets instead of 3-4, still well short of the
-full table: a real limitation of this tool, not something left
-unfixed.
+full table: a real limitation of this tool, and it remains open.
 
 **A third new scenario, `slowloris`, written 2026-12-10 for a different
 reason: every other DDoS scenario in this set is a spoofed Layer 4
 flood built on `hping3`, so a classifier could be learning "no TCP
-options and a crafted window" as what low entropy looks like, rather
-than low entropy itself.** `slowloris` is a real Layer 7 slow-headers
+options and a crafted window" as what low entropy looks like. The point is low entropy itself.** `slowloris` is a real Layer 7 slow-headers
 attack: real, fully-handshaked TCP connections (spoofing can't receive
 a response, so this attack family needs this host's own one real
 address by construction), a partial HTTP request line sent immediately,
@@ -331,10 +324,14 @@ cleanly on duration. Wired into `lab/campaign/ddos.sh` as session 7,
 replacing one of the three `low_and_slow` repeats (now two), since TTL
 diversity no longer depends on that scenario alone.
 
-Not yet recaptured or retrained against. The next step is running the
-campaign with all of this in place, merging the result, and re-running
-the permutation check on both models to see whether `ttl_variance` and
-`fingerprint_diversity` in particular move.
+The campaign was recaptured with all of this in place and merged (v6, 11 Dec
+2026, and the sets after it). The permutation check on the v11 set (135,309 rows, portable
+features, RandomForest at depth 10, 262 held out sessions, run 28 Dec 2026) shows what moved.
+Held out accuracy is 0.903. `ttl_variance` is now a working feature: shuffling it costs
+0.042 accuracy, level with `source_port_entropy` (0.041) and ahead of `proto_ratio` (0.040).
+`fingerprint_diversity` did not move: shuffling it costs 0.0005, so it still adds almost
+nothing, which fits the generators reaching only a few of the 64 buckets (see above).
+`rate_ratio` leads at 0.185, then `dominant_ip_ratio` (0.090) and `entropy_z` (0.086).
 
 ## Training
 
@@ -350,17 +347,16 @@ still be run directly, `cd stage2 && python3 train.py`, when only one model
 needs retraining.
 
 **Where the trained model actually lands depends on what it finds.** A
-production install (`scripts/install.sh`) runs Stage 2 from a root owned
-`/opt/flod/stage2`, loading its models from `/var/lib/flod`, not the
-checkout; see [Security](security.md). `scripts/train.sh` detects that
+host set up by `scripts/install.sh` runs Stage 2 from a root owned
+`/opt/flod/stage2`, loading its models from `/var/lib/flod`. See [Security](security.md). `scripts/train.sh` detects that
 install and writes there instead, which needs `sudo` since that directory
 is root only, exactly like updating what a root process will load
-should. Run it plainly, without a detected production install, and it
+should. Run it plainly, without a detected install, and it
 trains into the checkout as before, no `sudo` needed, matching a
 development setup. Running `train.py`/`train_isolation_forest.py`
 directly follows the same rule: both honour `MODEL_PATH`/`IF_MODEL_PATH`
-environment variables, which `scripts/train.sh` sets when it detects a
-production install.
+environment variables, which `scripts/train.sh` sets when it detects an
+install.
 
 The RandomForest script drops rows containing NaN or infinity, computes the
 three derived features, and detects capture sessions.
@@ -380,13 +376,13 @@ matrix.
 
 Sessions whose label has only one session are skipped with a note. Holding out
 a class's only session leaves zero training examples of it, which is a coverage
-gap rather than a fair test.
+gap, and the test it gives is unfair.
 
 This exists because a random or percentage split leaks. Consecutive windows
 share baseline state, so a model can memorise a session's fingerprint instead
 of generalising, and will report a hollow perfect score.
 
-**The production model.** Trained separately on all available sessions,
+**The deployed model.** Trained separately on all available sessions,
 balanced by upsampling, and saved as the file Stage 2 loads. The evaluation
 above never produces the shipped model.
 
@@ -395,9 +391,8 @@ across a candidate range and picked from the LOSO results above, not
 fixed.** The right value depends on how many independent sessions the
 current CSV actually has per class, not a number tuned once on a
 different capture set. The winner is the *simplest* candidate within
-`ACCURACY_TOLERANCE` (0.005, a starting point not a proven value) of the
-best LOSO accuracy seen across the whole sweep, not whichever candidate
-scored strictly highest: an unconstrained "pick the max" criterion has no
+`ACCURACY_TOLERANCE` (0.005, a starting point that has not been proven) of the
+best LOSO accuracy seen across the whole sweep. An unconstrained "pick the max" criterion has no
 penalty for complexity, so a fraction of a point of difference, often
 noise from a small held-out fold, used to be enough to select a needlessly
 deep tree. Both `train.py` and `train_second_model.py` print every
@@ -406,7 +401,7 @@ run.
 
 ### Reading the Result
 
-Read the confusion matrix, not the headline accuracy. The numbers that matter
+Read the confusion matrix. The numbers that matter
 for this project's central claim are attack recall and precision, and the cell
 counting true flash crowds predicted as attacks. That cell is the one that
 represents blocking a legitimate crowd.
@@ -415,7 +410,7 @@ represents blocking a legitimate crowd.
 
 **File:** `stage2/permutation_check.py`, shared by `train.py` and
 `train_second_model.py`, run automatically as the last step before either
-script saves its production model.
+script saves its deployed model.
 
 `feature_importances_` (the "Feature Importances" print above) measures how
 much a feature reduced impurity while the tree was being built, on the same
@@ -442,8 +437,7 @@ accuracy, a session level split on the same data read 0.901, and the row
 level split's permutation ranking called several structural features
 useful that the session level split then showed as zero or negative.
 
-**Which sessions are held out is stratified by row count, not session
-count.** Picking a fixed number of sessions per label and ignoring how
+**Which sessions are held out is stratified by row count.** Picking a fixed number of sessions per label and ignoring how
 long each one ran let the actual held-out row share swing by
 `random_state` alone, with no change to `test_fraction` at all. Caught on
 the generalized-training branch's v6 dataset, where Flash Crowd has only
@@ -458,8 +452,8 @@ targets each label's total row count directly: for every label it runs
 200 random orderings of that label's sessions, greedily fills a held-out
 bucket in each ordering up to `test_fraction` of that label's rows, and
 keeps whichever ordering's bucket landed closest, falling back to
-dropping the smallest held-out session rather than ever holding out every
-session of a label. Verified against the same two seeds that exposed the
+dropping the smallest held-out session, so a label is never
+fully held out. Verified against the same two seeds that exposed the
 swing: held-out row counts now match to the row, per label, regardless of
 seed (RandomForest's structural importance sum then reads 0.142 vs. 0.146
 across the two seeds, down from 0.135 vs. 0.066), and both models' held-out
@@ -470,10 +464,10 @@ land in the test set, not only how many rows they carry; worth a second
 seed before trusting a single GB permutation-check run.
 
 This check fits its own fresh, separate model with the same hyperparameters
-as the one about to be saved, since the production model has already seen
+as the one about to be saved, since the deployed model has already seen
 every session by the time it exists, and cannot be used for this without
-leaking. It is a report, not a gate: both training scripts still save
-their production model afterward regardless of what this prints. Deciding
+leaking. It is a report that gates nothing: both training scripts still save
+their deployed model afterward regardless of what this prints. Deciding
 whether a ranking it shows is acceptable to ship is a human call, the same
 way reading the confusion matrix already is.
 
@@ -483,9 +477,8 @@ way reading the confusion matrix already is.
 
 A second, independent model, trained on the same cleaned CSV `train.py`
 uses. It is unsupervised: it is fitted on the Normal and Flash Crowd rows
-only, and the DDoS rows are never fitted. The question it answers is not
-what class a window looks like, but whether it looks like ordinary traffic,
-which lets it flag an attack shaped differently from anything captured, one
+only, and the DDoS rows are never fitted. The question it answers is whether
+a window looks like ordinary traffic, which lets it flag an attack shaped differently from anything captured, one
 the RandomForest has no guaranteed reason to recognise.
 
 **Why benign rows only.** Fitted on all three labels pooled, DDoS is a
@@ -508,7 +501,7 @@ Picking the largest score would land on the edge of the range and flag too
 much ordinary traffic as `Anomalous`.
 
 The fix caps the held out benign outlier rate (`BENIGN_OUTLIER_RATE_CAP`,
-default 0.05, a starting point and not a proven value) and selects the
+default 0.05, a starting point that has not been proven) and selects the
 highest separating candidate under it, falling back to the least noisy
 candidate if every one exceeds the cap.
 
@@ -523,8 +516,7 @@ useful, and both near 100% means it is too large to be selective.
 
 ## Both Models at Runtime
 
-Both `.joblib` files load at startup and run every window, independently,
-not in sequence or as a fallback chain. See
+Both `.joblib` files load at startup and run every window, independently of each other. See
 [enforcement.md](enforcement.md#classification) for how the two verdicts
 combine into the `Anomalous` state.
 
@@ -532,9 +524,9 @@ combine into the `Anomalous` state.
 
 **File:** `stage2/config.py`, `stage2/ipc_receiver.py`
 
-An `Anomalous` verdict is not itself a label. It means the Isolation Forest
-found a window unlike anything in the training set, not what the window
-actually is: a new attack shape, a legitimate pattern the Normal or Flash
+An `Anomalous` verdict is a flag. It means the Isolation Forest
+found a window unlike anything in the training set. What the window
+actually is remains open: a new attack shape, a legitimate pattern the Normal or Flash
 Crowd sessions never captured, or something else entirely. Deciding which
 of those it was needs a person to look at it, the same way any other
 labelling decision in this document does. Feeding a flagged window straight
@@ -543,7 +535,9 @@ unverified guess, and worse, gives anyone who can shape traffic that gets
 flagged a way to influence what the model later learns is acceptable.
 
 Every window the Isolation Forest flags is appended to
-`stage2/anomalous_capture.csv`, created on the first flagged window. Its
+`anomalous_capture.csv` in the state directory, created on the first flagged
+window. The state directory is `stage2/` in a checkout and `/var/lib/flod` in an
+installed host, and `FLOD_STATE_DIR` overrides both. Its
 first thirteen columns are in the exact order `training.csv` uses:
 
 ```
@@ -565,7 +559,7 @@ determine. Drop `victim_ip`, `if_score`, and `rf_verdict`, and the row is
 now a normal training row, appendable to `training.csv` the same way a new
 capture session is, following [More Than One Session Per
 Label](#more-than-one-session-per-label) above: a handful of individually
-reviewed rows is not a session, and does not substitute for one, but it is
+reviewed rows is too few to form a session, but it is
 real ground truth about a gap the current training data has, which is
 exactly what should shape what to capture on purpose next.
 
@@ -574,30 +568,30 @@ exactly what should shape what to capture on purpose next.
 **File:** `stage2/auto_label.py`
 
 Manual review does not scale with capture volume, and most flagged or
-cold-start windows are not actually ambiguous, a second opinion would
+cold-start windows are actually clear-cut, since a second opinion would
 call them the same thing a person would. This automates the easy majority
 of that review while leaving the same manual path above for whatever it
 cannot confidently resolve.
 
-Three capture files feed it. `stage2/pretraining_capture.csv` holds
+Three capture files feed it, all in the state directory. `pretraining_capture.csv` holds
 windows captured before any RandomForest model existed at all, the
 cold-start case: no model ran at capture time, so there is no verdict to
-reconsider, only the thirteen base feature columns. `stage2/anomalous_capture.csv`
+reconsider, only the thirteen base feature columns. `anomalous_capture.csv`
 is the same file [Reviewing Anomalous Traffic](#reviewing-anomalous-traffic)
-above describes, reused here rather than duplicated, with its three
+above describes, reused here, with its three
 context columns (`victim_ip`, `if_score`, `rf_verdict`) carried along but
-never written into the staged output. `stage2/ddos_capture.csv` holds
+never written into the staged output. `ddos_capture.csv` holds
 windows the RandomForest already confidently calls DDoS, the same
 thirteen base columns as `pretraining_capture.csv`, no context columns
 since there is no Isolation Forest verdict attached to a DDoS window.
 
 `auto_label.py` runs periodically, via the `ddos-stage2-auto-label.timer`
-systemd timer rather than as a thread inside the long running Stage 2
+systemd timer, separate from the long running Stage 2
 service, so a stuck or slow run cannot affect classification or
 enforcement. On each run it re-scores every eligible row in all three
 files against the RandomForest and a second, independently trained model
 (see [The Second Model](#the-second-model) below), and stages a row into
-`stage2/auto_labeled_capture.csv` only when:
+`auto_labeled_capture.csv` (state directory) only when:
 
 - Both models pick the same class.
 - Both are confident in it, at or above `AUTO_LABEL_CONFIDENCE_THRESHOLD`.
@@ -618,16 +612,15 @@ does not clear all three conditions is left exactly where it is, for the
 next run or for a human, the same as an unresolved row already works
 today.
 
-Staged rows land in `stage2/auto_labeled_capture.csv`, not directly in
+Staged rows land in `auto_labeled_capture.csv` before anything reaches
 `training.csv`. The columns match `training.csv`'s own order, the same
 thirteen columns [Reviewing Anomalous Traffic](#reviewing-anomalous-traffic)
 above lists. Merge it in the same way a manually reviewed row is merged
 above, appendable to `training.csv` following [More Than One Session Per
-Label](#more-than-one-session-per-label): staged rows are not
-automatically part of the training set, an operator still decides when to
+Label](#more-than-one-session-per-label): staged rows join the training set only once an operator decides to
 fold them in.
 
-**A third file, `stage2/ddos_capture.csv`, is how DDoS gets in.**
+**A third file, `ddos_capture.csv`, is how DDoS gets in.**
 `anomalous_capture.csv` is only ever written when the Isolation Forest
 is consulted, which only happens when the RandomForest already called
 the window Normal or Flash Crowd; a window it calls DDoS never reaches
@@ -652,8 +645,7 @@ console. Merge appends every staged row into `TRAINING_CSV_PATH`
 (unset by default, the same environment variable `install.sh`/
 `update.sh`'s `--training-csv` flag sets for the retrain timer, so one
 choice covers both); Discard clears the staged file without merging
-any of it. Both act on the whole staged file at once, not a
-row-by-row selection: reviewing one alert and reviewing all of them is
+any of it. Both act on the whole staged file at once. Reviewing one alert and reviewing all of them is
 the same action, since every pending run points at the same shared
 queue.
 
@@ -674,7 +666,7 @@ what is displayed. Merge and Discard still apply to every staged row.
 
 ![The Auto Label review page, staged rows from a completed confidence-gated run, showing every feature column and the class each row was assigned](images/auto-labelled.png)
 
-![The same page scrolled to the bottom of the staged table, showing the row count and that Merge or Discard applies to the whole file, not just what's currently shown](images/auto-labelled-1.png)
+![The same page scrolled to the bottom of the staged table, showing the row count and that Merge or Discard applies to the whole file, including rows on pages not currently shown](images/auto-labelled-1.png)
 
 ![The browser's own confirmation prompt before a merge, since appending into the training CSV cannot be undone from the page itself](images/merging.png)
 
@@ -684,13 +676,13 @@ what is displayed. Merge and Discard still apply to every staged row.
 
 A run against the lab gateway's captured data auto-labeled 32,597 rows on
 its first unattended pass, agreement and confidence both satisfied. Cross
-referencing the labeled rows against `training_data.csv` found that 32,595
+referencing the labeled rows against the training set found that 32,595
 of them carried `entropy`, `proto_ratio`, `dominant_ip_ratio`,
 `source_port_entropy`, `ttl_variance`, and `fingerprint_diversity` all
-exactly `0.0`, a zero-traffic window rather than a real observation of
+exactly `0.0`, a zero-traffic window with no real observation of
 any class. That same all-zero pattern occurs across every label in the
 training set, Normal, Flash Crowd, and DDoS alike, so two models
-agreeing on it reflects a gap shared by both models' training data, not a
+agreeing on it reflects a gap shared by both models' training data, and it carries no
 real signal.
 
 `is_row_degenerate()` checks those six fields before either model scores a
@@ -699,7 +691,7 @@ same as an unresolved row, regardless of what confidence or agreement the
 models would otherwise report. Rate-based fields (`ewma_rate`, `mean_r`,
 `sigma_r`, `mean_h`, `sigma_h`) are deliberately excluded from this check:
 an idle window can still carry a real rate reading, and this guard exists
-to catch the absence of traffic-shape signal, not a particular rate.
+to catch the absence of traffic-shape signal, whatever the rate.
 
 ### Periodic Retraining
 
@@ -707,7 +699,7 @@ to catch the absence of traffic-shape signal, not a particular rate.
 
 The freshness safeguard above means a model that never changes eventually
 blocks auto-labeling permanently: every captured row is older than an
-unretrained model, not younger than it. `--training-csv <path>` on
+unretrained model and never younger. `--training-csv <path>` on
 `install.sh` or `update.sh` installs a systemd timer that retrains all
 three models, RandomForest, Isolation Forest, and the second model,
 together against the same CSV, on a configurable interval
@@ -738,9 +730,8 @@ its boundary current without adding a second operator-facing setting.
 A `HistGradientBoostingClassifier`, fit on the same cleaned feature set
 `train.py` uses, all three labels, supervised. Deliberately a different
 learning process from the RandomForest, boosting builds its trees
-sequentially correcting the previous trees' errors, rather than the
-RandomForest's bagged, independently grown trees, so agreement between
-the two is a real second opinion rather than the same model asked twice.
+sequentially correcting the previous trees' errors, while the RandomForest's trees are bagged and grown independently, so agreement between
+the two is a real second opinion from a different process.
 
 Train it with:
 
@@ -750,7 +741,7 @@ scripts/train.sh -w sm
 
 or `-w all` to train the RandomForest, Isolation Forest, and second model
 together. Like the other two models, `scripts/train.sh` detects a
-production install and writes to `/var/lib/flod` with `sudo` in that
+installed host and writes to `/var/lib/flod` with `sudo` in that
 case, the checkout otherwise, per [Training](#training) above.
 
 ## Retraining and Promotion
@@ -862,7 +853,7 @@ screens (`stage2/training_screens.py`):
   batch's labels. Skipped below 200 trusted rows or 20 batch rows. On the lab
   set, held out sessions disagreed on 32 to 35 percent of labels, and a batch
   with Normal and DDoS swapped on 72 to 77 percent, so the default sits between
-  them. It is a starting point, not a proven value.
+  them. It is a starting point that has not been proven.
 - **Distribution drift (warning):** at least `FLOD_SCREEN_DRIFT_MIN_COLUMNS`
   (default 5) of the 11 features have a batch median more than
   `FLOD_SCREEN_DRIFT_Z` (default 3) robust deviations from the trusted median.
@@ -885,7 +876,7 @@ Every merged batch is also kept exactly as received in
 `<training csv>.batches/rejected/`, one read only file named by time and
 checksum (a batch is archived once per tier). The ledger entry names the
 archive file and the reviewer, which is the signed in account that pressed the
-merge button and never a value the client sends. So a batch is a candidate while
+merge button. The client cannot set it. So a batch is a candidate while
 staged, trusted once merged, and rejected when the screens refuse it.
 
 ### Labelling a time range from log analysis
@@ -903,8 +894,7 @@ are already staged.
 ## Capture Under the Tuning You Deploy
 
 The classifier and the Isolation Forest are trained on feature rows, and two
-of those columns, `sigma_h` and `sigma_r`, are not measurements of traffic.
-They are the sensor's learned standard deviations, clamped between the
+of those columns, `sigma_h` and `sigma_r`, are the sensor's learned standard deviations, clamped between the
 configured sigma floors and ceilings. A training set captured under one set of
 floors and a sensor running another hold the same traffic at different
 values in those two columns.
@@ -1067,8 +1057,7 @@ a model whose recorded set differs from `FLOD_FEATURE_SET`. The portable feature
 The set also keeps `proto_ratio`, `dominant_ip_ratio`, `source_port_entropy`,
 `ttl_variance` and `fingerprint_diversity`, which do not depend on traffic volume.
 Raw entropy is left out because its range depends on the site's address pool.
-The floor is `FLOD_RATE_Z_FLOOR_FRACTION`, 0.05 by default, a starting point and
-not a proven value. Stage 1's own `sigma_r` floor is an absolute packets per second
+The floor is `FLOD_RATE_Z_FLOOR_FRACTION`, 0.05 by default, a starting point that has not been proven. Stage 1's own `sigma_r` floor is an absolute packets per second
 figure, so the relative floor keeps the feature comparable across sites. Rows with a
 non-positive `mean_r`, `sigma_r` or `sigma_h` are dropped and counted, since the
 features divide by them.
@@ -1100,10 +1089,13 @@ lab environment, so they are a starting point. A model file is a pickle and load
 runs code, so the signature is what lets an installer trust it: anyone who can replace
 release assets cannot produce a valid signature without the private key.
 
-The data the models were trained on is published as well. The training set is
-`lab/training_data_merged_v9_20261225.csv` in the repository, and the other lab datasets
-and benchmark reports are in the `lab-datasets-20261225` GitHub release (the 19 Dec packet
-captures stay in `lab-datasets-20261219`). The model
+The data the models were trained on is published as well. The current training set is
+`lab/training_data_merged_v11_20261228.csv` in the repository (135,309 rows), and the other
+lab datasets and benchmark reports are in the `lab-datasets-20261228` GitHub release (the
+19 Dec packet captures stay in `lab-datasets-20261219`). Earlier versions, v6 to v10, stay
+in `lab/` so the dated results that used them can be reproduced: the Isolation Forest
+leave one session out script and the CIC replay default to v6, and the 25 Dec models were
+trained on v9. `lab/README.md` lists each version and what was added to it. The model
 release notes link to that data and the dataset release notes link back to the models.
 
 `scripts/loso_scaled_validation.py` checks portability: leave one session out, with

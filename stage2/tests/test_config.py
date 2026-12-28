@@ -103,6 +103,26 @@ class SnifferInterfaceTests(unittest.TestCase):
         self.write_unit("ExecStart=/x --interface")
         self.assertEqual(config.get_sniffer_interfaces(), (None, None))
 
+    def test_lists_are_empty_when_the_unit_is_absent(self):
+        config.STAGE1_UNIT_PATH = self.unit + ".missing"
+        self.assertEqual(config.get_sniffer_interface_lists(), ([], []))
+
+    def test_a_repeated_interface_flag_gives_every_interface(self):
+        self.write_unit("ExecStart=/x --interface enp2s0 --interface enp8s0 --egress-interface enp3s0")
+        self.assertEqual(config.get_sniffer_interface_lists(), (["enp2s0", "enp8s0"], ["enp3s0"]))
+
+    def test_a_comma_list_gives_every_interface(self):
+        self.write_unit("ExecStart=/x --interface enp2s0,enp8s0 --egress-interface enp3s0,enp4s0")
+        self.assertEqual(config.get_sniffer_interface_lists(), (["enp2s0", "enp8s0"], ["enp3s0", "enp4s0"]))
+
+    def test_a_name_given_twice_is_listed_once(self):
+        self.write_unit("ExecStart=/x --interface eth0 --interface eth0")
+        self.assertEqual(config.get_sniffer_interface_lists()[0], ["eth0"])
+
+    def test_the_lists_do_not_mix_the_two_flags(self):
+        self.write_unit("ExecStart=/x --egress-interface eth1 --interface eth0")
+        self.assertEqual(config.get_sniffer_interface_lists(), (["eth0"], ["eth1"]))
+
 
 class EnforcementConfigTests(unittest.TestCase):
     def setUp(self):

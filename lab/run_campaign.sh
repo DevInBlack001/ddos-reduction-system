@@ -35,6 +35,11 @@ source "$SCRIPT_DIR/campaign/flash_crowd.sh"
 # shellcheck source=/dev/null
 source "$SCRIPT_DIR/campaign/ddos.sh"
 
+if [[ "${CAMPAIGN_RESUME:-0}" != "1" ]]; then
+    campaign_reset_progress
+    campaign_clear_pause
+fi
+
 log "=== setup ==="
 gw 'systemctl stop ddos-stage1' || true
 push_scripts

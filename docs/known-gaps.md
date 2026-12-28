@@ -5,15 +5,16 @@ See [Roadmap](roadmap.md) for planned milestones and
 closed. Ordered easiest and most self-contained first, hardest and most
 resource-dependent last.
 
-**Order of work.** Gaps that no milestone owns are addressed before V13. The
-only gap tied to a milestone is distributed low rate flow state pressure (V16);
-it is done in that milestone's time. Every other gap is addressed before V13.
+**Order of work.** The only gap tied to a milestone is distributed low rate flow
+state pressure (V16), which waits for that milestone. Every other gap below is
+open with no milestone assigned, and is fixed and validated on the simulated lab
+environment before it is closed.
 
 **The libpcap backend keeps its exact source table per protected host and the kernel
 backend one table for all of them.** The same `--max-sources` therefore fills at
 different points on the two backends. Sources past the table are summarised by the
 sketch on both, so entropy agrees (0.9876 kernel against 0.9761 libpcap on the
-same forged flood). Documented, not planned to change.
+same forged flood). Documented, with no change planned.
 
 **The kernel sketch promotes heavy sources per CPU.** A source is promoted to the
 exact set when its estimate on one CPU reaches `--sketch-promote-packets`, so on a
@@ -38,7 +39,7 @@ high entropy today, the same numbers a legitimate high traffic period
 produces. Nothing in the current feature set measures accumulation over
 more than one window or the completion state of a flow. Closing this
 needs the wire format and capture backend changes V16 already plans;
-blocked on that milestone rather than open on its own.
+blocked on that milestone and is not open on its own.
 
 **A new institution with no prior logs starts on published models.** The
 cold start path is documented in

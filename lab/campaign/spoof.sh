@@ -17,6 +17,7 @@ push_spoof_scripts() {
 
 session_spoof() {
     local n="$1" mode="$2" workers="$3"
+    campaign_gate spoof "$n" || return 0
     log "=== Spoof session $n (mode $mode, $workers workers per target) ==="
     start_stage1 0
     crowd "nohup /usr/local/bin/normal_mix /tmp/targets.txt /tmp/normal_source_ips.txt 400 $(( (n - 1) % 4 + 1 )) >/root/normal_session.log 2>&1 &"
@@ -31,6 +32,7 @@ session_spoof() {
     crowd 'pkill -9 -f normal_mix 2>/dev/null; pkill -9 curl 2>/dev/null; pkill -9 nc 2>/dev/null; sleep 1; pkill -9 curl 2>/dev/null' || true
     stop_stage1
     sleep 20
+    campaign_session_done spoof "$n"
 }
 
 run_spoof_sessions() {

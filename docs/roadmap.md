@@ -8,11 +8,14 @@ adding to it.
 A fix is a patch bump and a feature is a minor bump. The major version moves
 to 2.0.0 at the first change an operator must act on to upgrade: the IPC wire
 format, the model or feature set contract, configuration or command line
-flags, or the database schema. The likely first candidates are V13 and V14.
-The wiki is reworked for 2.x when that happens.
+flags, or the database schema. The first such change shipped as 2.0.0 (see the
+CHANGELOG). The wiki is reworked for the new major version when that happens.
 
 Each milestone is developed on its own branch and merged into master once it
 works, and the tag follows the merge.
+
+The direction beyond Layer 4, as part of a bigger system, is recorded separately
+in [Beyond Layer 4](roadmap-beyond-l4.md).
 
 ## Done
 
@@ -133,8 +136,8 @@ difficulty, and what each stage needs before it can start. A stage with an
 open dependency is blocked until that dependency's row is done.
 
 | # | Stage | What it delivers | Priority | Difficulty | Needs |
-| --- | --- | --- | --- | --- | --- |
-| - | None open | Every stage is closed. The next work is V14 | - | - | - |
+|-|-|-|-|-|-|
+| V15 | Multi interface aggregation | In progress on branch `v15`, see below | - | - | - |
 
 Closed stages: A, B, C, D, E, G, I and M are done. F is skipped (no second lab at a
 different traffic scale). J did not reproduce on 24 Dec (the `attacker` phase drew
@@ -235,9 +238,22 @@ poisoning happens before the hash. Each milestone adds its own
   test on the gateway on 27 Dec 2026, and
   `scripts/validate_firewall_backends.sh` compares them under the same flood
   (six setups passed on 27 and 28 Dec 2026). Released in 2.10.0.
-- **V15, multi interface aggregation.** Aggregates traffic statistics
-  across several parallel ingress uplinks. Blocked on a multi-uplink
-  topology to validate against.
+- **V15, multi interface aggregation.** Captures several ingress interfaces
+  at once and merges them into one window per protected host, with each
+  interface keeping its own reading beside the merged one. Built on branch
+  `v15` in three releases. Release 1: capture on several ingress and egress
+  interfaces on both backends, the per interface report on the wire
+  (`docs/ipc.md`), the Interfaces page and `scripts/validate_v15_interfaces.sh`,
+  against a third lab network (`lab3`). Release 2: per interface anomaly flags
+  as an early warning. Release 3: several egress interfaces measured
+  separately, on a second victim network (`lab4`, checked by
+  `scripts/validate_v15_egress.sh`). Releases 1 and 3 are built and deployed to
+  the gateway and validated (`scripts/validate_v15_interfaces.sh`,
+  `scripts/validate_v15_egress.sh` and `scripts/validate_v15_counts.sh`), and the
+  full benchmark of 28 Dec ran on two ingress and two egress interfaces on both
+  backends. The interface history, the full operations report and per interface loss
+  from the NIC counters are in. Release 2 (per interface anomaly flags) is not built.
+  What remains before the merge: the functionality sweep and the release.
 - **V16, connection and flow state pressure detection.** Tracks flow state
   and duration to catch low-rate, distributed connection/flow exhaustion
   that volume-only features miss. Two parts: capture backend and wire

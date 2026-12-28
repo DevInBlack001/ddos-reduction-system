@@ -7,10 +7,12 @@
       "title": "Stage 1: Packet capture",
       "description": "A Rust sensor sits on the packet path and sees every packet bound for a protected host. Two interchangeable backends fill the same per window counters.",
       "steps": [
-        "A packet arrives on the ingress interface of the gateway.",
+        "A packet arrives on one of the gateway's ingress interfaces. The sensor captures on several at once and on several egress interfaces.",
         "The libpcap backend reads it through a BPF filter that drops everything not addressed to a protected host.",
         "The kernel backend does the same in XDP (driver mode where the NIC supports it) with a TC program on egress, counting into per CPU maps.",
         "Egress packets only increment a counter, so past mitigation never shapes future decisions.",
+        "Each interface keeps its own packet count and receive loss, read from the capture counters or, on the kernel backend, from the NIC counters with the sensor's own XDP drops taken out.",
+        "The traffic of every ingress interface fills one window per host, so detection works on the merged traffic.",
         {"text": "Show the sensor's own log.", "command": ["journalctl", "-u", "ddos-stage1.service", "-n", "5", "--no-pager"]}
       ]
     },
@@ -73,8 +75,8 @@
         "Tier 3 rate limits sources that are elevated but ambiguous.",
         "Tier 4 throttles every active flow to the host when traffic is spread too thin to name a source.",
         "Blocks need consecutive attack windows, so one noisy window cannot trigger one.",
-        "Rules live in ipsets with an expiry, so a wrong decision heals itself. A whitelist protects known good addresses.",
-        {"text": "Show the blocklist summary.", "command": ["ipset", "list", "-terse", "ddos_blocklist"]}
+        "Rules live in the firewall backend Stage 2 selects (firewalld, nftables, iptables with ipset, or the XDP block map on the kernel backend), each with an expiry, so a wrong decision heals itself. A whitelist protects known good addresses.",
+        {"text": "Show the firewall backends in use.", "command": ["/opt/flod/stage2/venv/bin/python", "/opt/flod/stage2/firewall_cli.py", "status"]}
       ]
     },
     {
@@ -86,7 +88,8 @@
         "Pages cover targets, active flows, logs, interfaces, firewall state, alerts and playbooks.",
         "Alerts go out through Discord or SMTP, with credentials redacted from any failure message.",
         "Playbooks run timed sequences on a trigger, such as escalating a target or generating a report.",
-        "Incident reports are rendered on the server from the database as PDF.",
+        "The Interfaces page shows each interface's rate, share and loss beside the merged reading that detection works from.",
+        "Incident reports are rendered on the server from the database as PDF, with system performance, receive loss and a history for every interface.",
         {"text": "Show the running version.", "command": ["curl", "-sk", "https://localhost:8000/api/version"]}
       ]
     },
@@ -109,6 +112,7 @@
       "steps": [
         "Normal, Flash Crowd and attack traffic run alone, then in every pairing, then all three.",
         "Each backend learns its own baseline, and enforcement is reset before every run.",
+        "The detection floors can be calibrated under the run's own Normal traffic and applied in passes until no host is flagged too often.",
         "The report covers detection, enforcement, CPU, memory, drops and Stage 2 latency.",
         "A probe measures packet latency through the gateway, with jitter and loss, in every phase.",
         "A limit ladder raises the packet rate step by step, with small and large packets, to find the peak and loss-free packets per second and Mbit/s.",

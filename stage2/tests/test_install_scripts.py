@@ -55,6 +55,20 @@ class InstallerInputTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("interface name", result.stderr + result.stdout)
 
+    def test_a_comma_list_of_ingress_and_egress_interfaces_is_accepted(self):
+        result = run("install.sh", "--interface", "enp2s0,enp8s0", "--egress-interface", "enp3s0,enp4s0")
+        self.assertNotIn("interface name", result.stderr + result.stdout)
+
+    def test_one_bad_entry_in_an_interface_list_is_refused(self):
+        result = run("install.sh", "--interface", "enp2s0,eth0;id")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("interface name", result.stderr + result.stdout)
+
+    def test_an_egress_interface_with_extra_arguments_is_refused(self):
+        result = run("install.sh", "--egress-interface", "eth1 --bpf-object /tmp/evil.o")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("egress interface name", result.stderr + result.stdout)
+
     def test_victim_addresses_with_a_shell_character_are_refused(self):
         result = run("install.sh", "--victim-ips", "192.0.2.10;id")
         self.assertIn("victim IPs", result.stderr + result.stdout)

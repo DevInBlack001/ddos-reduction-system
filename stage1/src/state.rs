@@ -256,6 +256,9 @@ pub struct AnalysisConfig {
     pub loss_quarantine_ratio: f64,
     /// Receive loss reported by the capture threads.
     pub loss_monitor: std::sync::Arc<crate::loss::LossMonitor>,
+    /// Per interface counters, reported to Stage 2 once a second next to the
+    /// merged windows. Empty when nothing reads them.
+    pub interface_stats: Vec<std::sync::Arc<crate::interface_readings::InterfaceStats>>,
 }
 
 impl Default for AnalysisConfig {
@@ -300,6 +303,7 @@ impl Default for AnalysisConfig {
             loss_max_correction:    DEFAULT_LOSS_MAX_CORRECTION,
             loss_quarantine_ratio:  DEFAULT_LOSS_QUARANTINE_RATIO,
             loss_monitor:           std::sync::Arc::new(crate::loss::LossMonitor::new()),
+            interface_stats:        Vec::new(),
         }
     }
 }

@@ -11,7 +11,7 @@
 # which would wipe the remote CSV this run has already written; it
 # rebuilds the rest of that state by hand instead, since a fresh VM boot
 # clears /tmp and every IP alias the same way the previous resume's own
-# teardown did. Not meant to be kept; delete after this run completes.
+# teardown did. Kept as a recovery tool, run from Lab Control, for resuming an interrupted run.
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

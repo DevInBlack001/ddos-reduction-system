@@ -6,6 +6,135 @@ Notable changes to the FLOD System, starting from this file's introduction at
 in this repository's own contribution conventions: a patch bump is a fix, a
 minor bump adds a feature, milestones are numbered separately from tags.
 
+## 2.11.0, 2026-12-28
+
+### Added
+
+- Pause and resume for the training capture campaign. `lab/pause_campaign.sh`
+  requests a pause that takes effect at the next session boundary, and
+  `lab/resume_campaign.sh` continues with finished sessions skipped and the
+  remote training CSV kept. Progress is tracked by `lab/campaign/progress.sh`.
+  Both are listed in Lab Control.
+- Capture on several ingress interfaces at once, on both backends. `--interface`
+  and `--egress-interface` repeat or take a comma list, and `install.sh` accepts
+  the same. One capture thread per interface (libpcap) or one XDP attach per
+  interface (kernel) feeds one merged window per protected host, so detection is
+  unchanged.
+- Per interface readings: packets, rate and (libpcap) loss for every ingress and
+  egress interface, sent as a second frame type (`FLOU`, version 1) on the sensor
+  socket, and served by `GET /api/interface-readings`. The Interfaces page shows
+  each interface with its role and share beside the merged reading.
+- `IFACE_IN` and `IFACE_OUT` eBPF maps that count packets per interface index.
+- A third lab network, `lab3`, with a second crowd link, 96 source addresses and
+  policy routing, set up by `scripts/prepare_benchmark_lab.sh`.
+- `scripts/validate_v15_interfaces.sh` and its Lab Control entry.
+- A fourth lab network, `lab4`, with a second victim (`victim2`, 192.168.17.20,
+  port 8080) behind a second gateway egress interface (`enp9s0`). The lab alias
+  boot service gained a `ROUTES` setting, and `scripts/prepare_benchmark_lab.sh`
+  sets the second victim and the routes up.
+- `scripts/validate_v15_egress.sh` and its Lab Control entry: two egress
+  interfaces measured at once on both backends, with Stage 2 stopped for the run
+  and its blocks cleared, so enforcement cannot hide the reading.
+- Live benchmark support for multi interface capture: `EXTRA_INGRESS_IFACES`
+  adds one `--interface` flag per extra interface for each run, the idle check
+  and system sampler cover them, and the analyzer reports a Per interface
+  readings section (median pps and share per interface and phase).
+- Live benchmark support for several egress interfaces: `EXTRA_EGRESS_IFACES`
+  adds one `--egress-interface` flag per name and sets the sensor's victim list
+  from `TARGET_IPS`; the sampler records the extra transmit counters.
+- The PDF incident report is now a full operations report for a NOC or SOC team:
+  a Summary block, System performance (host and per process CPU and memory, load,
+  and latency p95 as averages and peaks over the report window), Receive loss, and
+  Capture interfaces (every interface with its side, average and peak rate, share,
+  packets seen and average and peak receive loss over the whole report window, then
+  the merged ingress and egress rows), beside the existing incident content. Latency
+  p95 shows "Insufficient samples" when a summary had fewer than 20 windows, and a
+  stale p95 is cleared when an interval has none.
+- Kernel backend per interface loss: the sensor reads each interface's NIC counters
+  (receive for ingress, transmit for egress: packets, errors and drops) and reports
+  the dropped share, so per interface loss, and merged egress loss, is no longer
+  unknown in kernel mode. The drops the XDP program makes on purpose for blocked
+  sources, which the NIC also counts as drops, are taken out of the ingress figure
+  (the sensor reads the program's drop counter), and an interval with under 100
+  packets reports no loss.
+- The sensor's `Interface readings` log line carries cumulative packets and loss per
+  interface.
+- `scripts/validate_v15_counts.sh` and its Lab Control entry: the sensor's per
+  interface packet counts and loss compared with the gateway's own NIC counters on
+  both backends, including a small libpcap buffer that forces real drops.
+- The 28 Dec benchmark section in `docs/benchmark-backends.md`: the first session on two
+  ingress and two egress interfaces, with its data (`docs/data/live_model_20261228.json`)
+  and charts (`docs/images/20261228/`).
+- Tests for sustained sampling (a week of 10 second samples summarises quickly,
+  retention trims old rows) and for a large incident report (30,000 records and 12
+  interfaces render in a handful of pages).
+- The merged ingress and egress rows on the Interfaces page and in the report show a
+  receive loss value: the whole-capture loss ratio for ingress on both backends, and
+  on libpcap the rate weighted combination of the per interface figures.
+- `system_samples` and `interface_samples` tables and `system_sampler.py`: one
+  sample every 10 seconds (`FLOD_SYSTEM_SAMPLE_INTERVAL_SECS`, 0 turns it off) read
+  from `/proc` and live state, with one row per interface per tick, pruned with the
+  log retention.
+- The sensor logs `Interface readings` at info level, every 5th report.
+- `scripts/README.md`, a description of every script.
+- `docs/roadmap-beyond-l4.md`, a second roadmap for the direction past Layer 4: the order
+  of work, what a main system and its plugins would own, and the interface between them.
+
+### Security
+
+- The sensor refuses more than 32 interfaces on either side at startup. The kernel
+  maps that count packets per interface hold 32 entries, and Stage 2 closes a report
+  connection that carries more than 64 records.
+- Stage 2 stores an interface name from a sensor report with every byte outside letters,
+  digits and `_ . : @ -` replaced by `?`, and clamps a reported packet count to the
+  database's signed 64 bit limit, so neither can break the sampler or reach the page.
+- The three V15 validation scripts check the interface names, address lists and
+  durations they put into remote commands before using them.
+
+### Changed
+
+- `benchmark_live.sh` calibration in apply mode no longer gives up when the first sample
+  is flagged too often. It applies the floors derived from the clean windows, measures
+  strictly, and repeats up to `CALIBRATE_MAX_APPLIES` (default 3) times. On the lab
+  gateway three applies took every host from 28% to 51% flagged to under 10%.
+- The eleven open Dependabot bumps: numpy 2.5.5, pandas 3.1.2, fastapi 0.168.4
+  (Stage 2 and Lab Control), uvicorn 0.58.0, bcrypt 5.1.0, httpx2 2.18.2, env_logger
+  0.11.13, crossbeam-channel 0.5.17, byteorder 1.5.1 and etherparse 0.21.2 (with the
+  new ARP variant handled in a test).
+- The second victim network's host is now in the crowd's Normal traffic list
+  (`traffic-gen/attacker/locust.py`), so every protected host in the benchmark has a
+  Normal baseline.
+- The pipeline walkthrough (`docs/presentation/stages.json`) covers several interfaces,
+  the firewall backends and the interface and report pages, and its enforcement demo
+  shows the firewall status.
+- `traffic-gen/README.md` lists all fifteen scenarios and the scripts that run them.
+
+### Fixed
+
+- `validate_v15_egress.sh` no longer compares the two victims flooded together with
+  the rates measured alone. The attacker's output is shared between them, so the check
+  now asks that each egress interface reports at least 100 pps and a quarter of the
+  combined rate.
+- `uninstall.sh` removes the empty `ddos-stage1.service.d` folder and an empty `/opt/flod`
+  it leaves behind.
+- The PDF report names its fonts in `font-family` lists instead of aliasing them with
+  `@font-face` and `local()`. With DejaVu Sans installed, WeasyPrint crashed with a
+  segmentation fault on Ubuntu 26.04 (Pango 1.57) while laying out the first wrapped
+  line, which stopped the Stage 2 test run in CI. The time window, mode line and chart
+  scale also use the word "to" and no arrow character. The report looks the same.
+- The Interfaces page and the PDF report header no longer call the deployment a
+  transparent bridge. FLOD only sees traffic routed through the gateway, and both now say so.
+- Six Stage 2 tests no longer depend on the machine they run on (an installed `ipset`,
+  a real firewall CLI, or running as root).
+
+### Validated
+
+- Pause and resume of the capture campaign on the lab gateway: a pause requested during
+  session 1 stopped at the boundary with the services restored, and the resume skipped
+  the finished session.
+- Uninstall followed by install on the lab gateway with the state backed up first and
+  restored, on two ingress and two egress interfaces in kernel mode.
+
 ## 2.10.1, 2026-12-28
 
 ### Fixed

@@ -7,6 +7,9 @@
 # scripts/benchmark_live.sh. All timestamps come from this host's clock, so
 # SSH latency never enters a measurement.
 #
+# With FLOD_EXTRA_IFACES set (space separated names), the switch also appends
+# one --interface flag per extra interface.
+#
 # The switch appends --capture-mode and --baseline-path to FLOD_TUNING in
 # /etc/ddos_stage1/tuning.env. The sensor's parser takes the last value given
 # for a flag, so the unit file stays untouched, and the benchmark's own
@@ -177,6 +180,23 @@ cmd_switch() {
         orig=$(grep -E '^FLOD_TUNING=' "$BACKUP" | tail -1 | cut -d= -f2-)
     fi
     orig="${orig%\"}"; orig="${orig#\"}"
+    # Interfaces the sensor must capture beyond the one its unit names.
+    local extra extra_flags=""
+    for extra in ${FLOD_EXTRA_IFACES:-}; do
+        require extra-interface "$extra" "$IFACE_RE"
+        extra_flags="$extra_flags --interface $extra"
+    done
+    for extra in ${FLOD_EXTRA_EGRESS_IFACES:-}; do
+        require extra-egress-interface "$extra" "$IFACE_RE"
+        extra_flags="$extra_flags --egress-interface $extra"
+    done
+    # --victim-ips overrides the deployed --victim-subnet, so it lists every target.
+    if [ -n "${FLOD_VICTIM_IPS:-}" ]; then
+        require victim-ips "$FLOD_VICTIM_IPS" '^[0-9A-Fa-f:.,]+$'
+        extra_flags="$extra_flags --victim-ips $FLOD_VICTIM_IPS"
+    fi
+    echo "extra_interfaces=${FLOD_EXTRA_IFACES:-}" >> "$out"
+    echo "extra_egress_interfaces=${FLOD_EXTRA_EGRESS_IFACES:-}" >> "$out"
 
     reset_enforcement "$unit2" "$blocklist" "$ratelimit"
     t_issue=$(now)
@@ -185,7 +205,7 @@ cmd_switch() {
     rm -f "$baseline"
     {
         if [ -f "$BACKUP" ]; then grep -vE '^FLOD_TUNING=' "$BACKUP"; fi
-        echo "FLOD_TUNING=$orig --capture-mode $mode --baseline-path $baseline"
+        echo "FLOD_TUNING=$orig --capture-mode $mode --baseline-path $baseline$extra_flags"
     } > "${TUNING_FILE}.new"
     chmod 644 "${TUNING_FILE}.new"
     mv "${TUNING_FILE}.new" "$TUNING_FILE"
@@ -275,6 +295,9 @@ cmd_verify() {
     if [ "$(systemctl is-active "$unit")" = "active" ]; then check stage1_active pass active; else check stage1_active fail "$(systemctl is-active "$unit")"; fi
     if [ "$(systemctl is-active "$unit2")" = "active" ]; then check stage2_active pass active; else check stage2_active fail "$(systemctl is-active "$unit2")"; fi
     started=$(systemctl show -p ActiveEnterTimestamp --value "$unit" 2>/dev/null)
+    # The unit's start time is rounded to the second and the sensor logs its
+    # backend just before that, so the search starts two seconds earlier.
+    if [ -n "$started" ] && started=$(date -d "$started - 2 seconds" '+%Y-%m-%d %H:%M:%S' 2>/dev/null); then :; else started=""; fi
     actual=$(journalctl -u "$unit" --no-pager -o cat ${started:+--since "$started"} -g 'main: capture backend = ' 2>/dev/null \
         | grep -oE 'main: capture backend = [a-z]+' | tail -1 | awk '{print $NF}')
     if [ -z "$expected" ]; then

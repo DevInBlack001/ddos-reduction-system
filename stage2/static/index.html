@@ -1044,7 +1044,7 @@
                 document.getElementById('statK').innerText = `${data.k_multiplier.toFixed(1)}×`;
                 document.getElementById('statBlocked').innerText = data.blocked_count;
                 document.getElementById('statRatelimited').innerText = data.ratelimited_count;
-                document.getElementById('targetInterfaceName').innerText = data.active_interface || '--';
+                document.getElementById('targetInterfaceName').innerText = (data.active_interfaces && data.active_interfaces.length ? data.active_interfaces.join(', ') : data.active_interface) || '--';
                 document.getElementById('statPortEntropy').innerText = (data.source_port_entropy ?? 0).toFixed(4);
                 document.getElementById('statTtlVariance').innerText = (data.ttl_variance ?? 0).toFixed(4);
                 document.getElementById('statFingerprintDiversity').innerText = (data.fingerprint_diversity ?? 0).toFixed(4);

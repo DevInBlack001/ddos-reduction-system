@@ -35,8 +35,8 @@ every sample still runs the full update, and `M2` also decays exponentially so
 the variance stays consistent with the mean's fixed recency window.
 
 That makes this a bounded memory approximation of Welford's algorithm once
-capped, not exact running variance. Cite it as such rather than as a direct
-implementation of Welford (1962).
+capped, so the variance is approximate. Cite it as such, as an approximation of
+Welford (1962).
 
 **Warm up.** The first 200 windows are excluded from anomaly evaluation.
 Variance on a handful of samples is meaningless.
@@ -62,7 +62,7 @@ ewma_new    = alpha * window_rate + (1 - alpha) * ewma_old
 
 `alpha` controls responsiveness and is set with `--alpha`. Higher reacts faster
 and is noisier, lower is smoother and slower. The default of 0.125 is a
-conventional starting point for exponential smoothing, not a value proven
+conventional starting point for exponential smoothing that has not been proven
 optimal for this use.
 
 **It never resets.** Unlike entropy, which is computed fresh each window, the
@@ -90,7 +90,7 @@ H_norm = H_raw / log2(N)              N = unique source addresses
 | Evenly spread | 1.00, maximum diversity |
 
 Entropy falls during a concentrated flood, so the alarm fires when it drops
-below its boundary rather than above.
+below its boundary.
 
 **It resets every window.** The counter is cleared after each computation.
 Entropy describes this window's diversity, not a trend. The trend is what the
@@ -117,7 +117,7 @@ zero, presenting as the opposite of the signature above.
 
 Two consequences follow, neither hypothetical:
 
-The entropy alarm cannot fire, because entropy is high rather than low.
+The entropy alarm cannot fire, because entropy is high.
 
 The rate alarm is harder to trip. Entropy guided scaling widens `k` when
 entropy is high, so a high entropy flood raises its own detection threshold.
@@ -136,18 +136,18 @@ three measure and why, in plain language, see
 [Explainer](explainer.md#measurements-that-do-not-depend-on-the-senders-claimed-address).
 All three are
 now computed per window (V7) and sent over the wire, on both capture
-backends, using per window histograms keyed by the value itself, port
-number, TTL, fingerprint bucket, rather than by source address, so none of
+backends, using per window histograms keyed by the value itself (port
+number, TTL, fingerprint bucket), so none of
 them inherit `SOURCES`'s fillability problem. See [ipc.md](ipc.md) for the
 wire format and the reasoning in full.
 
 Computing and transmitting the features is not the same as the classifier
 using them well. The shipped RandomForest is now trained on a capture that
-includes all three: on a 34,727 row captured dataset, `source_port_entropy`
-placed fourth among fourteen features by importance, while `ttl_variance`
-and `fingerprint_diversity` contributed almost nothing, consistent with a
-single-topology capture where every session shares one hop count and one
-attack tool's TCP stack rather than a defect in the features themselves.
+includes all three. On the 135,309 row v11 set (held out sessions, 28 Dec 2026),
+shuffling `ttl_variance` costs 0.042 accuracy and `source_port_entropy` 0.041, so both
+carry real weight, while `fingerprint_diversity` costs 0.0005 and still contributes
+almost nothing. That fits a lab where the generators reach only a few of the 64
+TCP fingerprint buckets, which is a limit of the generators.
 See [training.md](training.md) for how to retrain as more varied traffic is
 captured.
 
@@ -217,14 +217,14 @@ ceilings.
 | `--entropy-sigma-ceiling` | 0.15 |
 | `--rate-sigma-floor` | 50.0 |
 | `--rate-sigma-floor-ratio` | 0.24 |
-| `--rate-sigma-ceiling-ratio` | 0.2 |
+| `--rate-sigma-ceiling-ratio` | 0.4 |
 | `--rate-sigma-ceiling-floor` | 10000.0 |
 
 Without a floor the boundary collapses onto the mean. Entropy is normalized to
 [0, 1], so a baseline learned during uniform traffic produces a standard
 deviation near zero, `mean - k * sigma` lands on `mean`, and about half of
 ordinary windows fall below their own mean by definition. That is a degenerate
-statistic, not a sensitive detector, and it spends the margin needed to
+statistic, which makes a poor detector, and it spends the margin needed to
 recognise a real flood.
 
 The rate sigma floor is `--rate-sigma-floor-ratio` of the target's own mean,
@@ -244,9 +244,9 @@ trips it. The floor ratio must stay below the ceiling ratio; the sensor
 warns at startup if it does not, since `raw.max(floor).min(ceiling)` would
 otherwise resolve silently in the ceiling's favour.
 
-The defaults are starting points, not values proven optimal. The right floor
+The defaults are starting points that have not been proven optimal. The right floor
 depends on how much a given network's traffic naturally varies, which is why
-it is a flag rather than a constant.
+it is exposed as a flag.
 
 ### Choosing Targets
 
@@ -263,27 +263,25 @@ sources are the operators and the management plane.
 
 The symptom is a host that flags a large fraction of its windows on rate while
 entropy stays near maximum and dominance stays low. That combination is
-distributed legitimate traffic, not an attack. Removing one such host from a
+distributed legitimate traffic. Removing one such host from a
 four target set took the remaining three from roughly a fifth of their windows
 flagged to none.
 
 **`--exclude-ips` carves specific addresses back out of a subnet**, so a
-gateway sitting inside the range being protected does not have to be
-excluded by falling back to an explicit `--victim-ips` list instead, which
+gateway sitting inside the range being protected can be
+excluded without falling back to an explicit `--victim-ips` list, which
 would stop covering any host added to the subnet later. Excluded addresses
 never become a target on either capture backend: on the kernel backend they
 are matched against a second trie the compiled program checks in addition
 to the protected set, so an excluded host's packets are never counted at
-all, not merely counted and then discarded.
+all.
 
-If a gateway needs protecting in its own right, rather than
-merely being caught by a subnet aimed at the hosts behind it, it needs its
-own baseline, which means its own sensor.
+If a gateway needs protecting in its own right, separate from any subnet that
+catches it, it needs its own baseline, which means its own sensor.
 
 ### Measuring the Floors
 
-`scripts/calibrate.py` derives both floors from the sensor's own log rather
-than from a guess. It reads the per window debug lines out of the journal,
+`scripts/calibrate.py` derives both floors from the sensor's own log. It reads the per window debug lines out of the journal,
 keeps only the windows the sensor treated as ordinary (cooldown at zero, so
 neither an anomaly nor one of the windows following one), and waits until
 every protected host has 1000 of them.
@@ -298,9 +296,8 @@ rate floor    = max(robust_sigma(r), (peak_r * (1 + margin) - mean_r) / k)
 entropy floor = max(robust_sigma(h), (mean_h - trough_h * (1 - margin)) / k)
 ```
 
-`k` is read from the sensor's own startup line. The rate uses `--k` rather
-than the entropy scaled `k` actually applied at runtime, because that scaling
-only ever widens the boundary, so `--k` is the tightest case and gives the
+`k` is read from the sensor's own startup line. The rate uses `--k`. The entropy
+scaled `k` applied at runtime only ever widens the boundary, so `--k` is the tightest case and gives the
 larger floor.
 
 One set of floors covers every target, so the widest host wins. Erring high
@@ -309,7 +306,7 @@ continuously, which also freezes its baseline. The first is recoverable and
 the second is not. The script warns when the per host values differ by more
 than a factor of four, because one global value then fits neither.
 
-That warning marked a real limit rather than a tuning inconvenience: the
+That warning marked a real limit: the
 baselines are per victim but `--rate-sigma-floor` alone is global, so a set
 of protected hosts carrying very different volumes could not be fitted by
 one number. `--rate-sigma-floor-ratio` (V9) closes this the same way the
@@ -317,7 +314,7 @@ ceiling already did, scaling against each target's own mean; see
 "Bounds on Sigma" above. The script also recommends the ratio. For each target it computes the
 robust rate spread divided by the clean mean rate, takes the lowest of those
 across targets, and recommends a ratio `--ratio-margin` below it (default 0.25,
-or `FLOD_CALIBRATE_RATIO_MARGIN`; a starting point, not a proven value). The
+or `FLOD_CALIBRATE_RATIO_MARGIN`; a starting point that has not been proven). The
 ratio is capped at 90% of `--ceiling-ratio` (default 0.40, the sensor's
 `--rate-sigma-ceiling-ratio`) so the floor stays below the ceiling. It needs at
 least 2 targets with enough clean windows; with fewer, or a zero spread, it
@@ -338,8 +335,8 @@ sudo python3 scripts/calibrate.py --reset                   # back to defaults
 The per window samples are logged at debug level only, so `--auto-debug`
 raises `RUST_LOG` for the run and lowers it again afterwards. It raises only
 the analysis module, not every module, and checks after the restart that the
-setting actually reached the service rather than waiting out the collection
-timeout to find out. While no usable sample has arrived the script says which
+setting actually reached the service, so a failure is found before the collection
+timeout runs out. While no usable sample has arrived the script says which
 of the two reasons applies: a host still in warm-up, named with its progress,
 or nothing at debug level in the journal at all. `--apply` writes
 `/etc/ddos_stage1/tuning.env`, which the unit reads through an optional
@@ -354,7 +351,7 @@ The script also reports when a host's traffic has outgrown its learned mean.
 `--max-baseline-freeze-windows`, below, now lets the baseline leave that
 state on its own after long enough; `--clear-baseline` remains the
 immediate way to force it, deleting the persisted file so the sensor
-relearns at the current level right away instead of waiting out the cap.
+relearns at the current level right away, without waiting out the cap.
 
 ### Cooldown
 
@@ -381,8 +378,7 @@ dragging "normal" up to include their own flood.
 makes it safe. A recency cap without the freeze would be a net loss.
 
 On top of both: a ceiling on the mean rate, scaled off the target's own
-peacetime reference (`--rate-mean-cap-ratio`, default 5.0x) rather than one
-flat number for every target regardless of its own traffic scale, with
+peacetime reference (`--rate-mean-cap-ratio`, default 5.0x), with
 `--rate-mean-cap-floor` (default 10000.0 pps) used before a target has a
 peacetime reference yet; rejection of outliers beyond `--outlier-sigma`
 (default 5.0) standard deviations; and reversion to the peacetime reference
@@ -424,11 +420,11 @@ accepted as the new baseline regardless of whether it is still being
 flagged. This does not weaken detection while frozen. Stage 1 keeps
 flagging and reporting every anomalous window to Stage 2 for the whole
 freeze, cooldown and the boundary maths included, since only the
-learning side pauses, not the reporting side that enforcement in Stage 2
-actually depends on. An attacker gains nothing beyond what a target's own
+learning side pauses. The reporting side that enforcement in Stage 2
+depends on keeps running. An attacker gains nothing beyond what a target's own
 first warm up already grants: the escape hatch only opens after
-sustaining elevated traffic for longer than the configured cap, not after
-a single well-placed window.
+sustaining elevated traffic for longer than the configured cap, so one
+well-placed window cannot open it.
 
 **The escaping sample also bypasses the outlier check.** A window that
 has been pushing against a frozen boundary for the entire cap deviates
@@ -457,7 +453,7 @@ just sooner. The two signals work in opposite directions by design: an
 attack-shaped spike moves the fast mean immediately but barely nudges a
 tracker with five times the recency memory, so the gap stays wide and the
 drift path never fires; gradual growth narrows it over many real
-windows instead. Nothing here weakens reporting either, for the same
+windows. Nothing here weakens reporting either, for the same
 reason as the cap above: only the learning side is affected. Validated
 on the gateway VM against `traffic-gen/scenarios/poison_ramp` under
 test-only tuning sized to confirm within the test's own runtime: a ramp
@@ -492,7 +488,7 @@ of the loss each one saw (the capture filter selects only protected traffic).
 such as 64 forces drops, which is how `scripts/validate_v12_loss.sh` exercises
 the libpcap path.
 
-Both defaults are starting points, not measured optima. The loss share travels
+Both defaults are starting points that have not been measured as optimal. The loss share travels
 to Stage 2 as `loss_ratio` (wire version 3), appears on the dashboard as
 Receive Loss, and is logged per window at debug level as `loss=`. It is not a
 classifier feature.
@@ -508,7 +504,7 @@ seeds. A source whose sketch estimate reaches `--sketch-promote-packets`
 heavy set (1,024 entries), so a dominant source is still found after the table
 fills. The remainder is a packet total and an estimate of its distinct sources,
 and entropy treats it as spread evenly, the highest entropy that tail could
-contribute. The thresholds and widths are starting points, not measured optima
+contribute. The thresholds and widths are starting points that have not been measured as optimal
 (`--sketch-width`, `--sketch-promote-packets`). In the simulated lab environment
 a flood over a deliberately small table read within 0.01 of the entropy the
 exact count gave (see `scripts/validate_v13_sketch.sh`). The design and the map
@@ -519,7 +515,7 @@ layout are in [architecture.md](architecture.md).
 **File:** `stage1/src/persistence.rs`
 
 Baselines live in memory, so any restart wipes them and forces a fresh warm up.
-The real risk is not the downtime. If the restart happens while an attack is
+The bigger risk is the baseline the restart leaves behind. If the restart happens while an attack is
 running, warm up builds "normal" directly out of attack traffic, with no
 peacetime reference to anchor it.
 
@@ -533,16 +529,15 @@ when power is lost. A snapshot every 45 seconds means the worst case is losing
 the last 45 seconds of drift, never the whole baseline.
 
 Every write is atomic, a temporary file followed by a rename, so a power loss
-mid write leaves the previous complete file rather than a corrupt one. A
-missing or unparseable file is treated exactly like no prior baseline: a fresh
-warm up, not a crash.
+mid write leaves the previous complete file intact. A
+missing or unparseable file is treated exactly like no prior baseline, which means a fresh
+warm up and no crash.
 
-**A one hour TTL, not indefinite.** The recency cap already treats anything
+**A one hour TTL.** The recency cap already treats anything
 older than a few minutes of continuous traffic as not fully trustworthy.
 Reloading a multi hour old baseline would contradict that and risk resurrecting
 one from a different point in the daily cycle, an overnight baseline loaded
-into a busy afternoon. The default is sized for "the process just restarted",
-not "resume from last week".
+into a busy afternoon. The default is sized for "the process just restarted", so a baseline from last week is never resumed.
 
 **What is saved:** per protected host, both accumulators, the smoothed rate,
 the cooldown counter, and both peacetime references. One JSON file under

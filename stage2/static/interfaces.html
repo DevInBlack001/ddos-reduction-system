@@ -82,17 +82,48 @@
 
             <div class="hud-panel">
                 <div class="hud-panel-header">
+                    <div class="hud-panel-title">Interface readings</div>
+                    <div id="readingsAge" style="font-size: 0.75rem; color: var(--text-secondary);"></div>
+                </div>
+
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Interface</th>
+                            <th>Side</th>
+                            <th>Packets per second</th>
+                            <th>Share of side</th>
+                            <th>Packets seen</th>
+                            <th>Receive loss</th>
+                        </tr>
+                    </thead>
+                    <tbody id="readingsTableBody">
+                        <tr>
+                            <td colspan="6" class="table-empty">Waiting for the sensor...</td>
+                        </tr>
+                    </tbody>
+                </table>
+                <div style="font-size: 0.78rem; color: var(--text-secondary); margin-top: 10px;">
+                    Detection works on the merged rows. Each interface row is that interface on its own.
+                </div>
+            </div>
+
+            <div class="hud-panel">
+                <div class="hud-panel-header">
                     <div class="hud-panel-title">Monitoring Architecture</div>
                 </div>
                 <p style="font-size: 0.85rem; line-height: 1.6; color: var(--text-secondary); margin-bottom: 4px;">
-                    The FLOD System operates in <span style="color: var(--accent); font-weight: 600;">transparent bridge/tap mode</span>,
-                    capturing raw frames with zero-copy libpcap ring buffers directly from the active interface.
+                    The FLOD System runs on the <span style="color: var(--accent); font-weight: 600;">gateway that routes traffic</span>
+                    between the source and the protected networks. It captures raw frames on the interfaces set in the service,
+                    with libpcap or, in kernel mode, XDP and TC.
                 </p>
                 <dl class="kv-list">
                     <div class="kv-row">
                         <dt>Change the capture interface</dt>
                         <dd>Edit <span class="code-chip">--interface</span> in
-                            <span class="code-chip">/etc/systemd/system/ddos-stage1.service</span>, then restart the daemon.</dd>
+                            <span class="code-chip">/etc/systemd/system/ddos-stage1.service</span>, then restart the daemon.
+                            Repeat the flag, or give a comma list, to capture several interfaces at once.
+                            <span class="code-chip">--egress-interface</span> takes the same form.</dd>
                     </div>
                 </dl>
             </div>
@@ -138,6 +169,47 @@
 
     <script src="/static/theme.js"></script>
     <script>
+        function formatRate(v) {
+            return Number(v).toLocaleString(undefined, { maximumFractionDigits: 1 });
+        }
+
+        function renderReadings(data) {
+            const body = document.getElementById('readingsTableBody');
+            const age = document.getElementById('readingsAge');
+            if (!data || !data.interfaces || data.interfaces.length === 0) {
+                body.innerHTML = '<tr><td colspan="6" class="table-empty">No readings from the sensor yet.</td></tr>';
+                age.textContent = '';
+                return;
+            }
+            let html = '';
+            data.interfaces.forEach(u => {
+                const side = u.direction === 'ingress' ? 'Ingress' : 'Egress';
+                const loss = u.loss === null ? 'Not measured' : (u.loss * 100).toFixed(1) + '%';
+                html += `<tr>
+                    <td style="font-weight: 600;">${FlodSafe.escapeHtml(u.name)}</td>
+                    <td>${side}</td>
+                    <td>${formatRate(u.rate)}</td>
+                    <td>${(u.share * 100).toFixed(0)}%</td>
+                    <td>${Number(u.packets).toLocaleString()}</td>
+                    <td>${loss}</td>
+                </tr>`;
+            });
+            ['ingress', 'egress'].forEach(side => {
+                const m = data.merged[side];
+                if (!m || m.interfaces === 0) return;
+                html += `<tr style="font-weight: 600; border-top: 1px solid var(--border-subtle, #333);">
+                    <td>Merged ${side} (${m.interfaces})</td>
+                    <td>${side === 'ingress' ? 'Ingress' : 'Egress'}</td>
+                    <td>${formatRate(m.rate)}</td>
+                    <td>100%</td>
+                    <td>${Number(m.packets).toLocaleString()}</td>
+                    <td>${m.loss === null || m.loss === undefined ? 'Not measured' : (m.loss * 100).toFixed(2) + '%'}</td>
+                </tr>`;
+            });
+            body.innerHTML = html;
+            age.textContent = data.stale ? 'Readings are out of date' : 'Updated just now';
+        }
+
         async function fetchInterfaces() {
             try {
                 const res = await fetch('/api/state');
@@ -149,8 +221,18 @@
 
                 const tableBody = document.getElementById('ifaceTableBody');
                 const ifaces = data.interfaces || [];
-                const activeIface = data.active_interface || '';
-                const egressIface = data.egress_interface || '';
+                let ingressList = [data.active_interface].filter(Boolean);
+                let egressList = [data.egress_interface].filter(Boolean);
+                let readingsData = null;
+                try {
+                    const ur = await fetch('/api/interface-readings');
+                    if (ur.ok) {
+                        readingsData = await ur.json();
+                        if ((readingsData.configured_ingress || []).length) ingressList = readingsData.configured_ingress;
+                        if ((readingsData.configured_egress || []).length) egressList = readingsData.configured_egress;
+                    }
+                } catch (e) { /* the readings card stays on its waiting text */ }
+                renderReadings(readingsData);
 
                 if (ifaces.length === 0) {
                     tableBody.innerHTML = `<tr><td colspan="6" style="text-align: center; color: var(--status-danger);">No network interfaces found.</td></tr>`;
@@ -160,9 +242,9 @@
                 let html = '';
                 ifaces.forEach(i => {
                     let statusLabel;
-                    if (i.name === activeIface) {
+                    if (ingressList.includes(i.name)) {
                         statusLabel = '<span class="badge badge-accent">Ingress Sniffer</span>';
-                    } else if (egressIface && i.name === egressIface) {
+                    } else if (egressList.includes(i.name)) {
                         statusLabel = '<span class="badge badge-victim">Egress Sniffer</span>';
                     } else {
                         statusLabel = '<span class="badge badge-neutral">Idle</span>';

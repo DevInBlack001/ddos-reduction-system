@@ -77,6 +77,24 @@ entries:
     dangerous: true
     params:
       - {name: conf, type: path, position: 1, default: lab/lab.conf}
+  - id: pause-campaign
+    title: Pause campaign
+    description: Pause the running campaign after the current session.
+    group: capture
+    kind: script
+    command: lab/pause_campaign.sh
+    needs: []
+  - id: resume-campaign
+    title: Resume campaign
+    description: Continue a paused campaign, skipping finished sessions.
+    group: capture
+    kind: script
+    command: lab/resume_campaign.sh
+    needs: [gateway, attacker, crowd, victim]
+    dangerous: true
+    params:
+      - {name: conf, type: path, position: 1, default: lab/lab.conf}
+      - {name: csv_out, type: path, position: 2, default: lab/campaign_training.csv}
   - id: resume-campaign-run2
     title: Resume campaign run 2
     description: Continue an interrupted campaign.
@@ -208,7 +226,7 @@ entries:
     command: scripts/validate_datapath_integrity.sh
   - id: prepare-benchmark-lab
     title: Prepare the lab VMs
-    description: Install the boot service that restores the alias addresses and listeners, then check every target answers.
+    description: Install the boot service that restores the alias addresses, the second crowd link and the listeners, then check every target answers.
     group: benchmark
     kind: script
     command: scripts/prepare_benchmark_lab.sh
@@ -250,6 +268,30 @@ entries:
     kind: script
     command: scripts/validate_firewall_backends.sh
     needs: [gateway, attacker, crowd]
+    dangerous: true
+  - id: validate-v15-interfaces
+    title: Validate capture on two ingress interfaces
+    description: Start the sensor on both ingress interfaces, send the attacker flood alone, the crowd traffic alone and both together, and check that each interface keeps its own reading and the merged windows read the sum.
+    group: validate
+    kind: script
+    command: scripts/validate_v15_interfaces.sh
+    needs: [gateway, attacker, crowd]
+    dangerous: true
+  - id: validate-v15-egress
+    title: Validate capture on two egress interfaces
+    description: Start the sensor on both egress interfaces, flood the first victim alone, the second victim alone and both together, and check that each interface keeps its own reading. Stage 2 is stopped during the run and its blocks are cleared first.
+    group: validate
+    kind: script
+    command: scripts/validate_v15_egress.sh
+    needs: [gateway, attacker, victim]
+    dangerous: true
+  - id: validate-v15-counts
+    title: Validate packet counts and loss against the NIC counters
+    description: Flood both victims on each capture backend and compare the sensor's per interface packet counts and receive loss with the gateway's own NIC counters, including a run with a small libpcap buffer that forces real drops and a kernel run with blocking on, where the NIC's drop counter holds deliberate drops that must not read as loss. Stage 2 is stopped for the other runs and its blocks are cleared first.
+    group: validate
+    kind: script
+    command: scripts/validate_v15_counts.sh
+    needs: [gateway, attacker, victim]
     dangerous: true
   - id: validate-single-ttl-spoof
     title: Validate forged flood detection with one TTL

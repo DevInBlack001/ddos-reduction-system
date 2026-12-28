@@ -11,6 +11,35 @@ victim()   { ssh -i "$VICTIM_KEY" -o ConnectTimeout=10 "$VICTIM_HOST" "$@"; }
 
 log() { echo "[$(date +%H:%M:%S)] $*"; }
 
+# shellcheck source=/dev/null
+source "$(dirname "${BASH_SOURCE[0]}")/progress.sh"
+
+# Called at the start of a session. Returns 1 when the session is already
+# recorded done on a resume (the caller returns). Exits the campaign cleanly
+# when a pause was requested; a running session is never interrupted.
+campaign_gate() {
+    local label="$1" n="$2"
+    if [[ "${CAMPAIGN_RESUME:-0}" == "1" ]] && campaign_session_finished "$label" "$n"; then
+        log "skipping $label $n (already done)"
+        return 1
+    fi
+    if campaign_pause_requested; then
+        campaign_pause_exit "$label" "$n"
+    fi
+    return 0
+}
+
+campaign_pause_exit() {
+    local label="$1" n="$2"
+    log "pausing: restoring the normal service state"
+    stop_stage1
+    teardown_fixtures
+    gw 'systemctl start ddos-stage1' || true
+    scp -i "$GW_KEY" "$GW_HOST:${REMOTE_TRAIN_CSV}" "$CSV_OUT" && log "partial data copied to $CSV_OUT"
+    log "paused before $label $n"
+    exit 0
+}
+
 # Draws a fresh value in [min, max] every call, so the campaign that runs
 # this script a second time, or a different campaign entirely, does not
 # repeat the same rate, duration, or burst shape for a given scenario.
@@ -73,7 +102,9 @@ setup_fixtures() {
     # so a run launched today silently inherited every row a previous
     # run ever wrote, confirmed 2026-12-10: run 1's output spanned two
     # calendar days, half its rows stale from whatever ran before it.
-    gw "rm -f '${REMOTE_TRAIN_CSV}'"
+    if [[ "${CAMPAIGN_RESUME:-0}" != "1" ]]; then
+        gw "rm -f '${REMOTE_TRAIN_CSV}'"
+    fi
     log "writing targets/source files on attacker and crowd hosts"
     # ~200 address pool, split by what each class needs: DDoS gets the most
     # because a forged source costs nothing (no interface, no cost per

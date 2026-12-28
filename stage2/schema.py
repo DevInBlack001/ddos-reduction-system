@@ -99,6 +99,40 @@ TABLES = {
             target_source TEXT,
             detail TEXT
         )""",
+    # One row per sampler tick: host and process load, packet rates and the
+    # receive loss figure, so a report can cover a time window. Columns that
+    # could not be read on a tick are NULL, not zero.
+    # One row per interface per sampler tick, so a report can show each
+    # interface over its window. loss is NULL when the backend does not
+    # measure it for that interface.
+    "interface_samples": """
+        CREATE TABLE IF NOT EXISTS interface_samples (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            timestamp REAL NOT NULL,
+            name TEXT NOT NULL,
+            direction TEXT NOT NULL,
+            rate REAL NOT NULL,
+            packets INTEGER NOT NULL,
+            loss REAL
+        )""",
+    "system_samples": """
+        CREATE TABLE IF NOT EXISTS system_samples (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            timestamp REAL NOT NULL,
+            cpu_pct REAL,
+            mem_pct REAL,
+            load1 REAL,
+            stage1_cpu_pct REAL,
+            stage1_rss_mb REAL,
+            stage2_cpu_pct REAL,
+            stage2_rss_mb REAL,
+            ingress_pps REAL,
+            egress_pps REAL,
+            loss_ratio REAL,
+            handoff_p95_ms REAL,
+            inference_p95_ms REAL,
+            window_to_rule_p95_ms REAL
+        )""",
 }
 
 LOGS_COLUMNS = "timestamp, src_ip, dst_ip, proto, rate, entropy, classification"
@@ -109,6 +143,8 @@ LOGS_COLUMNS = "timestamp, src_ip, dst_ip, proto, rate, entropy, classification"
 INDEXES = (
     "CREATE INDEX IF NOT EXISTS idx_logs_classification_id ON logs (classification, id)",
     "CREATE INDEX IF NOT EXISTS idx_logs_timestamp ON logs (timestamp)",
+    "CREATE INDEX IF NOT EXISTS idx_system_samples_timestamp ON system_samples (timestamp)",
+    "CREATE INDEX IF NOT EXISTS idx_interface_samples_timestamp ON interface_samples (timestamp)",
     "CREATE INDEX IF NOT EXISTS idx_auto_label_runs_resolved ON auto_label_runs (resolved, id)",
     "CREATE INDEX IF NOT EXISTS idx_playbook_runs_status ON playbook_runs (playbook_id, target_host, status)",
     "CREATE INDEX IF NOT EXISTS idx_playbook_events_run_id ON playbook_events (run_id, stage_index)",

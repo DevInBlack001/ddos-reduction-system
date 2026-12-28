@@ -191,7 +191,14 @@ generates) gains two sections from this milestone: a **timeline** of
 which stage fired when and against which source or host, and a
 **per-source detail table** (first seen, last seen, peak rate, current
 enforcement status) for the incident's duration. Both are additive to
-the report's existing content.
+the report's existing content. From V15 the report also has a **Capture
+interfaces** section listing every interface the sensor captures on, with
+its side, average and peak rate, share, packets seen and average and peak
+receive loss over the report window, then the merged ingress and egress rows.
+The report also opens with a **Summary** and has
+**System performance** and **Receive loss** sections (averages and peaks over
+the report window, from samples Stage 2 stores every 10 seconds), so a NOC or
+SOC team can read the incident and the gateway's health in one document.
 
 ## API reference
 

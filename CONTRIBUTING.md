@@ -9,9 +9,9 @@ vulnerability. Security issues do not go in the public issue tracker.
 
 ## Before You Start
 
-This is a personal, open source project with a defined roadmap, not an
+This is a personal, open source project with a defined roadmap. It is not an
 open-ended platform.
-The versions listed in the README describe what is planned and roughly in what
+[docs/roadmap.md](docs/roadmap.md) describes what is planned and roughly in what
 order. A change that fits somewhere on that roadmap is far more likely to be
 merged than one that adds a new direction.
 
@@ -23,12 +23,12 @@ gets declined.
 
 In rough order of value:
 
-1. **Bug reports with reproduction steps.** Especially anything involving real
-   traffic, since the test environment is a small virtual lab and cannot cover
-   every network shape.
-2. **Fixes for the known gaps.** The README roadmap and the open issues list
-   what is already known to be missing. Detection tuning on networks beyond the
-   simulated lab environment is the area with the most room.
+1. **Bug reports with reproduction steps.** Especially anything involving
+   traffic on a network the project has not been tested on, since the test
+   environment is a small simulated lab and cannot cover every network shape.
+2. **Fixes for the known gaps.** [docs/known-gaps.md](docs/known-gaps.md) and the
+   open issues list what is already known to be missing. Detection tuning on
+   networks beyond the simulated lab environment is the area with the most room.
 3. **Portability.** The project is developed on Linux with systemd and a host
    firewall (nftables, iptables, ipset, firewalld or ufw). Reports from other
    distributions, kernels, firewalls, or init systems are welcome.
@@ -90,12 +90,11 @@ scripts/build-ebpf.sh
 
 It needs a nightly toolchain with `rust-src`, plus `bpf-linker` and the LLVM it
 links against. `scripts/install.sh` sets that up, choosing a bpf-linker that
-matches whatever LLVM your distribution ships rather than requiring a specific
-version. Do not add a pinned version back: bpf-linker and LLVM move together,
+matches whatever LLVM your distribution ships, with no specific version required. Do not add a pinned version back: bpf-linker and LLVM move together,
 and the right pairing differs per machine.
 
 This is optional. Without it, Stage 1 still builds and runs on libpcap, and
-`scripts/test.sh` skips the eBPF check rather than failing.
+`scripts/test.sh` skips the eBPF check and does not fail.
 
 ### Full Install
 
@@ -103,7 +102,7 @@ This is optional. Without it, Stage 1 still builds and runs on libpcap, and
 code and a fresh virtual environment into a root owned `/opt/flod/stage2`
 (never the checkout, see [Security](docs/security.md)), generates a TLS
 certificate, and writes systemd units. Use it on a disposable virtual
-machine, not your workstation. It is documented in the wiki.
+machine. Do not run it on your workstation. It is documented in the wiki.
 
 ## Testing Expectations
 
@@ -135,8 +134,8 @@ A few conventions the Stage 2 suite relies on, described in
   `2001:db8::/32` for IPv6, and `eth0`, `eth1`, `br0` for interfaces. No
   address belonging to a real network belongs in a test.
 
-Test names are full sentences describing the behaviour, not the function under
-test. `test_a_whitelisted_ip_is_never_blocked` rather than `test_block_ip_2`.
+Test names are full sentences describing the behaviour under test, such as
+`test_a_whitelisted_ip_is_never_blocked`.
 
 ## Code Style
 
@@ -154,14 +153,14 @@ If a comment is longer than the code it describes, the comment is probably
 wrong or the code needs a better name.
 
 The same applies to anything a user sees. Dashboard copy, log messages, and
-report text describe what happened, not how the code is arranged internally.
+report text describe what happened and leave out how the code is arranged.
 
 ### Rust
 
 Standard `rustfmt` layout. Prefer returning errors over panicking anywhere in
 the capture or analysis path; a malformed packet must never take down the
 sensor. Anything keyed by data an attacker controls needs an explicit bound,
-in the way `MAX_TRACKED_FLOWS` bounds the flow map.
+in the way `DEFAULT_MAX_TRACKED_FLOWS` bounds the flow map in `state.rs`.
 
 ### Python
 
@@ -216,13 +215,20 @@ them, say in the pull request what you tested and how:
 ## Project Layout
 
 ```
+stage1-common/       types crossing the kernel boundary (no_std, repr(C))
+stage1-ebpf/         XDP and TC programs, built on nightly
 stage1/src/          Rust sensor
   capture.rs         pcap capture and header parsing
-  analysis.rs        windowing, the three layer pipeline, IPC send
+  kernel.rs          kernel (eBPF) capture backend, loads and drains the maps
+  analysis.rs        the analysis thread: windowing, three layers, IPC send
+  state.rs           analysis configuration and per target running state
+  sketch.rs          bounded source counting (Count-Min Sketch behind an exact map)
+  loss.rs            receive path loss, shared by capture and analysis
   entropy.rs         Shannon source IP entropy
   ewma.rs            exponentially weighted rate
   welford.rs         online mean and variance
   persistence.rs     baseline save and restore
+  interface_readings.rs  per interface readings for the dashboard
   ipc.rs             feature vector wire format
   main.rs            argument parsing and thread startup
 
@@ -231,6 +237,8 @@ stage2/              Python classifier, enforcement, and dashboard
   enforcement.py     block, rate limit and unblock actions
   firewall.py        backend detection and selection (firewall_*.py hold one backend each)
   api.py             dashboard REST endpoints
+  interface_readings.py  per interface readings and their API payload
+  system_sampler.py  service load, packet rates and receive loss, sampled for reports
   auth.py            sessions, login, request gating
   db.py              SQLite audit writers
   reports.py         PDF incident reports

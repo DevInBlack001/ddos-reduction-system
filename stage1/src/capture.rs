@@ -146,6 +146,9 @@ pub struct CaptureConfig {
     /// Which side this capture thread is watching. Stamped onto every
     /// `PacketMeta` it emits.
     pub direction: Direction,
+    /// This interface's own counters, for the per interface readings. `None`
+    /// when nothing reads them.
+    pub interface_stats: Option<std::sync::Arc<crate::interface_readings::InterfaceStats>>,
 }
 
 /// Default capture buffer, large enough to avoid kernel drops under a flood.
@@ -169,6 +172,7 @@ impl CaptureConfig {
             buffer_kib:  DEFAULT_PCAP_BUFFER_KIB,
             promiscuous: true,  // bridge must see all passing frames
             direction:   Direction::Ingress,
+            interface_stats: None,
         }
     }
 
@@ -182,6 +186,7 @@ impl CaptureConfig {
             buffer_kib:  DEFAULT_PCAP_BUFFER_KIB,
             promiscuous: true,  // Enable promiscuous mode to capture bridged transit traffic
             direction:   Direction::Ingress,
+            interface_stats: None,
         }
     }
 
@@ -209,6 +214,7 @@ impl CaptureConfig {
             buffer_kib:  DEFAULT_PCAP_BUFFER_KIB,
             promiscuous: true,
             direction,
+            interface_stats: None,
         }
     }
 }
@@ -300,7 +306,11 @@ pub fn run_capture_thread(
             if let Ok(s) = cap.stats() {
                 let recv = s.received as u64;
                 let drop = s.dropped as u64 + s.if_dropped as u64;
-                loss.add(recv.saturating_sub(seen_recv), drop.saturating_sub(seen_drop));
+                let (new_recv, new_drop) = (recv.saturating_sub(seen_recv), drop.saturating_sub(seen_drop));
+                loss.add(new_recv, new_drop);
+                if let Some(u) = &cfg.interface_stats {
+                    u.loss.add(new_recv, new_drop);
+                }
                 seen_recv = recv;
                 seen_drop = drop;
             }
@@ -414,6 +424,9 @@ pub fn run_capture_thread(
             info!("Capture: analysis channel closed; capture thread exiting after {packet_count} packets");
             break;
         }
+        if let Some(u) = &cfg.interface_stats {
+            u.add_packets(1);
+        }
 
         // Progress at debug level.
         if packet_count.is_multiple_of(10_000) {
@@ -455,6 +468,7 @@ mod tests {
         let ttl = match sliced.net.as_ref().expect("ip header") {
             LaxNetSlice::Ipv4(ipv4) => ipv4.header().ttl(),
             LaxNetSlice::Ipv6(ipv6) => ipv6.header().hop_limit(),
+            _ => panic!("the synthetic frame carries an IP header"),
         };
         match sliced.transport.as_ref().expect("tcp header") {
             TransportSlice::Tcp(slice) => (

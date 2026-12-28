@@ -95,6 +95,18 @@ FRAME_HEADER_SIZE = struct.calcsize(FRAME_HEADER_FORMAT)
 FRAME_MAGIC = b"FLOD"
 WIRE_VERSION = 3
 
+# V15: per interface readings share the socket with the windows above, told
+# apart by their own magic. One record per interface: name, direction
+# (0 ingress, 1 egress), cumulative packets, packets per second, loss ratio
+# (-1.0 when the sensor does not measure loss per interface).
+READINGS_MAGIC = b"FLOU"
+READINGS_VERSION = 1
+READINGS_RECORD_FORMAT = "<16sB7xQdd"
+READINGS_RECORD_SIZE = struct.calcsize(READINGS_RECORD_FORMAT)
+READINGS_MAX_RECORDS = 64
+# A reading older than this many seconds is shown as stale.
+READINGS_STALE_SECS = 5.0
+
 # V7: every window the Isolation Forest flags Anomalous gets appended here,
 # in the same column order training.csv uses, plus context columns for a
 # human to go investigate with. label is left blank; nothing fills it in
@@ -130,6 +142,9 @@ SECOND_MODEL_PATH = os.environ.get("SECOND_MODEL_PATH", os.path.join(_STATE_DIR,
 # handoff, inference, enforcement, and window close to rule applied). 0
 # turns them off. A starting point, not a proven value.
 LATENCY_LOG_INTERVAL_SECS = float(os.environ.get("LATENCY_LOG_INTERVAL_SECS", "30"))
+# Seconds between the host and process load samples the incident report reads.
+# 0 turns sampling off. A starting point, not a proven value.
+SYSTEM_SAMPLE_INTERVAL_SECS = float(os.environ.get("FLOD_SYSTEM_SAMPLE_INTERVAL_SECS", "10"))
 # V10: where a playbook's report stage writes its PDF, since it fires mid
 # incident rather than waiting for an operator to pull one from the
 # Incident Response page. See docs/specs/2026-09-13-playbooks-design.md.
@@ -201,6 +216,32 @@ def get_sniffer_interfaces():
                 ingress = parts[i + 1]
             elif part == "--egress-interface":
                 egress = parts[i + 1]
+    except Exception:
+        pass
+    return ingress, egress
+
+
+def get_sniffer_interface_lists():
+    """(ingress list, egress list) read from the Stage 1 unit file.
+
+    A flag may repeat or carry a comma separated list, so a gateway with
+    several interfaces reports all of them. Both lists are empty when the unit
+    isn't installed."""
+    ingress = []
+    egress = []
+    try:
+        with open(STAGE1_UNIT_PATH, "r") as f:
+            parts = f.read().split()
+        for i, part in enumerate(parts):
+            if i + 1 >= len(parts):
+                break
+            if part not in ("--interface", "--egress-interface"):
+                continue
+            names = [n.strip() for n in parts[i + 1].split(",") if n.strip()]
+            target = ingress if part == "--interface" else egress
+            for name in names:
+                if name not in target:
+                    target.append(name)
     except Exception:
         pass
     return ingress, egress
