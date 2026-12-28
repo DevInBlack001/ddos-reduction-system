@@ -553,6 +553,10 @@ fn parse_positive_u64(raw: Option<&String>, flag: &str) -> u64 {
 
 /// Split one `--interface` value into names. Accepts a single name or a
 /// comma list, so both a repeated flag and a list work.
+/// Most interfaces per side. The kernel maps that count packets per interface
+/// hold 32 entries, and 32 per side keeps a report within its 64 record limit.
+const MAX_INTERFACES_PER_SIDE: usize = 32;
+
 fn split_interfaces(raw: &str) -> Vec<String> {
     raw.split(',')
         .map(|s| s.trim())
@@ -565,6 +569,12 @@ fn split_interfaces(raw: &str) -> Vec<String> {
 /// twice, or one name used on both the ingress and the egress side.
 fn check_interfaces(ingress: &[String], egress: &[String]) -> Result<(), String> {
     for (side, list) in [("--interface", ingress), ("--egress-interface", egress)] {
+        if list.len() > MAX_INTERFACES_PER_SIDE {
+            return Err(format!(
+                "{side} lists {} interfaces, more than the {MAX_INTERFACES_PER_SIDE} the sensor tracks per side.",
+                list.len()
+            ));
+        }
         for (i, name) in list.iter().enumerate() {
             if list[..i].contains(name) {
                 return Err(format!("{side} lists '{name}' more than once."));
@@ -1093,6 +1103,14 @@ mod tests {
     #[test]
     fn two_ingress_interfaces_and_one_egress_interface_are_accepted() {
         assert!(check_interfaces(&names(&["enp2s0", "enp8s0"]), &names(&["enp3s0"])).is_ok());
+    }
+
+    #[test]
+    fn more_interfaces_than_the_sensor_tracks_are_rejected() {
+        let many: Vec<String> = (0..=MAX_INTERFACES_PER_SIDE).map(|i| format!("eth{i}")).collect();
+        assert!(check_interfaces(&many, &[]).unwrap_err().contains("more than the 32"));
+        assert!(check_interfaces(&[], &many).unwrap_err().contains("--egress-interface"));
+        assert!(check_interfaces(&many[..MAX_INTERFACES_PER_SIDE], &[]).is_ok());
     }
 
     #[test]

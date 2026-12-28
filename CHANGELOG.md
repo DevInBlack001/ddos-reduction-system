@@ -78,7 +78,19 @@ minor bump adds a feature, milestones are numbered separately from tags.
 - The sensor logs `Interface readings` at info level, every 5th report.
 - `scripts/README.md`, a description of every script.
 
+### Security
+
+- The sensor refuses more than 32 interfaces on either side at startup. The kernel
+  maps that count packets per interface hold 32 entries, and Stage 2 closes a report
+  connection that carries more than 64 records.
+- The three V15 validation scripts check the interface names, address lists and
+  durations they put into remote commands before using them.
+
 ### Changed
+
+- The second victim network's host is now in the crowd's Normal traffic list
+  (`traffic-gen/attacker/locust.py`), so every protected host in the benchmark has a
+  Normal baseline.
 
 - `traffic-gen/README.md` lists all fifteen scenarios and the scripts that run them.
 
