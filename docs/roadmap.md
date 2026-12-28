@@ -233,8 +233,8 @@ poisoning happens before the hash. Each milestone adds its own
   six backends and the XDP block map, the selection harness (`auto`, `all`,
   `ask`, a list), the dashboard card and CLI. Each backend passed its live self
   test on the gateway on 27 Dec 2026, and
-  `scripts/validate_firewall_backends.sh` compares them under the same flood.
-  Not yet released.
+  `scripts/validate_firewall_backends.sh` compares them under the same flood
+  (six setups passed on 27 and 28 Dec 2026). Released in 2.10.0.
 - **V15, multi interface aggregation.** Aggregates traffic statistics
   across several parallel ingress uplinks. Blocked on a multi-uplink
   topology to validate against.
