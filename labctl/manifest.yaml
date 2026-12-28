@@ -208,7 +208,7 @@ entries:
     command: scripts/validate_datapath_integrity.sh
   - id: prepare-benchmark-lab
     title: Prepare the lab VMs
-    description: Install the boot service that restores the alias addresses and listeners, then check every target answers.
+    description: Install the boot service that restores the alias addresses, the second crowd link and the listeners, then check every target answers.
     group: benchmark
     kind: script
     command: scripts/prepare_benchmark_lab.sh
@@ -249,6 +249,14 @@ entries:
     group: validate
     kind: script
     command: scripts/validate_firewall_backends.sh
+    needs: [gateway, attacker, crowd]
+    dangerous: true
+  - id: validate-v15-uplinks
+    title: Validate capture on two ingress interfaces
+    description: Start the sensor on both ingress interfaces, send the attacker flood alone, the crowd traffic alone and both together, and check that each interface keeps its own reading and the merged windows read the sum.
+    group: validate
+    kind: script
+    command: scripts/validate_v15_uplinks.sh
     needs: [gateway, attacker, crowd]
     dangerous: true
   - id: validate-single-ttl-spoof

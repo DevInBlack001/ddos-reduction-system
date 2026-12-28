@@ -387,6 +387,19 @@ pub fn run_analysis_thread(cfg: AnalysisConfig, mut source: PacketSource) {
                 capture.sync_uplinks();
             }
             let readings = uplink_tracker.read();
+            log::debug!(
+                "Uplinks: {}",
+                readings
+                    .iter()
+                    .map(|r| format!(
+                        "{} {} {:.1} pps",
+                        r.name,
+                        if r.direction == Direction::Ingress { "ingress" } else { "egress" },
+                        r.rate
+                    ))
+                    .collect::<Vec<_>>()
+                    .join(" | ")
+            );
             ipc.send_frame(&crate::uplink::encode_report(&readings));
         }
 
