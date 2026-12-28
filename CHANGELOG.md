@@ -10,6 +10,11 @@ minor bump adds a feature, milestones are numbered separately from tags.
 
 ### Added
 
+- Pause and resume for the training capture campaign. `lab/pause_campaign.sh`
+  requests a pause that takes effect at the next session boundary, and
+  `lab/resume_campaign.sh` continues with finished sessions skipped and the
+  remote training CSV kept. Progress is tracked by `lab/campaign/progress.sh`.
+  Both are listed in Lab Control.
 - Capture on several ingress interfaces at once, on both backends. `--interface`
   and `--egress-interface` repeat or take a comma list, and `install.sh` accepts
   the same. One capture thread per interface (libpcap) or one XDP attach per
@@ -23,6 +28,11 @@ minor bump adds a feature, milestones are numbered separately from tags.
 - A third lab network, `lab3`, with a second crowd link, 96 source addresses and
   policy routing, set up by `scripts/prepare_benchmark_lab.sh`.
 - `scripts/validate_v15_interfaces.sh` and its Lab Control entry.
+- Live benchmark support for multi interface capture: `EXTRA_INGRESS_IFACES`
+  adds one `--interface` flag per extra interface for each run, the idle check
+  and system sampler cover them, and the analyzer reports a Per interface
+  readings section (median pps and share per interface and phase).
+- The sensor logs `Interface readings` at info level, every 5th report.
 - `scripts/README.md`, a description of every script.
 
 ### Changed

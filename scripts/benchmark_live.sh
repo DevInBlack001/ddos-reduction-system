@@ -98,6 +98,7 @@ source "$CONFIG"
 : "${CAPTURE_MODES:=kernel pcap}"
 : "${RUNS_PER_MODE:=1}"
 : "${INGRESS_IFACE:=}"
+: "${EXTRA_INGRESS_IFACES:=}"
 : "${EGRESS_IFACE:=}"
 : "${BASELINE_DIR:=/var/lib/ddos_stage1}"
 : "${REMOTE_DIR:=/root/.flod_benchmark}"
@@ -167,6 +168,11 @@ validate_config() {
     check_value TARGET_IPS "$TARGET_IPS" '^[0-9A-Fa-f:.,]+$'
     [ -z "$INGRESS_IFACE" ] || check_value INGRESS_IFACE "$INGRESS_IFACE" "$iface_re"
     [ -z "$EGRESS_IFACE" ] || check_value EGRESS_IFACE "$EGRESS_IFACE" "$iface_re"
+    local extra
+    for extra in $EXTRA_INGRESS_IFACES; do
+        check_value EXTRA_INGRESS_IFACES "$extra" "$iface_re"
+        [ "$extra" != "$INGRESS_IFACE" ] || config_error "EXTRA_INGRESS_IFACES repeats INGRESS_IFACE ($extra)"
+    done
     for name in BASELINE_DIR REMOTE_DIR; do
         check_value "$name" "${!name}" "$path_re"
         case "${!name}" in *..*|/) config_error "$name has an invalid value: '${!name}'" ;; esac
@@ -414,22 +420,34 @@ check_egress_interface() {
 # carries more than IDLE_INGRESS_MAX_PPS packets a second.
 check_idle_ingress() {
     [ -n "$INGRESS_IFACE" ] || return 0
-    local counter="/sys/class/net/$INGRESS_IFACE/statistics/rx_packets" first second pps
+    local iface counter first second pps ifaces="$INGRESS_IFACE $EXTRA_INGRESS_IFACES"
+    local -A before=()
     stop_class NORMAL; stop_class FLASHCROWD; stop_class ATTACK
     sleep 10
-    first=$($GW_SSH "cat $counter" 2>/dev/null | tr -d '[:space:]')
+    for iface in $ifaces; do
+        counter="/sys/class/net/$iface/statistics/rx_packets"
+        first=$($GW_SSH "cat $counter" 2>/dev/null | tr -d '[:space:]')
+        if ! [[ "$first" =~ ^[0-9]+$ ]]; then
+            log "ERROR: could not read $counter on the gateway"
+            exit 1
+        fi
+        before[$iface]=$first
+    done
     sleep 10
-    second=$($GW_SSH "cat $counter" 2>/dev/null | tr -d '[:space:]')
-    if ! [[ "$first" =~ ^[0-9]+$ && "$second" =~ ^[0-9]+$ ]]; then
-        log "ERROR: could not read $counter on the gateway"
-        exit 1
-    fi
-    pps=$(( (second - first) / 10 ))
-    if [ "$pps" -gt "$IDLE_INGRESS_MAX_PPS" ]; then
-        log "ERROR: $INGRESS_IFACE carries $pps packets a second with every generator stopped (limit $IDLE_INGRESS_MAX_PPS). Find the traffic source before running: calibration would learn it as Normal."
-        exit 1
-    fi
-    log "Ingress interface $INGRESS_IFACE is idle ($pps packets a second)"
+    for iface in $ifaces; do
+        counter="/sys/class/net/$iface/statistics/rx_packets"
+        second=$($GW_SSH "cat $counter" 2>/dev/null | tr -d '[:space:]')
+        if ! [[ "$second" =~ ^[0-9]+$ ]]; then
+            log "ERROR: could not read $counter on the gateway"
+            exit 1
+        fi
+        pps=$(( (second - ${before[$iface]}) / 10 ))
+        if [ "$pps" -gt "$IDLE_INGRESS_MAX_PPS" ]; then
+            log "ERROR: $iface carries $pps packets a second with every generator stopped (limit $IDLE_INGRESS_MAX_PPS). Find the traffic source before running: calibration would learn it as Normal."
+            exit 1
+        fi
+        log "Ingress interface $iface is idle ($pps packets a second)"
+    done
 }
 
 # The attack's spread of source addresses decides how much entropy separates
@@ -470,7 +488,7 @@ start_system_sampling() {
         log "WARNING: could not copy $SAMPLER_LOCAL to the gateway, system-health sampling will be skipped"
         return
     fi
-    $GW_SSH "chmod +x $SAMPLER_REMOTE; nohup $SAMPLER_REMOTE $SYSTEM_SAMPLE_INTERVAL_SECS $STAGE1_UNIT $STAGE2_UNIT $SAMPLER_OUT_REMOTE '$INGRESS_IFACE' '$EGRESS_IFACE' >$SAMPLER_LOG_REMOTE 2>&1 & echo \$! > $SAMPLER_PIDFILE" >/dev/null 2>&1
+    $GW_SSH "chmod +x $SAMPLER_REMOTE; nohup $SAMPLER_REMOTE $SYSTEM_SAMPLE_INTERVAL_SECS $STAGE1_UNIT $STAGE2_UNIT $SAMPLER_OUT_REMOTE '$INGRESS_IFACE' '$EGRESS_IFACE' '$EXTRA_INGRESS_IFACES' >$SAMPLER_LOG_REMOTE 2>&1 & echo \$! > $SAMPLER_PIDFILE" >/dev/null 2>&1
     log "system-health sampler started (interval ${SYSTEM_SAMPLE_INTERVAL_SECS}s)"
 }
 stop_system_sampling() {
@@ -736,7 +754,7 @@ switch_mode() {
     fi
     log "Switching Stage 1 to the $mode backend (fresh baseline file $baseline)..."
     SWITCHED=1
-    $GW_SSH "$HELPER_REMOTE switch $mode $baseline $STAGE1_UNIT $REMOTE_DIR/mode_switch.txt $STAGE2_UNIT $BLOCKLIST_SET $RATELIMIT_SET"
+    $GW_SSH "FLOD_EXTRA_IFACES='$EXTRA_INGRESS_IFACES' $HELPER_REMOTE switch $mode $baseline $STAGE1_UNIT $REMOTE_DIR/mode_switch.txt $STAGE2_UNIT $BLOCKLIST_SET $RATELIMIT_SET"
     $GW_SCP "$GATEWAY_HOST:$REMOTE_DIR/mode_switch.txt" "$dir/mode_switch.txt" >/dev/null 2>&1
     verify_gateway "$mode" "$dir/mode_verify.txt"
     log "Switch to $mode: $(grep -E '^downtime_to_first_status_secs=' "$dir/mode_switch.txt" | tr '\n' ' ')"
@@ -1048,6 +1066,7 @@ run_session() {
         echo "warmup_secs=$elapsed"
         echo "targets=$TARGET_IPS"
         echo "ingress_iface=$INGRESS_IFACE"
+        echo "extra_ingress_ifaces=$EXTRA_INGRESS_IFACES"
         echo "egress_iface=$EGRESS_IFACE"
         echo "original_mode=$ORIGINAL_MODE"
         echo "attack_sources=$ATTACK_SOURCES"

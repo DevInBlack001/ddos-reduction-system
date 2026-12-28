@@ -7,6 +7,9 @@
 # scripts/benchmark_live.sh. All timestamps come from this host's clock, so
 # SSH latency never enters a measurement.
 #
+# With FLOD_EXTRA_IFACES set (space separated names), the switch also appends
+# one --interface flag per extra interface.
+#
 # The switch appends --capture-mode and --baseline-path to FLOD_TUNING in
 # /etc/ddos_stage1/tuning.env. The sensor's parser takes the last value given
 # for a flag, so the unit file stays untouched, and the benchmark's own
@@ -177,6 +180,13 @@ cmd_switch() {
         orig=$(grep -E '^FLOD_TUNING=' "$BACKUP" | tail -1 | cut -d= -f2-)
     fi
     orig="${orig%\"}"; orig="${orig#\"}"
+    # Interfaces the sensor must capture beyond the one its unit names.
+    local extra extra_flags=""
+    for extra in ${FLOD_EXTRA_IFACES:-}; do
+        require extra-interface "$extra" "$IFACE_RE"
+        extra_flags="$extra_flags --interface $extra"
+    done
+    echo "extra_interfaces=${FLOD_EXTRA_IFACES:-}" >> "$out"
 
     reset_enforcement "$unit2" "$blocklist" "$ratelimit"
     t_issue=$(now)
@@ -185,7 +195,7 @@ cmd_switch() {
     rm -f "$baseline"
     {
         if [ -f "$BACKUP" ]; then grep -vE '^FLOD_TUNING=' "$BACKUP"; fi
-        echo "FLOD_TUNING=$orig --capture-mode $mode --baseline-path $baseline"
+        echo "FLOD_TUNING=$orig --capture-mode $mode --baseline-path $baseline$extra_flags"
     } > "${TUNING_FILE}.new"
     chmod 644 "${TUNING_FILE}.new"
     mv "${TUNING_FILE}.new" "$TUNING_FILE"

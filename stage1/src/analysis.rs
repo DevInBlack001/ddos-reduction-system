@@ -376,6 +376,7 @@ pub fn run_analysis_thread(cfg: AnalysisConfig, mut source: PacketSource) {
 
     let mut interface_tracker =
         crate::interface_readings::InterfaceTracker::new(cfg.interface_stats.clone());
+    let mut readings_logged: u32 = 0;
 
     // Main loop. Driven by arriving packets, but also ticks on a timeout so
     // window closes keep happening when no traffic is arriving.
@@ -388,19 +389,24 @@ pub fn run_analysis_thread(cfg: AnalysisConfig, mut source: PacketSource) {
                 capture.sync_interface_stats();
             }
             let readings = interface_tracker.read();
-            log::debug!(
-                "Interface readings: {}",
-                readings
-                    .iter()
-                    .map(|r| format!(
-                        "{} {} {:.1} pps",
-                        r.name,
-                        if r.direction == Direction::Ingress { "ingress" } else { "egress" },
-                        r.rate
-                    ))
-                    .collect::<Vec<_>>()
-                    .join(" | ")
-            );
+            // Logged at info on every 5th report so the default log level
+            // records them without flooding.
+            if readings_logged % 5 == 0 {
+                log::info!(
+                    "Interface readings: {}",
+                    readings
+                        .iter()
+                        .map(|r| format!(
+                            "{} {} {:.1} pps",
+                            r.name,
+                            if r.direction == Direction::Ingress { "ingress" } else { "egress" },
+                            r.rate
+                        ))
+                        .collect::<Vec<_>>()
+                        .join(" | ")
+                );
+            }
+            readings_logged = readings_logged.wrapping_add(1);
             ipc.send_frame(&crate::interface_readings::encode_report(&readings));
         }
 

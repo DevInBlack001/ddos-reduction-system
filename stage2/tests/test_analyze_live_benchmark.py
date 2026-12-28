@@ -604,3 +604,31 @@ class IsolationForestFlagTests(unittest.TestCase):
                 f.write("bad row\n")
             times = bench.load_anomalous_times(d)
         self.assertEqual(len(times), 1)
+
+
+class InterfaceReadingsTests(unittest.TestCase):
+    def events(self, *lines):
+        return [(f"2026-12-28 08:00:{i:02d}", f"Dec 28 08:00:{i:02d} gw ddos_stage1[1]: {line}")
+                for i, line in enumerate(lines)]
+
+    def test_median_and_share_are_computed_per_ingress_interface(self):
+        events = self.events(
+            "Interface readings: eth0 ingress 100.0 pps | eth1 ingress 300.0 pps | eth0 egress 90.0 pps",
+            "Interface readings: eth0 ingress 100.0 pps | eth1 ingress 100.0 pps",
+            "Interface readings: eth0 ingress 400.0 pps | eth1 ingress 300.0 pps",
+        )
+        result = bench.interface_reading_metrics(events)
+        self.assertEqual(result["samples"], 3)
+        self.assertEqual(result["interfaces"]["eth0"]["median_pps"], 100.0)
+        self.assertEqual(result["interfaces"]["eth1"]["median_pps"], 300.0)
+        self.assertAlmostEqual(result["interfaces"]["eth1"]["share_pct"], 75.0)
+        self.assertEqual(result["total_median_pps"], 400.0)
+
+    def test_a_log_without_readings_gives_no_section(self):
+        events = self.events("Capture: status | interface=eth0 | raw_captured=1")
+        self.assertIsNone(bench.interface_reading_metrics(events))
+
+    def test_an_idle_interface_has_no_share_when_nothing_flows(self):
+        events = self.events("Interface readings: eth0 ingress 0.0 pps | eth1 ingress 0.0 pps")
+        result = bench.interface_reading_metrics(events)
+        self.assertIsNone(result["interfaces"]["eth0"]["share_pct"])

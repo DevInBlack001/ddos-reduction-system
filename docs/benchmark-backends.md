@@ -50,6 +50,7 @@ comparison:
 | `LIMIT_STEPS_PPS`, `LIMIT_PROFILES`, `LIMIT_PAYLOAD_<profile>`, `LIMIT_STEP_SECS`, `LIMIT_GAP_SECS`, `LIMIT_START_CMD`, `LIMIT_STOP_CMD`, `LIMIT_HOST`, `LIMIT_HOST_2` | empty, `small large`, `0` and `1400`, `30`, `20` | Turns on the gateway limit ladder. See [Gateway limit ladder](#gateway-limit-ladder). |
 | `REMOTE_DIR` | `/root/.flod_benchmark` | Root only directory on the gateway for the helper scripts and their output. |
 | `INGRESS_IFACE`, `EGRESS_IFACE` | empty | Interfaces whose kernel counters the sampler reads. Empty skips the interface figures. |
+| `EXTRA_INGRESS_IFACES` | empty | Space separated interfaces the sensor must capture in addition to `INGRESS_IFACE`. Each run adds one `--interface` flag per name to the sensor's tuning line and restores it afterwards. The idle check and the counter sampling cover them too, and `run_info.txt` records `extra_ingress_ifaces`. |
 | `BASELINE_DIR` | `/var/lib/ddos_stage1` | Where each run's own baseline file lives. |
 
 A run takes the warm-up (up to `WARMUP_TIMEOUT_SECS`, 900 by default), the
@@ -191,6 +192,7 @@ flagged windows and are not a sample of all traffic.
 |-|-|
 | Throughput | Packets per second and Mbit/s at the ingress interface, from `/sys/class/net/<iface>/statistics`, the same counter for both backends. Also packets per second seen by the capture backend (`raw_captured` for libpcap, `ingress` for the kernel backend). |
 | Throughput under attack | The same figures during the four attack phases, plus egress packets per second: what still leaves the gateway. |
+| Per interface readings | With more than one ingress interface, the sensor's `Interface readings` log lines (one in five reports, at info level) give per phase the median packets per second of each ingress interface and its share of the ingress total. Runs without those lines omit the section. |
 | Packet drops | At capture (unparseable, non-IP, and truncated frames for libpcap, map drain errors for the kernel backend), at the interface (`rx_dropped`, `rx_errors`), and by the firewall (packets matched by the DROP rules on the two ddos ipsets, from `iptables` counters read at each phase boundary). |
 | CPU | Per service from `/proc/<pid>/stat`, and system wide from `/proc/stat`: busy, in the kernel, and in softirq. The kernel backend counts packets in XDP under softirq, which no per process figure attributes to Stage 1, so the system wide figures carry the comparison. |
 | Context switches | Voluntary and involuntary per service, summed over its threads from `/proc/<pid>/task/*/status`, and system wide from `/proc/stat`. |
@@ -334,6 +336,10 @@ limit figures.
   run, so their time to first block reads shorter than a cold start.
 - Time to first detection includes the generator's ramp up after the phase
   begins, and the same ramp applies to both backends.
+- The Per interface readings section lists each ingress interface's median rate
+  and share for every phase, so a run with `EXTRA_INGRESS_IFACES` shows which
+  traffic entered on which interface. The shares are medians over the readings
+  in the phase and need not add to exactly 100 when readings are sparse.
 - The interface counter covers all traffic on the interface, and the capture
   backend sees the filtered set, so the two throughput figures differ by design.
 - Downtime measures the sensor restart. Traffic that arrives while the sensor
