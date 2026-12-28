@@ -62,6 +62,9 @@ minor bump adds a feature, milestones are numbered separately from tags.
 - `scripts/validate_v15_counts.sh` and its Lab Control entry: the sensor's per
   interface packet counts and loss compared with the gateway's own NIC counters on
   both backends, including a small libpcap buffer that forces real drops.
+- The 28 Dec benchmark section in `docs/benchmark-backends.md`: the first session on two
+  ingress and two egress interfaces, with its data (`docs/data/live_model_20261228.json`)
+  and charts (`docs/images/20261228/`).
 - Tests for sustained sampling (a week of 10 second samples summarises quickly,
   retention trims old rows) and for a large incident report (30,000 records and 12
   interfaces render in a handful of pages).

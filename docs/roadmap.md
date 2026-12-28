@@ -244,8 +244,13 @@ poisoning happens before the hash. Each milestone adds its own
   against a third lab network (`lab3`). Release 2: per interface anomaly flags
   as an early warning. Release 3: several egress interfaces measured
   separately, on a second victim network (`lab4`, checked by
-  `scripts/validate_v15_egress.sh`). Release 3 is built. Release 1 is built and
-  deployed to the gateway; validation is running.
+  `scripts/validate_v15_egress.sh`). Releases 1 and 3 are built and deployed to
+  the gateway and validated (`scripts/validate_v15_interfaces.sh`,
+  `scripts/validate_v15_egress.sh` and `scripts/validate_v15_counts.sh`), and the
+  full benchmark of 28 Dec ran on two ingress and two egress interfaces on both
+  backends. The interface history, the full operations report and per interface loss
+  from the NIC counters are in. Release 2 (per interface anomaly flags) is not built.
+  What remains before the merge: the functionality sweep and the release.
 - **V16, connection and flow state pressure detection.** Tracks flow state
   and duration to catch low-rate, distributed connection/flow exhaustion
   that volume-only features miss. Two parts: capture backend and wire

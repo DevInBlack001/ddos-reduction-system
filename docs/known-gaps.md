@@ -21,6 +21,18 @@ exact set when its estimate on one CPU reaches `--sketch-promote-packets`, so on
 host with many receive queues the effective bar is that value times the CPU count.
 No failure was seen in the lab (4 CPUs). Open for a host with many queues.
 
+**The 28 Dec benchmark's kernel run scored the single TTL forged flood at 48%.** 275
+of 568 windows drew a DDoS verdict with the flood alone, against 99.1% in the 27 Dec
+session and 99% on libpcap in the same run. It is one run, and the kernel calibration
+did not apply floors in that session, so the cause is not separated yet. Open until a
+repeat on the kernel backend (with calibration applied) shows whether it is noise or a
+regression.
+
+**The benchmark's second victim network gets no Normal traffic.** The crowd's sources
+have no route to it, so calibration saw no baseline for `192.168.17.20` and the kernel
+calibration of 28 Dec exited with an error. Open until Normal traffic reaches every
+target the benchmark names.
+
 **CIC-DDoS2019 has no Flash Crowd class.** The zero-shot benchmark covers
 Normal-versus-DDoS only, so it cannot show whether the models leave a legitimate
 surge alone on external data. The CIC benign false positive measurement is done

@@ -355,6 +355,101 @@ benchmark for recency purposes even when it tests a narrower question than
 an older session did; a run that returns real figures is read for whatever
 it shows, not skipped because its own write-up was scoped elsewhere.
 
+### 28 Dec 2026, V15 on two ingress and two egress interfaces
+
+`session_20261228T130701Z` ran the kernel backend (13:07 to 14:25 UTC) and then
+libpcap (14:27 to 15:29 UTC), one run each, in the simulated lab environment. It is
+the first session with the V15 topology: the sensor captured on two ingress interfaces
+(`enp2s0` for the attacker and `enp8s0` for the crowd) and two egress interfaces
+(`enp3s0` to the first victim network and `enp9s0` to a second victim network with its
+own host, `192.168.17.20`), with six protected targets. The sequence is the full
+benchmark: the seven standard phases, the attack sweep with the three forged source
+floods, three TTL crowd repeats and the path shift. Detection ran on the merged window
+of both ingress interfaces. Detection results below are from the report in
+`benchmark-live-results/session_20261228T130701Z/report.txt`; the window level figures
+are indicative, because every window of an attack phase counts as an attack window.
+
+| Window level figure | Kernel | libpcap |
+|-|-|-|
+| Recall | 92.6% | 93.6% |
+| Precision | 99.8% | 99.8% |
+| False positive rate | 0.43% | 0.71% |
+| Accuracy | 94.4% | 94.6% |
+
+The two backends gave the same DDoS verdict in 19 of 20 phases and the same enforcement
+action in 17 of 20. No Normal or TTL crowd phase drew a verdict on either backend. Stage
+2 and the sensor were restarted several times by the benchmark's own calibration and
+mode switches, and the rollback restored the tuning file identically.
+
+**Interfaces.** Attack traffic arrived on `enp2s0` alone (99 to 100% of the packets in
+every attack phase, 20,000 to 78,000 pps), the crowd on `enp8s0`, and the two TTL crowd
+and Normal plus Flash Crowd phases split about 27% and 73% between them. The merged
+window read the sum, and egress left through `enp3s0` and `enp9s0` by destination. The
+Interfaces page, the new interface history tables and the PDF report all filled during
+the run: the database held about 970 system samples and 3,400 interface samples (one
+every 10 seconds), and a report for the three hours built in 0.3 s and rendered in 3.5 s
+to 4 pages.
+
+**Flash Crowd.** The Flash Crowd alone drew 10 DDoS verdicts in 1,164 windows on the
+kernel backend (0.9%) and 9 in 1,107 on libpcap, with 2 and 3 rate limits and no blocks.
+The Normal plus Flash Crowd phase drew 7 verdicts on kernel with one rate limit, and 12
+verdicts with 13 blocks on libpcap, so one backend blocked a source in a clean phase.
+The path shift Normal plus Flash Crowd phase drew none on kernel and 1 verdict with a
+rate limit on libpcap. Both backends flagged the Flash Crowd phase as an anomaly in
+about 1,100 to 1,200 windows (Stage 1) and Stage 2 mostly declined to call it an attack.
+
+**Forged source floods.** DDoS verdicts per window scored, with the single TTL flood
+and Normal traffic added in the second row of each pair:
+
+| Phase | Kernel | libpcap |
+|-|-|-|
+| Single TTL flood alone | 275 of 568 (48%) | 895 of 905 (99%) |
+| Single TTL flood with Normal | 502 of 592 (85%) | 902 of 939 (96%) |
+| TTL and window varied, alone | 510 of 572 (89%) | 868 of 887 (98%) |
+| TTL and window varied, with Normal | 579 of 616 (94%) | 804 of 834 (96%) |
+| Two attack tools, alone | 557 of 583 (96%) | 905 of 918 (99%) |
+| Two attack tools, with Normal | 557 of 588 (95%) | 566 of 636 (89%) |
+
+No forged flood was blocked in either backend, since no single source reaches the
+per-source bar, and the actions were rate limits only. The single TTL flood alone on
+the kernel backend is the low figure (48%), against 99.1% in the 27 Dec session. It is
+one run, and the kernel calibration did not apply floors in this session (below), so
+this run's kernel floors were the ones already in force. The result is open until a
+repeat shows whether it is noise or a regression.
+
+**Calibration.** On libpcap calibration applied (830 s, rate floor 5.0, entropy floor
+0.0963). On the kernel backend it failed after 1,816 s (exit 3): `10.0.0.3` spent 59% of
+its sample flagged, so floors derived from it would be biased, and the second victim saw
+no Normal traffic (the crowd's sources have no route to the second victim network), so it
+had no baseline of its own. The kernel run used the floors already in force. A
+calibration sample needs Normal traffic to every target, and the benchmark should send
+some to the second victim.
+
+**Resources.** The kernel sensor peaked at 14 MB resident memory against 543 MB for the
+libpcap sensor. Stage 2 peaked at 343 MB (kernel) and 313 MB. The Stage 2 handoff p95
+reached 1,487 ms in the unpaced attack phase on the kernel backend, against 44 ms for
+Normal traffic.
+
+**Loss figures.** Whole capture loss averaged 0.09% on the kernel backend, with one
+10 second sample peaking at 6.25%, and read 0 on libpcap throughout. The kernel
+run's per interface ingress loss on `enp2s0` averaged 0.39 during the flood phases,
+which is wrong: the NIC's drop counter also counts the packets the XDP program drops on
+purpose for blocked sources (57.5 million of the 57.5 million `rx_dropped` on the
+gateway). The sensor now subtracts its own drop counter
+(`scripts/validate_v15_counts.sh` check 8 covers it: 50% of the packets were NIC
+drops and the reported loss was 0.002%). The detection results above are unaffected,
+and the interface loss figures stored during the kernel run are not to be used.
+`scripts/validate_v15_counts.sh` also shows both backends counting within 0.2% of the
+NIC on every interface, and a small libpcap buffer reporting 2.1% loss against a 2.0%
+real shortfall.
+
+![Share of attack phase windows given a DDoS verdict](images/20261228/live-detection-rate.svg)
+![Share of benign phase windows given a DDoS verdict](images/20261228/live-false-alarm-rate.svg)
+![Share of windows flagged by the Isolation Forest](images/20261228/live-isolation-forest-flags.svg)
+![Seconds to the first DDoS verdict](images/20261228/live-time-to-first-verdict.svg)
+![Seconds to the first block](images/20261228/live-time-to-first-block.svg)
+![Window level recall, precision, accuracy and error rates](images/20261228/live-summary.svg)
+
 ### 27 Dec 2026, single TTL forged flood after the spoof retrain
 
 `session_20261227T151420Z` ran the kernel backend (15:14 to 16:00 UTC) and then
