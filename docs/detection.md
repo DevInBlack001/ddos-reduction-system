@@ -143,11 +143,11 @@ wire format and the reasoning in full.
 
 Computing and transmitting the features is not the same as the classifier
 using them well. The shipped RandomForest is now trained on a capture that
-includes all three: on a 34,727 row captured dataset, `source_port_entropy`
-placed fourth among fourteen features by importance, while `ttl_variance`
-and `fingerprint_diversity` contributed almost nothing, consistent with a
-single-topology capture where every session shares one hop count and one
-attack tool's TCP stack rather than a defect in the features themselves.
+includes all three. On the 135,309 row v11 set (held out sessions, 28 Dec 2026),
+shuffling `ttl_variance` costs 0.042 accuracy and `source_port_entropy` 0.041, so both
+carry real weight, while `fingerprint_diversity` costs 0.0005 and still contributes
+almost nothing. That fits a lab where the generators reach only a few of the 64
+TCP fingerprint buckets, and is not a defect in the feature itself.
 See [training.md](training.md) for how to retrain as more varied traffic is
 captured.
 

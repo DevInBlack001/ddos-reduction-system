@@ -331,10 +331,14 @@ cleanly on duration. Wired into `lab/campaign/ddos.sh` as session 7,
 replacing one of the three `low_and_slow` repeats (now two), since TTL
 diversity no longer depends on that scenario alone.
 
-Not yet recaptured or retrained against. The next step is running the
-campaign with all of this in place, merging the result, and re-running
-the permutation check on both models to see whether `ttl_variance` and
-`fingerprint_diversity` in particular move.
+The campaign was recaptured with all of this in place and merged (v6, 11 Dec
+2026, and the sets after it). The permutation check on the v11 set (135,309 rows, portable
+features, RandomForest at depth 10, 262 held out sessions, run 28 Dec 2026) shows what moved.
+Held out accuracy is 0.903. `ttl_variance` is now a working feature: shuffling it costs
+0.042 accuracy, level with `source_port_entropy` (0.041) and ahead of `proto_ratio` (0.040).
+`fingerprint_diversity` did not move: shuffling it costs 0.0005, so it still adds almost
+nothing, which fits the generators reaching only a few of the 64 buckets (see above).
+`rate_ratio` leads at 0.185, then `dominant_ip_ratio` (0.090) and `entropy_z` (0.086).
 
 ## Training
 
