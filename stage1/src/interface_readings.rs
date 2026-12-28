@@ -83,9 +83,10 @@ pub struct InterfaceReading {
     pub loss: f64,
 }
 
-/// The NIC's own transmit counters for an interface, as (sent, dropped).
+/// The NIC's own counters for an interface, as (packets, dropped): transmit
+/// counters for an egress interface and receive counters for an ingress one.
 /// None when the name is not a plain interface name or a counter is unreadable.
-pub fn read_nic_tx(name: &str) -> Option<(u64, u64)> {
+pub fn read_nic(name: &str, direction: Direction) -> Option<(u64, u64)> {
     if name.is_empty() || name.contains('/') || name.contains("..") {
         return None;
     }
@@ -96,12 +97,16 @@ pub fn read_nic_tx(name: &str) -> Option<(u64, u64)> {
             .parse()
             .ok()
     };
-    Some((read("tx_packets")?, read("tx_errors")? + read("tx_dropped")?))
+    let (packets, errors, dropped) = match direction {
+        Direction::Egress => ("tx_packets", "tx_errors", "tx_dropped"),
+        Direction::Ingress => ("rx_packets", "rx_errors", "rx_dropped"),
+    };
+    Some((read(packets)?, read(errors)? + read(dropped)?))
 }
 
-/// Share of packets the NIC failed to send between two readings of
-/// (sent, dropped): dropped / (sent + dropped), 0 when nothing moved.
-pub fn nic_tx_loss(previous: (u64, u64), now: (u64, u64)) -> f64 {
+/// Share of packets the NIC failed to move between two readings of
+/// (packets, dropped): dropped / (packets + dropped), 0 when nothing moved.
+pub fn nic_loss(previous: (u64, u64), now: (u64, u64)) -> f64 {
     let sent = now.0.saturating_sub(previous.0);
     let dropped = now.1.saturating_sub(previous.1);
     let total = sent + dropped;
@@ -125,13 +130,14 @@ pub struct InterfaceTracker {
 impl InterfaceTracker {
     pub fn new(stats: Vec<Arc<InterfaceStats>>) -> Self {
         let previous = stats.iter().map(|s| (s.packets(), s.loss.snapshot())).collect();
-        let previous_nic = stats.iter().map(|s| Self::nic_source(s).then(|| read_nic_tx(&s.name)).flatten()).collect();
+        let previous_nic = stats.iter().map(|s| Self::nic_source(s).then(|| read_nic(&s.name, s.direction)).flatten()).collect();
         Self { stats, previous, previous_nic, last: Instant::now() }
     }
 
-    /// Whether this interface's loss comes from the NIC's transmit counters.
+    /// Whether this interface's loss comes from the NIC's own counters, which
+    /// is the case when the backend does not measure loss itself (kernel).
     fn nic_source(s: &InterfaceStats) -> bool {
-        !s.measures_loss && s.direction == Direction::Egress
+        !s.measures_loss
     }
 
     pub fn is_empty(&self) -> bool {
@@ -159,9 +165,9 @@ impl InterfaceTracker {
             let loss = if s.measures_loss {
                 crate::loss::loss_ratio(prev_loss, loss_now)
             } else if Self::nic_source(s) {
-                let now = read_nic_tx(&s.name);
+                let now = read_nic(&s.name, s.direction);
                 let loss = match (self.previous_nic[i], now) {
-                    (Some(before), Some(after)) => nic_tx_loss(before, after),
+                    (Some(before), Some(after)) => nic_loss(before, after),
                     _ => LOSS_UNKNOWN,
                 };
                 self.previous_nic[i] = now;
@@ -258,33 +264,42 @@ mod tests {
     }
 
     #[test]
-    fn nic_transmit_loss_is_the_dropped_share_of_what_was_attempted() {
-        assert_eq!(nic_tx_loss((1000, 5), (1900, 105)), 0.1);
-        assert_eq!(nic_tx_loss((1000, 5), (1000, 5)), 0.0);
-        assert_eq!(nic_tx_loss((1000, 5), (900, 4)), 0.0);
+    fn nic_loss_is_the_dropped_share_of_what_was_attempted() {
+        assert_eq!(nic_loss((1000, 5), (1900, 105)), 0.1);
+        assert_eq!(nic_loss((1000, 5), (1000, 5)), 0.0);
+        assert_eq!(nic_loss((1000, 5), (900, 4)), 0.0);
     }
 
     #[test]
     fn a_name_that_could_leave_the_interface_directory_is_not_read() {
-        assert_eq!(read_nic_tx("../lo"), None);
-        assert_eq!(read_nic_tx("a/b"), None);
-        assert_eq!(read_nic_tx(""), None);
+        assert_eq!(read_nic("../lo", Direction::Egress), None);
+        assert_eq!(read_nic("a/b", Direction::Ingress), None);
+        assert_eq!(read_nic("", Direction::Ingress), None);
     }
 
     #[test]
-    fn a_real_interface_has_transmit_counters_and_a_missing_one_does_not() {
-        assert!(read_nic_tx("lo").is_some());
-        assert_eq!(read_nic_tx("no_such_if0"), None);
+    fn a_real_interface_has_counters_in_both_directions_and_a_missing_one_does_not() {
+        assert!(read_nic("lo", Direction::Egress).is_some());
+        assert!(read_nic("lo", Direction::Ingress).is_some());
+        assert_eq!(read_nic("no_such_if0", Direction::Egress), None);
     }
 
     #[test]
-    fn a_kernel_mode_egress_interface_reports_loss_from_the_nic_and_ingress_stays_unknown() {
+    fn a_kernel_mode_interface_reports_loss_from_the_nic_on_both_sides() {
         let egress = InterfaceStats::new("lo", Direction::Egress, false);
         let ingress = InterfaceStats::new("lo", Direction::Ingress, false);
         let mut tracker = InterfaceTracker::new(vec![egress, ingress]);
         let readings = tracker.read();
-        assert!(readings[0].loss >= 0.0 && readings[0].loss <= 1.0);
-        assert_eq!(readings[1].loss, LOSS_UNKNOWN);
+        for r in &readings {
+            assert!(r.loss >= 0.0 && r.loss <= 1.0);
+        }
+    }
+
+    #[test]
+    fn an_interface_the_nic_cannot_be_read_for_stays_unknown() {
+        let missing = InterfaceStats::new("no_such_if0", Direction::Ingress, false);
+        let mut tracker = InterfaceTracker::new(vec![missing]);
+        assert_eq!(tracker.read()[0].loss, LOSS_UNKNOWN);
     }
 
     #[test]

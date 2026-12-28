@@ -207,7 +207,7 @@ class InterfaceRowsTests(unittest.TestCase):
         self.assertEqual(by_name["enp2s0"]["peak_rate"], "40.0")
         self.assertEqual(by_name["enp2s0"]["share"], "75%")
         self.assertEqual(by_name["enp2s0"]["packets"], "400")
-        self.assertEqual(by_name["enp2s0"]["avg_loss"], "Not split by interface")
+        self.assertEqual(by_name["enp2s0"]["avg_loss"], "Not measured")
         self.assertEqual(merged[0]["avg_rate"], "40.0")
         self.assertEqual(merged[0]["peak_rate"], "50.0")
         self.assertEqual(merged[0]["interfaces"], 2)

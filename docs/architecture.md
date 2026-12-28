@@ -4,8 +4,8 @@
 
 A big picture view of the pipeline described in this document. Illustrative
 rather than authoritative on specifics: it predates the V7 map set (drawn
-as generic "Flow/Stats/Protocol/Entropy/Victims/Config" maps rather than
-the eight actual maps in [Map Sizing](#map-sizing)) and the state
+as generic "Flow/Stats/Protocol/Entropy/Victims/Config" maps, and the actual
+maps are listed in [Map Sizing](#map-sizing)) and the state
 directory move to `/var/lib/flod` (drawn as `/var/lib/ddos_stage2`, see
 [Security](security.md)). Where this diagram and the text disagree, the
 text is current.
@@ -122,7 +122,7 @@ than a measurement gap between the backends.
 
 ### Map Sizing
 
-The kernel side holds eight maps: protected hosts as a prefix trie, a second
+The kernel side holds several maps: protected hosts as a prefix trie, a second
 trie of addresses excluded from it, per host counters, a per host per source
 histogram, a flow table, and, since V7, a per host per source port histogram,
 a per host per TTL histogram, and a per host per TCP fingerprint bucket
@@ -136,7 +136,7 @@ toolchain cannot be rebuilt at all.
 The three V7 maps take no such flag. Port space is 16 bit and TTL space is 8
 bit regardless of how many addresses or packets a flood uses, so unlike the
 source histogram, neither can be filled by an attacker spreading across more
-addresses; 65,536 and 256 are the whole space, not a budget. The fingerprint
+addresses; 65,536 and 256 bound the whole space of values. The fingerprint
 histogram is smaller still, a small fixed table of option orderings and
 window size ranges rather than a hash of arbitrary bytes.
 
@@ -193,6 +193,7 @@ described in [detection.md](detection.md). The programs only accumulate:
 | `PORT_HIST` | V7: per host, per source port counts, source port entropy | 262144 | `--max-port-entries` |
 | `TTL_HIST` | V7: per host, per TTL / hop limit counts, TTL variance | 256 per protected host | `--max-protected-hosts` |
 | `FINGERPRINT_HIST` | V7: per host, per TCP SYN fingerprint bucket counts | 64 per protected host | `--max-protected-hosts` |
+| `IFACE_IN`, `IFACE_OUT` | V15: packets per ingress and egress interface, keyed by interface index | 32 each | fixed |
 
 One host can use at most 65,536 port entries, 256 TTL entries and 64
 fingerprint entries, so these maps do not grow with the number of addresses a
@@ -208,8 +209,8 @@ on the wire.
 `SOURCES` and `FLOWS` are bounded for the same reason the user space flow map
 is: their keys come from packet headers, so a randomized source flood would
 otherwise try to allocate an entry per packet. The bound is a defence against
-unbounded allocation, not a claim about how much traffic is normal, which is
-why raising it is a flag rather than a rebuild.
+unbounded allocation. It makes no claim about how much traffic is normal, which
+is why raising it takes a flag and no rebuild.
 
 **Source counting past the bound (V13).** Sources are counted exactly while
 `SOURCES` has room. A source that finds it full goes to a Count-Min Sketch whose
@@ -357,11 +358,14 @@ into them directly. The kernel programs bump `IFACE_IN` and `IFACE_OUT`, keyed b
 interface index, and the drain reads them. About once a second the analysis loop
 sends the readings to Stage 2 as an interface report (see
 [IPC](ipc.md#v15-the-interface-report)), which the Interfaces page shows beside the
-merged reading. The kernel backend reports loss as unknown per interface, because
-the kernel counts drops for the capture as a whole. The merged ingress row shows
-that whole-capture loss ratio on both backends. On libpcap each interface also has
-its own figure, and a side's merged loss is the rate weighted combination of them
-when every interface on the side reports one; otherwise it is shown as not measured.
+merged reading. Each interface carries its own receive loss. On libpcap it comes
+from the capture's own drop counters. On the kernel backend, which has no per
+interface drop count, the sensor reads the NIC's counters (errors and drops
+against packets moved, receive for ingress and transmit for egress) in
+`/sys/class/net`. The merged ingress row shows the whole-capture loss ratio the
+detection works with, on both backends. A side's merged loss is otherwise the
+rate weighted combination of its interfaces' figures, and reads as not measured
+when a counter cannot be read.
 
 ## Egress Measurement
 
@@ -395,8 +399,8 @@ Egress capture is optional. Without it the egress fields report as unavailable
 rather than as a zero drop rate, since an actual zero is a meaningful reading.
 
 The dashboard's traffic flow view draws directly on this: blocked flows are
-rendered stopping short of the protected host, dropped at the gateway,
-rather than fading out or continuing on as if nothing happened.
+rendered stopping short of the protected host, dropped at the gateway.
+They do not fade out or continue on as if nothing happened.
 
 ![The dashboard's Traffic view during an active block, showing normal, rate-limited, and blocked flows, the blocked ones stopping at the gateway](images/dashboard-traffic-flow.png)
 
@@ -438,6 +442,10 @@ stage1/src/
   entropy.rs       Shannon source entropy
   ipc.rs           feature vector wire format
   persistence.rs   baseline save and restore
+  interface_readings.rs  per interface counters, sent to Stage 2 once a second
+  kernel.rs        kernel (eBPF) backend: loads and drains the maps
+  sketch.rs        bounded source counting behind the exact table
+  loss.rs          receive path loss, shared by capture and analysis
 
 stage2/
   stage2.py        entrypoint and app assembly
@@ -447,6 +455,8 @@ stage2/
   firewall_*.py    one backend each (nft, ipset and iptables, firewalld, xdp), the
                    shared base, the CLI and the live self test
   api.py           dashboard state and history routes
+  interface_readings.py  per interface readings for the Interfaces page
+  system_sampler.py  service load, packet rates and receive loss, sampled for reports
   auth.py          login, sessions, request gating
   users.py         account management
   db.py            SQLite audit writers
@@ -476,15 +486,15 @@ scripts/
   lib-toolchain.sh LLVM and bpf-linker detection, sourced by the others
 ```
 
-`scripts/run.sh` is for development and demonstrations, not deployment. It
+`scripts/run.sh` is for development and demonstrations only. It
 starts Stage 1 out of the build directory, optionally alongside Stage 2, and
 asks for every value it needs. Stage 2 is
 optional because Stage 1 retries the IPC socket and keeps analysing without it,
 which is what a run for calibration or a backend comparison wants. Deployment
 is `install.sh` and systemd.
 
-This layout is the source tree, not where a deployed Stage 2 actually runs
-from. `install.sh` copies its code and virtual environment into
+This layout is the source tree. A deployed Stage 2 runs from a copy:
+`install.sh` copies its code and virtual environment into
 `/opt/flod/stage2`, root owned, and points mutable state, the database,
 JSON config, trained models, at `/var/lib/flod`, since Stage 2 runs as
 root and must not execute anything from a directory the checkout's owner

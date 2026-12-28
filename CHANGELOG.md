@@ -50,9 +50,10 @@ minor bump adds a feature, milestones are numbered separately from tags.
   the merged ingress and egress rows), beside the existing incident content. Latency
   p95 shows "Insufficient samples" when a summary had fewer than 20 windows, and a
   stale p95 is cleared when an interval has none.
-- Kernel backend egress loss: the sensor reads each egress interface's NIC transmit
-  counters (sent, errors and drops) and reports the dropped share, so per interface
-  and merged egress loss is no longer unknown in kernel mode.
+- Kernel backend per interface loss: the sensor reads each interface's NIC counters
+  (receive for ingress, transmit for egress: packets, errors and drops) and reports
+  the dropped share, so per interface loss, and merged egress loss, is no longer
+  unknown in kernel mode.
 - The sensor's `Interface readings` log line carries cumulative packets and loss per
   interface.
 - `scripts/validate_v15_counts.sh` and its Lab Control entry: the sensor's per

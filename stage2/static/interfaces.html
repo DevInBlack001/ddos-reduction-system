@@ -183,7 +183,7 @@
             let html = '';
             data.interfaces.forEach(u => {
                 const side = u.direction === 'ingress' ? 'Ingress' : 'Egress';
-                const loss = u.loss === null ? 'Not split by interface (kernel mode)' : (u.loss * 100).toFixed(1) + '%';
+                const loss = u.loss === null ? 'Not measured' : (u.loss * 100).toFixed(1) + '%';
                 html += `<tr>
                     <td style="font-weight: 600;">${FlodSafe.escapeHtml(u.name)}</td>
                     <td>${side}</td>

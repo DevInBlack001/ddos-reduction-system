@@ -214,8 +214,8 @@ def _interface_rows(since, until, capture_loss=None):
                 "peak_rate": f"{max(acc['rates']):,.1f}",
                 "share": f"{(avg / side_avg[direction] * 100) if side_avg[direction] > 0 else 0:.0f}%",
                 "packets": _fmt_int(acc["total"]),
-                "avg_loss": _pct(sum(losses) / len(losses)) if losses else "Not split by interface",
-                "peak_loss": _pct(max(losses)) if losses else "Not split by interface",
+                "avg_loss": _pct(sum(losses) / len(losses)) if losses else "Not measured",
+                "peak_loss": _pct(max(losses)) if losses else "Not measured",
             })
 
     merged = []

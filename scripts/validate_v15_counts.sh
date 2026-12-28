@@ -16,7 +16,7 @@
 # Checks, each PASS or FAIL:
 #   1. Kernel backend: ingress and each egress interface count within 10% of the NIC.
 #   2. libpcap backend: the same.
-#   3. Kernel backend: egress loss comes from the NIC transmit counters
+#   3. Kernel backend: the ingress and egress loss comes from the NIC counters
 #      (reported, under 1%).
 #   4. libpcap backend: egress loss is reported and under 1%.
 #   5. libpcap with the small buffer: the reported ingress loss is above 5%.
@@ -163,8 +163,8 @@ check "$(within kernel)"
 result "Kernel backend: the ingress and both egress counts are within 10% of the NIC counters" "$?"
 check "$(within pcap)"
 result "libpcap backend: the ingress and both egress counts are within 10% of the NIC counters" "$?"
-check "r['kernel'] and all(r['kernel'][i]['loss'] is not None and r['kernel'][i]['loss'] < 0.01 for i in ('$EGRESS1_IFACE', '$EGRESS2_IFACE'))"
-result "Kernel backend: egress loss is reported from the NIC transmit counters and is under 1%" "$?"
+check "r['kernel'] and all(r['kernel'][i]['loss'] is not None and r['kernel'][i]['loss'] < 0.01 for i in ('$INGRESS_IFACE', '$EGRESS1_IFACE', '$EGRESS2_IFACE'))"
+result "Kernel backend: loss is reported from the NIC counters on every interface and is under 1%" "$?"
 check "r['pcap'] and all(r['pcap'][i]['loss'] is not None and r['pcap'][i]['loss'] < 0.01 for i in ('$EGRESS1_IFACE', '$EGRESS2_IFACE'))"
 result "libpcap backend: egress loss is reported and is under 1%" "$?"
 check "r['small'] and r['small']['$INGRESS_IFACE']['loss'] is not None and r['small']['$INGRESS_IFACE']['loss'] > 0.05"
