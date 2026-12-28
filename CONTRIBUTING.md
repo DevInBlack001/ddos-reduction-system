@@ -11,7 +11,7 @@ vulnerability. Security issues do not go in the public issue tracker.
 
 This is a personal, open source project with a defined roadmap, not an
 open-ended platform.
-The versions listed in the README describe what is planned and roughly in what
+[docs/roadmap.md](docs/roadmap.md) describes what is planned and roughly in what
 order. A change that fits somewhere on that roadmap is far more likely to be
 merged than one that adds a new direction.
 
@@ -23,12 +23,12 @@ gets declined.
 
 In rough order of value:
 
-1. **Bug reports with reproduction steps.** Especially anything involving real
-   traffic, since the test environment is a small virtual lab and cannot cover
-   every network shape.
-2. **Fixes for the known gaps.** The README roadmap and the open issues list
-   what is already known to be missing. Detection tuning on networks beyond the
-   simulated lab environment is the area with the most room.
+1. **Bug reports with reproduction steps.** Especially anything involving
+   traffic on a network the project has not been tested on, since the test
+   environment is a small simulated lab and cannot cover every network shape.
+2. **Fixes for the known gaps.** [docs/known-gaps.md](docs/known-gaps.md) and the
+   open issues list what is already known to be missing. Detection tuning on
+   networks beyond the simulated lab environment is the area with the most room.
 3. **Portability.** The project is developed on Linux with systemd and a host
    firewall (nftables, iptables, ipset, firewalld or ufw). Reports from other
    distributions, kernels, firewalls, or init systems are welcome.
@@ -161,7 +161,7 @@ report text describe what happened, not how the code is arranged internally.
 Standard `rustfmt` layout. Prefer returning errors over panicking anywhere in
 the capture or analysis path; a malformed packet must never take down the
 sensor. Anything keyed by data an attacker controls needs an explicit bound,
-in the way `MAX_TRACKED_FLOWS` bounds the flow map.
+in the way `DEFAULT_MAX_TRACKED_FLOWS` bounds the flow map in `state.rs`.
 
 ### Python
 
@@ -216,13 +216,20 @@ them, say in the pull request what you tested and how:
 ## Project Layout
 
 ```
+stage1-common/       types crossing the kernel boundary (no_std, repr(C))
+stage1-ebpf/         XDP and TC programs, built on nightly
 stage1/src/          Rust sensor
   capture.rs         pcap capture and header parsing
-  analysis.rs        windowing, the three layer pipeline, IPC send
+  kernel.rs          kernel (eBPF) capture backend, loads and drains the maps
+  analysis.rs        the analysis thread: windowing, three layers, IPC send
+  state.rs           analysis configuration and per target running state
+  sketch.rs          bounded source counting (Count-Min Sketch behind an exact map)
+  loss.rs            receive path loss, shared by capture and analysis
   entropy.rs         Shannon source IP entropy
   ewma.rs            exponentially weighted rate
   welford.rs         online mean and variance
   persistence.rs     baseline save and restore
+  interface_readings.rs  per interface readings for the dashboard
   ipc.rs             feature vector wire format
   main.rs            argument parsing and thread startup
 

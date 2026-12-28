@@ -543,7 +543,9 @@ unverified guess, and worse, gives anyone who can shape traffic that gets
 flagged a way to influence what the model later learns is acceptable.
 
 Every window the Isolation Forest flags is appended to
-`stage2/anomalous_capture.csv`, created on the first flagged window. Its
+`anomalous_capture.csv` in the state directory, created on the first flagged
+window. The state directory is `stage2/` in a checkout and `/var/lib/flod` in a
+production install, and `FLOD_STATE_DIR` overrides both. Its
 first thirteen columns are in the exact order `training.csv` uses:
 
 ```
@@ -579,14 +581,14 @@ call them the same thing a person would. This automates the easy majority
 of that review while leaving the same manual path above for whatever it
 cannot confidently resolve.
 
-Three capture files feed it. `stage2/pretraining_capture.csv` holds
+Three capture files feed it, all in the state directory. `pretraining_capture.csv` holds
 windows captured before any RandomForest model existed at all, the
 cold-start case: no model ran at capture time, so there is no verdict to
-reconsider, only the thirteen base feature columns. `stage2/anomalous_capture.csv`
+reconsider, only the thirteen base feature columns. `anomalous_capture.csv`
 is the same file [Reviewing Anomalous Traffic](#reviewing-anomalous-traffic)
 above describes, reused here rather than duplicated, with its three
 context columns (`victim_ip`, `if_score`, `rf_verdict`) carried along but
-never written into the staged output. `stage2/ddos_capture.csv` holds
+never written into the staged output. `ddos_capture.csv` holds
 windows the RandomForest already confidently calls DDoS, the same
 thirteen base columns as `pretraining_capture.csv`, no context columns
 since there is no Isolation Forest verdict attached to a DDoS window.
@@ -597,7 +599,7 @@ service, so a stuck or slow run cannot affect classification or
 enforcement. On each run it re-scores every eligible row in all three
 files against the RandomForest and a second, independently trained model
 (see [The Second Model](#the-second-model) below), and stages a row into
-`stage2/auto_labeled_capture.csv` only when:
+`auto_labeled_capture.csv` (state directory) only when:
 
 - Both models pick the same class.
 - Both are confident in it, at or above `AUTO_LABEL_CONFIDENCE_THRESHOLD`.
@@ -618,7 +620,7 @@ does not clear all three conditions is left exactly where it is, for the
 next run or for a human, the same as an unresolved row already works
 today.
 
-Staged rows land in `stage2/auto_labeled_capture.csv`, not directly in
+Staged rows land in `auto_labeled_capture.csv`, not directly in
 `training.csv`. The columns match `training.csv`'s own order, the same
 thirteen columns [Reviewing Anomalous Traffic](#reviewing-anomalous-traffic)
 above lists. Merge it in the same way a manually reviewed row is merged
@@ -627,7 +629,7 @@ Label](#more-than-one-session-per-label): staged rows are not
 automatically part of the training set, an operator still decides when to
 fold them in.
 
-**A third file, `stage2/ddos_capture.csv`, is how DDoS gets in.**
+**A third file, `ddos_capture.csv`, is how DDoS gets in.**
 `anomalous_capture.csv` is only ever written when the Isolation Forest
 is consulted, which only happens when the RandomForest already called
 the window Normal or Flash Crowd; a window it calls DDoS never reaches
@@ -684,7 +686,7 @@ what is displayed. Merge and Discard still apply to every staged row.
 
 A run against the lab gateway's captured data auto-labeled 32,597 rows on
 its first unattended pass, agreement and confidence both satisfied. Cross
-referencing the labeled rows against `training_data.csv` found that 32,595
+referencing the labeled rows against the training set found that 32,595
 of them carried `entropy`, `proto_ratio`, `dominant_ip_ratio`,
 `source_port_entropy`, `ttl_variance`, and `fingerprint_diversity` all
 exactly `0.0`, a zero-traffic window rather than a real observation of

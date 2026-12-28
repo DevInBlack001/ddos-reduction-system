@@ -257,6 +257,21 @@ calibration, or the run itself) is not separated. The senders are also easy to
 see by eye: the Traffic page draws a heat map of the busiest senders against the
 protected servers they reached.
 
+## More Than One Door
+
+A gateway can have several network cards facing the outside, for example one per
+network or one per internet provider. Traffic for the protected hosts then arrives
+through more than one door. FLOD watches every door at the same moment and adds
+what comes through them into one picture per protected host, because a flood
+split across two doors is still one flood and each door alone might look calm.
+
+Each door also keeps its own small tally: how many packets per second came
+through it, and whether it is a door in or a door out. The dashboard shows those
+tallies as separate rows, then the combined reading. The combined reading is the
+one the detector uses. The per door rows are there so an operator can see which
+door a flood is using. In the field table at the end, the report that carries the
+tallies is a second kind of message, listed in the IPC document.
+
 ## Protocols
 
 Every packet is carried by one underlying network protocol. TCP is what most

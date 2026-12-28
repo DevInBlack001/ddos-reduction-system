@@ -142,6 +142,7 @@ which also shows active blocks and rate limits as they stand:
 | `dominant_ip_ratio_extreme_threshold` | 0.75 | Above this, forced to attack regardless of entropy |
 | `block_rate_floor_pps` | 300.0 | Absolute floor under the block threshold |
 | `block_rate_ceiling_multiplier` | 20.0 | Ceiling over the block threshold as a multiple of the victim's calm rate (the smoothed rate of its Normal windows), so an attack learned into the baseline cannot lift the bar above every source. 0 uses only the fixed ceiling |
+| `block_rate_source_multiplier` | 10.0 | Ceiling over the block bar that follows the victim's busiest source in Normal windows, so crowd traffic cannot lift the bar above real attack sources. 0 turns it off |
 | `block_bar_max_rise_ratio` | 1.0 | Most the block bar may rise in one window while the sensor has the target flagged (a factor; 1.0 holds it, it falls at once, and a calm target follows the learned bar freely). A baseline that accepts a flood after a long run of flagged windows would otherwise lift the bar above every source. Values near 1000 switch it off |
 | `block_rate_ceiling_pps` | 1000.0 | Fixed ceiling, used until a victim has a calm rate and when the multiplier is 0 |
 | `calm_rate_weight` | 0.02 | Weight of each Normal window in the calm rate |
@@ -152,6 +153,10 @@ which also shows active blocks and rate limits as they stand:
 | `block_duration_seconds` | 3600 | Block lifetime |
 | `ratelimit_duration_seconds` | 3600 | Throttle lifetime |
 | `ratelimit_hashlimit_pps` | 50 | The enforced packets per second cap |
+| `victim_limit_windows` | 3 | Consecutive DDoS windows with no source blocked before the victim limit applies. 0 turns it off |
+| `victim_limit_multiplier` | 5.0 | Victim limit as a multiple of the victim's calm rate |
+| `victim_limit_floor_pps` | 500.0 | Floor under the victim limit |
+| `victim_limit_duration_seconds` | 120 | How long the victim limit stays in force |
 
 The two floors stop a near idle host producing an absurdly low bar. A host
 normally receiving two packets per second would otherwise have a learned

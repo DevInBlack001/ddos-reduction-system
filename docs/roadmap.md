@@ -235,9 +235,16 @@ poisoning happens before the hash. Each milestone adds its own
   test on the gateway on 27 Dec 2026, and
   `scripts/validate_firewall_backends.sh` compares them under the same flood
   (six setups passed on 27 and 28 Dec 2026). Released in 2.10.0.
-- **V15, multi interface aggregation.** Aggregates traffic statistics
-  across several parallel ingress uplinks. Blocked on a multi-uplink
-  topology to validate against.
+- **V15, multi interface aggregation.** Captures several ingress interfaces
+  at once and merges them into one window per protected host, with each
+  interface keeping its own reading beside the merged one. Built on branch
+  `v15` in three releases. Release 1: capture on several ingress and egress
+  interfaces on both backends, the per interface report on the wire
+  (`docs/ipc.md`), the Interfaces page and `scripts/validate_v15_interfaces.sh`,
+  against a third lab network (`lab3`). Release 2: per interface anomaly flags
+  as an early warning. Release 3: several egress interfaces measured
+  separately, which needs a second victim network. Release 1 is built and
+  deployed to the gateway; validation is running.
 - **V16, connection and flow state pressure detection.** Tracks flow state
   and duration to catch low-rate, distributed connection/flow exhaustion
   that volume-only features miss. Two parts: capture backend and wire

@@ -28,7 +28,7 @@ cd stage1
 cargo test
 ```
 
-105 tests across the online variance accumulator, receive path loss, the smoothed rate, entropy,
+132 tests across the online variance accumulator, receive path loss, the smoothed rate, entropy,
 IPC serialisation, baseline persistence, victim target and exclusion
 matching, the kernel backend's address
 handling, the analysis loop, and the relative rate sigma floor
@@ -56,7 +56,7 @@ cd stage2
 python3 -m unittest discover -s tests -t tests -q
 ```
 
-921 tests across the model registry, retrain trigger and training merge ledger
+1148 tests across the model registry, retrain trigger and training merge ledger
 (`test_model_registry.py`, `test_training_ledger.py`), storage, configuration, request models, the database schema,
 the audit writers, enforcement, authentication, the three capture CSV writers
 (Anomalous, cold start, and DDoS), the Auto Label review queue and its paging,
@@ -91,7 +91,9 @@ of it needs a run in the simulated lab environment to count as verified.
 Written against the standard library's `unittest`. Keep it that way: the suite
 runs anywhere the service runs, with no extra dependency to install.
 
-`httpx` is absent, so `fastapi.testclient` is unavailable. The auth routes are
+`httpx` is not a runtime dependency. `stage2/requirements-dev.txt` pins it, and
+without it `fastapi.testclient` is unavailable, so `test_security_headers.py`
+skips. The auth routes are
 plain functions and are called directly with a stand in request object, and the
 async middleware is driven through a small helper.
 

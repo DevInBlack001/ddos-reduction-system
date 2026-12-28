@@ -6,6 +6,29 @@ Notable changes to the FLOD System, starting from this file's introduction at
 in this repository's own contribution conventions: a patch bump is a fix, a
 minor bump adds a feature, milestones are numbered separately from tags.
 
+## Unreleased
+
+### Added
+
+- Capture on several ingress interfaces at once, on both backends. `--interface`
+  and `--egress-interface` repeat or take a comma list, and `install.sh` accepts
+  the same. One capture thread per interface (libpcap) or one XDP attach per
+  interface (kernel) feeds one merged window per protected host, so detection is
+  unchanged.
+- Per interface readings: packets, rate and (libpcap) loss for every ingress and
+  egress interface, sent as a second frame type (`FLOU`, version 1) on the sensor
+  socket, and served by `GET /api/interface-readings`. The Interfaces page shows
+  each interface with its role and share beside the merged reading.
+- `IFACE_IN` and `IFACE_OUT` eBPF maps that count packets per interface index.
+- A third lab network, `lab3`, with a second crowd link, 96 source addresses and
+  policy routing, set up by `scripts/prepare_benchmark_lab.sh`.
+- `scripts/validate_v15_interfaces.sh` and its Lab Control entry.
+- `scripts/README.md`, a description of every script.
+
+### Changed
+
+- `traffic-gen/README.md` lists all fifteen scenarios and the scripts that run them.
+
 ## 2.10.1, 2026-12-28
 
 ### Fixed

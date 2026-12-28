@@ -5,9 +5,10 @@ See [Roadmap](roadmap.md) for planned milestones and
 closed. Ordered easiest and most self-contained first, hardest and most
 resource-dependent last.
 
-**Order of work.** Gaps that no milestone owns are addressed before V13. The
-only gap tied to a milestone is distributed low rate flow state pressure (V16);
-it is done in that milestone's time. Every other gap is addressed before V13.
+**Order of work.** The only gap tied to a milestone is distributed low rate flow
+state pressure (V16), which waits for that milestone. Every other gap below is
+open with no milestone assigned, and is fixed and validated on the simulated lab
+environment before it is closed.
 
 **The libpcap backend keeps its exact source table per protected host and the kernel
 backend one table for all of them.** The same `--max-sources` therefore fills at

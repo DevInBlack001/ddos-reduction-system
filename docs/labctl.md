@@ -92,6 +92,17 @@ A script can report progress by printing a line like this:
 
 The run page shows it as a bar.
 
+## Tests
+
+The labctl suite is pytest, pinned in `labctl/requirements.txt`, and is separate
+from `scripts/test.sh`. After `scripts/labctl.sh` has created the venv:
+
+```bash
+labctl/.venv/bin/python -m pytest labctl/tests
+```
+
+It runs 166 tests.
+
 ## Safety
 
 - The server listens on 127.0.0.1 only and checks the token on every request.

@@ -105,7 +105,7 @@ sudo systemctl enable --now ddos-stage1
 ```
 
 For several ingress interfaces, give a comma list: `--interface <IFACE1>,<IFACE2>`.
-The egress option takes the same form.
+The egress option takes the same form: `--egress-interface <IFACE1>,<IFACE2>`.
 
 The installer builds Stage 1, then copies Stage 2's code and virtual
 environment into `/opt/flod/stage2` (root owned) and sets up the
@@ -124,9 +124,10 @@ retrain timer replaces them with models trained on your own traffic.
 `scripts/fetch_models.sh` runs the download on its own.
 
 The data they were trained on is published too. The training set is
-[`lab/training_data_merged_v9_20261225.csv`](lab/training_data_merged_v9_20261225.csv)
+[`lab/training_data_merged_v11_20261228.csv`](lab/training_data_merged_v11_20261228.csv)
 in this repository, and the other lab datasets and packet captures are in the
-[`lab-datasets-20261225` release](https://github.com/DevInBlack001/ddos-reduction-system/releases/tag/lab-datasets-20261225).
+[`lab-datasets-20261228` release](https://github.com/DevInBlack001/ddos-reduction-system/releases/tag/lab-datasets-20261228)
+and the earlier `lab-datasets-*` releases.
 Both releases link to each other, and [Training](docs/training.md) describes the
 columns and labels.
 
@@ -231,7 +232,7 @@ been through the adversarial testing a production security product needs.
 Deploy it on a lab network or somewhere you can afford to have it be wrong.
 
 The dashboard has three selectable design families and operator-defined
-playbooks as of V10; see the [roadmap](docs/roadmap.md#completed).
+playbooks as of V10; see the [roadmap](docs/roadmap.md#done).
 
 
 ## Licence

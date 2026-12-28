@@ -342,6 +342,24 @@ by the sketch and their entropy is estimated, so the reading stays close to the
 exact one (see `scripts/validate_v13_sketch.sh`). An informational line is
 logged when the table is full, and `--max-sources` buys more exact counts.
 
+## Several Capture Interfaces (V15)
+
+`--interface` and `--egress-interface` each take a list. With the libpcap backend
+the sensor starts one capture thread per interface, all feeding the same channel
+into the analysis loop, so the windows, the entropy and the loss monitor see one
+merged stream. With the kernel backend XDP attaches to every ingress interface and
+TC to every egress interface, and all programs update the same per CPU maps.
+Interfaces cannot repeat or sit on both sides.
+
+Detection runs on the merged window only. Alongside it each interface keeps its
+own counters (`interface_readings.rs`). The libpcap threads count packets and loss
+into them directly. The kernel programs bump `IFACE_IN` and `IFACE_OUT`, keyed by
+interface index, and the drain reads them. About once a second the analysis loop
+sends the readings to Stage 2 as an interface report (see
+[IPC](ipc.md#v15-the-interface-report)), which the Interfaces page shows beside the
+merged reading. The kernel backend reports loss as unknown per interface, because
+the kernel counts drops for the capture as a whole.
+
 ## Egress Measurement
 
 Before this existed, "did mitigation work?" could only be inferred. The gateway

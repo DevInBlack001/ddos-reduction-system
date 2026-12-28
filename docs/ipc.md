@@ -55,6 +55,33 @@ The payload offsets below start at the first byte after this header.
 
 Python unpacks it with `struct.unpack('<24d16s16s', data)`.
 
+## V15: The Interface Report
+
+When the sensor captures several interfaces, it sends a second kind of frame on
+the same socket about once a second: one reading per capture interface, so the
+dashboard can show each interface beside the merged window. It does not change
+the feature vector, and detection never reads it.
+
+The frame header is the same 8 bytes, with the marker `FLOU`, its own version (1)
+and the payload length. Stage 2 tells the two frame types apart by the marker. The
+payload is a whole number of 48 byte records (at most 64), little endian:
+
+| Offset | Size | Field | Description |
+|-|-|-|-|
+| 0 | 16 | `name` | Interface name, zero padded |
+| 16 | 1 | `direction` | `0` ingress, `1` egress |
+| 17 | 7 | padding | Zero |
+| 24 | 8 | `packets` | Cumulative packets seen on this interface, `u64` |
+| 32 | 8 | `rate` | Packets per second since the previous report |
+| 40 | 8 | `loss_ratio` | Share lost on the receive path, or `-1.0` when the backend cannot measure loss per interface (the kernel backend) |
+
+Python unpacks a record with `struct.unpack('<16sB7xQdd', data)`. A report with a
+wrong version, a length that is not a whole number of records, or more than 64
+records closes the connection with a log line, the same as a bad window frame. The
+dashboard reads the latest report from `GET /api/interface-readings`, which adds
+each interface's share of its side's rate and the merged totals, and marks the
+readings stale after 5 seconds without a report.
+
 ## V7: The Warm-up Flag
 
 Stage 1 sends a `FeatureVector` on every warm-up window too, not just once

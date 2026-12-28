@@ -217,7 +217,7 @@ ceilings.
 | `--entropy-sigma-ceiling` | 0.15 |
 | `--rate-sigma-floor` | 50.0 |
 | `--rate-sigma-floor-ratio` | 0.24 |
-| `--rate-sigma-ceiling-ratio` | 0.2 |
+| `--rate-sigma-ceiling-ratio` | 0.4 |
 | `--rate-sigma-ceiling-floor` | 10000.0 |
 
 Without a floor the boundary collapses onto the mean. Entropy is normalized to
