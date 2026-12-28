@@ -383,8 +383,8 @@ _TEMPLATE_SOURCE = r"""
       <span class="mono">{{ r.share }}</span><span class="mono">{{ r.packets }}</span><span class="muted">{{ r.loss }}</span>
       {% endfor %}
       {% for m in ctx.interface_merged %}
-      <span><strong>Merged</strong></span><span><strong>{{ m.side }}</strong></span><span class="mono"><strong>{{ m.rate }}</strong></span>
-      <span>&nbsp;</span><span class="mono"><strong>{{ m.packets }}</strong></span><span class="muted">{{ m.interfaces }} interface{% if m.interfaces != 1 %}s{% endif %}</span>
+      <span><strong>Merged ({{ m.interfaces }})</strong></span><span><strong>{{ m.side }}</strong></span><span class="mono"><strong>{{ m.rate }}</strong></span>
+      <span>&nbsp;</span><span class="mono"><strong>{{ m.packets }}</strong></span><span class="muted">{{ m.loss }}</span>
       {% endfor %}
     </div>
     {% else %}

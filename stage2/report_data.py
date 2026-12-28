@@ -158,6 +158,7 @@ def _interface_rows():
         "interfaces": m["interfaces"],
         "rate": f"{m['rate']:,.1f}",
         "packets": _fmt_int(m["packets"]),
+        "loss": "Not measured" if m["loss"] is None else f"{m['loss'] * 100:.2f}%",
     } for side, m in snap["merged"].items() if m["interfaces"]]
     return rows, merged
 

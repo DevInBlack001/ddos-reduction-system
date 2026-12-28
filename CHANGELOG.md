@@ -48,6 +48,9 @@ minor bump adds a feature, milestones are numbered separately from tags.
   Capture interfaces (every interface with its side, rate, share, packets seen and
   receive loss, then the merged ingress and egress rows, as of generation time),
   beside the existing incident content.
+- The merged ingress and egress rows on the Interfaces page and in the report show a
+  receive loss value: the whole-capture loss ratio for ingress on both backends, and
+  on libpcap the rate weighted combination of the per interface figures.
 - `system_samples` table and `system_sampler.py`: one sample every 30 seconds
   (`FLOD_SYSTEM_SAMPLE_INTERVAL_SECS`, 0 turns it off) read from `/proc` and live
   state, pruned with the log retention.

@@ -358,7 +358,10 @@ interface index, and the drain reads them. About once a second the analysis loop
 sends the readings to Stage 2 as an interface report (see
 [IPC](ipc.md#v15-the-interface-report)), which the Interfaces page shows beside the
 merged reading. The kernel backend reports loss as unknown per interface, because
-the kernel counts drops for the capture as a whole.
+the kernel counts drops for the capture as a whole. The merged ingress row shows
+that whole-capture loss ratio on both backends. On libpcap each interface also has
+its own figure, and a side's merged loss is the rate weighted combination of them
+when every interface on the side reports one; otherwise it is shown as not measured.
 
 ## Egress Measurement
 

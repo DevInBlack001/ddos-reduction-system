@@ -63,6 +63,23 @@ def store(readings, now=None):
     state.interface_readings_updated = time.time() if now is None else now
 
 
+def _merged_loss(side, side_readings, total_rate):
+    """Receive loss for one side's merged reading, or None when unknown.
+
+    Ingress uses the loss ratio of the merged window the detection works on,
+    which both capture backends measure. Otherwise the per interface figures
+    are combined, weighted by rate, when every interface on the side has one."""
+    if side == "ingress":
+        loss = state.last_metrics.get("loss_ratio")
+        if isinstance(loss, (int, float)) and loss >= 0:
+            return float(loss)
+    if not side_readings or any(r["loss"] is None for r in side_readings):
+        return None
+    if total_rate <= 0:
+        return 0.0
+    return sum(r["loss"] * r["rate"] for r in side_readings) / total_rate
+
+
 def merge_reported(ingress, egress, snap):
     """The configured interface lists plus every interface the sensor reports
     on, so an interface given to the sensor by a flag outside the unit file is
@@ -95,6 +112,7 @@ def snapshot(now=None):
             "interfaces": len(side_readings),
             "rate": total_rate,
             "packets": total_packets,
+            "loss": _merged_loss(side, side_readings, total_rate),
         }
     readings.sort(key=lambda r: (r["direction"] != "ingress", r["name"]))
     return {

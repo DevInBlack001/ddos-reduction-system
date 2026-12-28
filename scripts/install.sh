@@ -246,7 +246,7 @@ if [[ -t 0 ]]; then
         INTERFACE="$input_iface"
     fi
 
-    echo -ne "${YELLOW}[INPUT]${NC} Enter the egress interface, to enable the drop ratio / mitigation effectiveness measurement (blank for none) [default: ${EGRESS_INTERFACE:-none}]: "
+    echo -ne "${YELLOW}[INPUT]${NC} Enter the egress interface(s), comma separated for several, to enable the drop ratio / mitigation effectiveness measurement (blank for none) [default: ${EGRESS_INTERFACE:-none}]: "
     read -r input_egress
     if [[ -n "$input_egress" ]]; then
         if [[ "$input_egress" == "none" ]]; then

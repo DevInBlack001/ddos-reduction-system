@@ -197,12 +197,12 @@
                 const m = data.merged[side];
                 if (!m || m.interfaces === 0) return;
                 html += `<tr style="font-weight: 600; border-top: 1px solid var(--border-subtle, #333);">
-                    <td>Merged ${side}</td>
+                    <td>Merged ${side} (${m.interfaces})</td>
                     <td>${side === 'ingress' ? 'Ingress' : 'Egress'}</td>
                     <td>${formatRate(m.rate)}</td>
                     <td>100%</td>
                     <td>${Number(m.packets).toLocaleString()}</td>
-                    <td>${m.interfaces} interface${m.interfaces === 1 ? '' : 's'}</td>
+                    <td>${m.loss === null || m.loss === undefined ? 'Not measured' : (m.loss * 100).toFixed(2) + '%'}</td>
                 </tr>`;
             });
             body.innerHTML = html;

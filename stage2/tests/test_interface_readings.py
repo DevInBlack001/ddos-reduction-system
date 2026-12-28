@@ -102,8 +102,8 @@ class SnapshotTests(unittest.TestCase):
         interface_readings.store(interface_readings.parse_report(
             record("enp2s0", 0, 100, 300.0, 0.0) + record("enp8s0", 0, 50, 100.0, 0.0)), now=100.0)
         merged = interface_readings.snapshot(now=100.5)["merged"]
-        self.assertEqual(merged["ingress"], {"interfaces": 2, "rate": 400.0, "packets": 150})
-        self.assertEqual(merged["egress"], {"interfaces": 0, "rate": 0.0, "packets": 0})
+        self.assertEqual(merged["ingress"], {"interfaces": 2, "rate": 400.0, "packets": 150, "loss": 0.0})
+        self.assertEqual(merged["egress"], {"interfaces": 0, "rate": 0.0, "packets": 0, "loss": None})
 
     def test_a_side_with_no_traffic_gives_every_interface_a_zero_share(self):
         interface_readings.store(interface_readings.parse_report(record("enp2s0", 0, 0, 0.0, 0.0)), now=100.0)
@@ -123,6 +123,33 @@ class SnapshotTests(unittest.TestCase):
         interface_readings.store(interface_readings.parse_report(
             record("enp3s0", 1, 1, 1.0, 0.0) + record("enp2s0", 0, 1, 1.0, 0.0)), now=100.0)
         self.assertEqual([r["name"] for r in interface_readings.snapshot(now=100.0)["interfaces"]], ["enp2s0", "enp3s0"])
+
+    def _with_capture_loss(self, value):
+        saved = dict(state.last_metrics)
+        self.addCleanup(lambda: (state.last_metrics.clear(), state.last_metrics.update(saved)))
+        state.last_metrics.pop("loss_ratio", None)
+        if value is not None:
+            state.last_metrics["loss_ratio"] = value
+
+    def test_merged_ingress_loss_comes_from_the_capture_when_interfaces_report_none(self):
+        self._with_capture_loss(0.02)
+        interface_readings.store(interface_readings.parse_report(
+            record("enp2s0", 0, 1, 10.0, -1.0) + record("enp8s0", 0, 1, 10.0, -1.0)), now=100.0)
+        merged = interface_readings.snapshot(now=100.0)["merged"]
+        self.assertEqual(merged["ingress"]["loss"], 0.02)
+
+    def test_merged_loss_combines_the_interface_figures_weighted_by_rate(self):
+        self._with_capture_loss(None)
+        interface_readings.store(interface_readings.parse_report(
+            record("enp2s0", 0, 1, 30.0, 0.10) + record("enp8s0", 0, 1, 10.0, 0.50)), now=100.0)
+        merged = interface_readings.snapshot(now=100.0)["merged"]
+        self.assertAlmostEqual(merged["ingress"]["loss"], 0.2)
+
+    def test_merged_egress_loss_is_unknown_when_an_interface_does_not_measure_it(self):
+        self._with_capture_loss(0.02)
+        interface_readings.store(interface_readings.parse_report(
+            record("enp3s0", 1, 1, 10.0, -1.0) + record("enp9s0", 1, 1, 10.0, 0.1)), now=100.0)
+        self.assertIsNone(interface_readings.snapshot(now=100.0)["merged"]["egress"]["loss"])
 
     def test_an_interface_the_sensor_reports_is_added_to_the_configured_lists(self):
         interface_readings.store(interface_readings.parse_report(
