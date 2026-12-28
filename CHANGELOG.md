@@ -42,9 +42,15 @@ minor bump adds a feature, milestones are numbered separately from tags.
 - Live benchmark support for several egress interfaces: `EXTRA_EGRESS_IFACES`
   adds one `--egress-interface` flag per name and sets the sensor's victim list
   from `TARGET_IPS`; the sampler records the extra transmit counters.
-- The PDF incident report has a Capture interfaces section: every interface with
-  its side, rate, share, packets seen and receive loss, then the merged ingress
-  and egress rows. It shows the sensor's latest readings at generation time.
+- The PDF incident report is now a full operations report for a NOC or SOC team:
+  a Summary block, System performance (host and per process CPU and memory, load,
+  and latency p95 as averages and peaks over the report window), Receive loss, and
+  Capture interfaces (every interface with its side, rate, share, packets seen and
+  receive loss, then the merged ingress and egress rows, as of generation time),
+  beside the existing incident content.
+- `system_samples` table and `system_sampler.py`: one sample every 30 seconds
+  (`FLOD_SYSTEM_SAMPLE_INTERVAL_SECS`, 0 turns it off) read from `/proc` and live
+  state, pruned with the log retention.
 - The sensor logs `Interface readings` at info level, every 5th report.
 - `scripts/README.md`, a description of every script.
 

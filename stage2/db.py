@@ -173,6 +173,34 @@ def log_metrics_history(timestamp, rate, entropy, mean_h, mean_r, sigma_h, sigma
             logging.error(f"[-] Failed to save metrics history: {e}")
 
 
+SYSTEM_SAMPLE_COLUMNS = (
+    "cpu_pct", "mem_pct", "load1", "stage1_cpu_pct", "stage1_rss_mb", "stage2_cpu_pct",
+    "stage2_rss_mb", "ingress_pps", "egress_pps", "loss_ratio", "handoff_p95_ms",
+    "inference_p95_ms", "window_to_rule_p95_ms",
+)
+
+
+def log_system_sample(timestamp, sample):
+    """Store one sampler tick. `sample` maps column names to numbers or None;
+    unknown keys are ignored. Samples older than the log retention are removed."""
+    values = [sample.get(c) for c in SYSTEM_SAMPLE_COLUMNS]
+    with _lock:
+        try:
+            conn = _open()
+            conn.execute(
+                f"INSERT INTO system_samples (timestamp, {', '.join(SYSTEM_SAMPLE_COLUMNS)}) "
+                f"VALUES (?{', ?' * len(SYSTEM_SAMPLE_COLUMNS)})",
+                (timestamp, *values),
+            )
+            days = log_retention_days()
+            if days:
+                conn.execute("DELETE FROM system_samples WHERE timestamp < ?", (timestamp - days * 86400.0,))
+            conn.commit()
+        except Exception as e:
+            _close()
+            logging.error(f"[-] Failed to save a system sample: {e}")
+
+
 def _purge_metrics_history(conn, force=False):
     """Trim metrics_history to the newest rows, at most once per interval.
 

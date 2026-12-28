@@ -81,6 +81,63 @@ def _entropy_threshold(mean_h, sigma_h, k):
     return (mean_h or 0.0) - (k or 2.0) * (sigma_h or 0.0)
 
 
+# (column, label, unit, decimals) for the system performance table.
+_SYSTEM_ROWS = (
+    ("cpu_pct", "Host CPU", "%", 1),
+    ("mem_pct", "Host memory in use", "%", 1),
+    ("load1", "Load average (1 minute)", "", 2),
+    ("stage1_cpu_pct", "Sensor CPU (one core is 100%)", "%", 1),
+    ("stage1_rss_mb", "Sensor memory", "MB", 0),
+    ("stage2_cpu_pct", "Classifier CPU (one core is 100%)", "%", 1),
+    ("stage2_rss_mb", "Classifier memory", "MB", 0),
+)
+_LATENCY_ROWS = (
+    ("handoff_p95_ms", "Sensor to classifier handoff, p95"),
+    ("inference_p95_ms", "Model inference, p95"),
+    ("window_to_rule_p95_ms", "Window close to rule applied, p95"),
+)
+
+
+def _system_summary(since, until):
+    """Average and peak of the stored system samples in [since, until], as
+    display rows, plus the receive loss and latency rows. Empty when no sample
+    falls in the window."""
+    cols = [c for c, *_ in _SYSTEM_ROWS] + ["loss_ratio", "ingress_pps", "egress_pps"] + [c for c, _ in _LATENCY_ROWS]
+    select = ", ".join(f"AVG({c}), MAX({c})" for c in cols)
+    try:
+        conn = db.connect()
+        try:
+            row = conn.execute(
+                f"SELECT COUNT(*), {select} FROM system_samples WHERE timestamp BETWEEN ? AND ?",
+                (since, until),
+            ).fetchone()
+        finally:
+            conn.close()
+    except Exception:
+        return {"samples": 0, "rows": [], "loss": None, "latency": []}
+    if not row or not row[0]:
+        return {"samples": 0, "rows": [], "loss": None, "latency": []}
+    stats = {c: (row[1 + 2 * i], row[2 + 2 * i]) for i, c in enumerate(cols)}
+
+    def fmt(value, decimals):
+        return "n/a" if value is None else f"{value:,.{decimals}f}"
+
+    rows = [{"label": label, "avg": f"{fmt(stats[c][0], d)} {u}".strip() if stats[c][0] is not None else "n/a",
+             "peak": f"{fmt(stats[c][1], d)} {u}".strip() if stats[c][1] is not None else "n/a"}
+            for c, label, u, d in _SYSTEM_ROWS]
+    loss_avg, loss_peak = stats["loss_ratio"]
+    loss = None
+    if loss_avg is not None:
+        loss = {"avg": f"{loss_avg * 100:.2f}%", "peak": f"{loss_peak * 100:.2f}%"}
+    latency = [{"label": label, "avg": fmt(stats[c][0], 2) + " ms" if stats[c][0] is not None else "n/a",
+                "peak": fmt(stats[c][1], 2) + " ms" if stats[c][1] is not None else "n/a"}
+               for c, label in _LATENCY_ROWS]
+    return {
+        "samples": row[0], "rows": rows, "loss": loss, "latency": latency,
+        "ingress_peak": fmt(stats["ingress_pps"][1], 0), "egress_peak": fmt(stats["egress_pps"][1], 0),
+    }
+
+
 def _interface_rows():
     """Per interface rows and the merged rows from the sensor's latest interface
     report. Empty lists when the sensor has not reported or the report is stale."""
@@ -345,8 +402,11 @@ def build_context(hours: float) -> dict:
     ingress_iface, egress_iface = config.get_sniffer_interfaces()
 
     interface_rows, interface_merged = _interface_rows()
+    system = _system_summary(since, time.time())
 
     return {
+        "system": system,
+        "interface_counts": {m["side"].lower(): m["interfaces"] for m in interface_merged},
         "interface_rows": interface_rows,
         "interface_merged": interface_merged,
         "report_id": f"FLOD-{uuid.uuid4().hex[:12].upper()}",

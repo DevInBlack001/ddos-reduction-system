@@ -109,6 +109,8 @@ _TEMPLATE_SOURCE = r"""
   .empty-note { padding: 18pt; text-align: center; color: #6f7581; font-size: 9pt; }
   /* V10: per-source detail table and the playbook timeline. */
   .detail-table { display: grid; grid-template-columns: 78pt 1fr 42pt 42pt 46pt 56pt; gap: 4pt 8pt; font-size: 7.8pt; }
+  .summary-list { margin: 0; padding-left: 14pt; font-size: 8.6pt; line-height: 1.5; }
+  .perf-table { display: grid; grid-template-columns: 1fr 90pt 90pt; gap: 4pt 8pt; font-size: 7.8pt; }
   .iface-table { display: grid; grid-template-columns: 70pt 50pt 60pt 40pt 70pt 1fr; gap: 4pt 8pt; font-size: 7.8pt; }
   .detail-head { font-family: mono, monospace; font-size: 6.8pt; letter-spacing: 0.05em; color: #6f7581; text-transform: uppercase; padding-bottom: 3pt; border-bottom: 1px solid #33373f; }
   .detail-row-ip { font-family: mono, monospace; }
@@ -140,6 +142,17 @@ _TEMPLATE_SOURCE = r"""
       <span>MODE</span><span>Transparent bridge &middot; {{ ctx.ingress_iface }} &rarr; {{ ctx.egress_iface }}</span>
       <span>VERSION</span><span>{{ ctx.version }}</span>
     </div>
+  </div>
+
+  <div class="block">
+    <h2>Summary</h2>
+    <ul class="summary-list">
+      <li><strong>Traffic:</strong> {{ ctx.total_records }} classified records from {{ ctx.unique_sources }} source{{ "" if ctx.unique_sources == 1 else "s" }} to {{ ctx.unique_victims }} target{{ "" if ctx.unique_victims == 1 else "s" }}{% if ctx.cols %}, {{ ctx.window_label }}{% endif %}. Current classifier state: {{ ctx.classifier_state }}.</li>
+      <li><strong>Enforcement:</strong> {{ ctx.blocked_count }} addresses hard-blocked and {{ ctx.ratelimited_count }} rate-limited at the time of this report.</li>
+      <li><strong>Peak rate:</strong> {{ ctx.peak_rate_fmt }} pps{% if ctx.peak_multiple >= 1.5 %}, about {{ "%.0f"|format(ctx.peak_multiple) }}&times; the usual ceiling{% else %}, within the usual range{% endif %}.</li>
+      <li><strong>Capture:</strong> {% if ctx.interface_rows %}{{ ctx.interface_counts.get("ingress", 0) }} ingress and {{ ctx.interface_counts.get("egress", 0) }} egress interfaces reporting{% else %}no current interface readings{% endif %}{% if ctx.system.loss %}; receive loss averaged {{ ctx.system.loss.avg }} and peaked at {{ ctx.system.loss.peak }}{% endif %}.</li>
+      <li><strong>System:</strong> {% if ctx.system.samples %}host CPU averaged {{ ctx.system.rows[0].avg }} (peak {{ ctx.system.rows[0].peak }}), host memory averaged {{ ctx.system.rows[1].avg }}{% else %}no system samples in this window{% endif %}.</li>
+    </ul>
   </div>
 
   <div class="tiles n5 block">
@@ -314,6 +327,43 @@ _TEMPLATE_SOURCE = r"""
       <p class="desc">No addresses are currently blocked.</p>
       {% endfor %}
     </div>
+  </div>
+
+  <div class="block">
+    <h2>System performance</h2>
+    <p class="desc">Load on the gateway over this window, sampled every 30 seconds
+      ({{ ctx.system.samples }} samples). Averages and peaks.</p>
+    {% if ctx.system.samples %}
+    <div class="perf-table">
+      <div class="detail-head">Measure</div><div class="detail-head">Average</div><div class="detail-head">Peak</div>
+      {% for r in ctx.system.rows %}
+      <span>{{ r.label }}</span><span class="mono">{{ r.avg }}</span><span class="mono">{{ r.peak }}</span>
+      {% endfor %}
+      {% for r in ctx.system.latency %}
+      <span>{{ r.label }}</span><span class="mono">{{ r.avg }}</span><span class="mono">{{ r.peak }}</span>
+      {% endfor %}
+    </div>
+    {% else %}
+    <p class="desc">No system samples were recorded in this window.</p>
+    {% endif %}
+  </div>
+
+  <div class="block">
+    <h2>Receive loss</h2>
+    <p class="desc">Packets the capture path missed before detection could count them. The sensor scales the
+      measured rate up by the loss ratio and skips the entropy check on a window with heavy loss, so a high
+      value here means the rate and entropy readings were less certain. It is measured for the whole capture,
+      across all interfaces.</p>
+    {% if ctx.system.loss %}
+    <div class="perf-table">
+      <div class="detail-head">Measure</div><div class="detail-head">Average</div><div class="detail-head">Peak</div>
+      <span>Receive loss ratio</span><span class="mono">{{ ctx.system.loss.avg }}</span><span class="mono">{{ ctx.system.loss.peak }}</span>
+      <span>Ingress rate, peak of the merged reading</span><span class="mono">&nbsp;</span><span class="mono">{{ ctx.system.ingress_peak }} pps</span>
+      <span>Egress rate, peak of the merged reading</span><span class="mono">&nbsp;</span><span class="mono">{{ ctx.system.egress_peak }} pps</span>
+    </div>
+    {% else %}
+    <p class="desc">No loss readings were recorded in this window.</p>
+    {% endif %}
   </div>
 
   <div class="block">

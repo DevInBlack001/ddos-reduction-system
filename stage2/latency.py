@@ -15,6 +15,8 @@ class LatencyStats:
     def __init__(self):
         self._samples = {kind: [] for kind in KINDS}
         self._counts = {kind: 0 for kind in KINDS}
+        # The p95 per kind from the latest summary, in milliseconds.
+        self.last_p95 = {}
 
     def record(self, kind, milliseconds):
         if kind not in self._samples:
@@ -36,6 +38,7 @@ class LatencyStats:
                 parts.append(f"{kind}_n=0")
                 continue
             rank = max(0, math.ceil(0.95 * len(values)) - 1)
+            self.last_p95[kind] = values[rank]
             parts.append(
                 f"{kind}_n={count} {kind}_mean_ms={sum(values) / len(values):.3f} "
                 f"{kind}_p95_ms={values[rank]:.3f} {kind}_max_ms={values[-1]:.3f}"

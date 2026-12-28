@@ -142,6 +142,9 @@ SECOND_MODEL_PATH = os.environ.get("SECOND_MODEL_PATH", os.path.join(_STATE_DIR,
 # handoff, inference, enforcement, and window close to rule applied). 0
 # turns them off. A starting point, not a proven value.
 LATENCY_LOG_INTERVAL_SECS = float(os.environ.get("LATENCY_LOG_INTERVAL_SECS", "30"))
+# Seconds between the host and process load samples the incident report reads.
+# 0 turns sampling off. A starting point, not a proven value.
+SYSTEM_SAMPLE_INTERVAL_SECS = float(os.environ.get("FLOD_SYSTEM_SAMPLE_INTERVAL_SECS", "30"))
 # V10: where a playbook's report stage writes its PDF, since it fires mid
 # incident rather than waiting for an operator to pull one from the
 # Incident Response page. See docs/specs/2026-09-13-playbooks-design.md.
