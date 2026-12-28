@@ -78,6 +78,13 @@ minor bump adds a feature, milestones are numbered separately from tags.
 - The sensor logs `Interface readings` at info level, every 5th report.
 - `scripts/README.md`, a description of every script.
 
+- `benchmark_live.sh` calibration in apply mode no longer gives up when the first sample
+  is flagged too often. It applies the floors derived from the clean windows, measures
+  strictly, and repeats up to `CALIBRATE_MAX_APPLIES` (default 3) times. On the lab
+  gateway three applies took every host from 28% to 51% flagged to under 10%.
+- The eleven open Dependabot bumps (numpy, pandas, fastapi, uvicorn, bcrypt, httpx2,
+  env_logger, crossbeam-channel, byteorder, etherparse 0.21 with a test fix).
+
 ### Security
 
 - The sensor refuses more than 32 interfaces on either side at startup. The kernel
