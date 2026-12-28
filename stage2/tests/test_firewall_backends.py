@@ -240,6 +240,36 @@ class IpsetBackendTests(unittest.TestCase):
         self.assertTrue(fake.ran("-D INPUT -m set --match-set ddos_ratelimit src -m hashlimit --hashlimit-above 50/sec"))
         self.assertTrue(fake.ran("-C INPUT -m set --match-set ddos_ratelimit src -m hashlimit --hashlimit-above 80/sec"))
 
+    def test_a_tool_in_the_installed_tree_uses_the_service_state_directory(self):
+        import firewall_env
+        env = {}
+        self.assertEqual(firewall_env.apply("/opt/flod/stage2/firewall_cli.py", env, isdir=lambda p: True),
+                         "/var/lib/flod")
+        self.assertEqual(env["FLOD_STATE_DIR"], "/var/lib/flod")
+
+    def test_a_checkout_or_an_explicit_state_directory_is_left_alone(self):
+        import firewall_env
+        env = {}
+        self.assertIsNone(firewall_env.apply("/home/dev/ddos/stage2/firewall_cli.py", env, isdir=lambda p: True))
+        self.assertEqual(env, {})
+        env = {"FLOD_STATE_DIR": "/srv/state"}
+        self.assertIsNone(firewall_env.apply("/opt/flod/stage2/firewall_cli.py", env, isdir=lambda p: True))
+        self.assertEqual(env["FLOD_STATE_DIR"], "/srv/state")
+
+    def test_activation_sweeps_victim_rules_left_in_backends_that_are_not_selected(self):
+        swept = []
+        manager = firewall.FirewallManager()
+        detected = firewall_base.Detection("x", "x", True, "present")
+        with mock.patch.object(IpsetBackend, "detect", return_value=detected), \
+                mock.patch.object(IptablesNftBackend, "detect", return_value=detected), \
+                mock.patch.object(UfwBackend, "detect", return_value=Detection("ufw", "ufw", False, "inactive")), \
+                mock.patch.object(NftBackend, "detect", return_value=detected), \
+                mock.patch.object(IpsetBackend, "_clear_stale_victim_limits", lambda s: swept.append("ipset")), \
+                mock.patch.object(IptablesNftBackend, "_clear_stale_victim_limits", lambda s: swept.append("iptables-nft")), \
+                mock.patch.object(NftBackend, "_clear_stale_victim_limits", lambda s: swept.append("nftables")):
+            manager._sweep_unselected_victim_rules(["firewalld"])
+        self.assertEqual(sorted(swept), ["ipset", "iptables-nft"])
+
     def test_teardown_removes_victim_limit_rules_a_crash_left_behind(self):
         listing = "-A FORWARD -d 192.0.2.7/32 -m hashlimit --hashlimit-above 500/sec -m comment --comment flod-victim-limit -j DROP\n"
         fake = Fake(answers={"-S FORWARD": (0, listing)})

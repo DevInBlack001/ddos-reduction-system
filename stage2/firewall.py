@@ -194,6 +194,7 @@ class FirewallManager:
             new.append(keep.pop(cls.__name__, None) or cls())
         for old in keep.values():
             old.teardown()
+        self._sweep_unselected_victim_rules(names)
         pps = config.get_enforcement_config()["ratelimit_hashlimit_pps"]
         ready = []
         for backend in new:
@@ -207,6 +208,23 @@ class FirewallManager:
         if not ready:
             logging.error("[Firewall] No enforcement backend is active: blocks and rate caps will not be applied.")
         return [b.name for b in ready]
+
+    def _sweep_unselected_victim_rules(self, names):
+        """Remove victim limit rules a crashed run left in a backend that is no
+        longer selected, since nothing would ever release them. The nftables
+        table is shared with firewalld, so it is swept only when neither is
+        selected."""
+        sweep = [IpsetBackend, IptablesNftBackend, UfwBackend]
+        if "nftables" not in names and "firewalld" not in names:
+            sweep.append(NftBackend)
+        for cls in sweep:
+            if cls.name in names:
+                continue
+            try:
+                if cls.detect().available:
+                    cls()._clear_stale_victim_limits()
+            except Exception as exc:
+                logging.warning(f"[Firewall] Could not sweep stale victim rules of {cls.name}: {exc}")
 
     def use(self, names):
         """Set up exactly these backends for this process only. Nothing is
