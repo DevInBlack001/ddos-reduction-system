@@ -15,6 +15,7 @@ from _support import FakeCompleted, RecordingRun, make_logs_db, reset_db_module,
 
 import config
 import enforcement
+import firewall_base
 import state
 
 
@@ -44,6 +45,8 @@ class EnforcementTestCase(unittest.TestCase):
         self.run = RecordingRun()
         self._real_run = subprocess.run
         enforcement.subprocess.run = self.run
+        self._real_resolve = firewall_base.resolve_binary
+        firewall_base.resolve_binary = lambda name: name
 
         reset_db_module()
         state.recently_blocked.clear()
@@ -54,6 +57,7 @@ class EnforcementTestCase(unittest.TestCase):
     def tearDown(self):
         reset_db_module()
         enforcement.subprocess.run = self._real_run
+        firewall_base.resolve_binary = self._real_resolve
         for name, value in self._saved.items():
             setattr(config, name, value)
         state.recently_blocked.clear()

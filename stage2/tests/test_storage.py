@@ -165,6 +165,8 @@ class LoadTrustedModelTests(unittest.TestCase):
             storage.load_trusted_model(self.path)
 
     def test_a_group_writable_model_is_accepted_for_an_operator_but_refused_for_root(self):
+        if os.geteuid() == 0:
+            self.skipTest("the test account is root")
         os.chmod(self.path, 0o664)
         self.assertEqual(storage.load_trusted_model(self.path), {"trees": 3})
         storage.os.geteuid = lambda: 0

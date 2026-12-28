@@ -38,7 +38,8 @@ class BenchmarkModeSwitchTests(unittest.TestCase):
         with open(self.tuning, "w") as handle:
             handle.write("FLOD_TUNING=--k 2\n")
         self.env = dict(os.environ, PATH=bin_dir + ":" + os.environ["PATH"], STUB_LOG=self.log,
-                        FLOD_TUNING_FILE=self.tuning, READY_TIMEOUT_SECS="2")
+                        FLOD_TUNING_FILE=self.tuning, READY_TIMEOUT_SECS="2",
+                        FLOD_FIREWALL_CLI=os.path.join(self.dir, "no_firewall_cli.py"))
 
     def tearDown(self):
         shutil.rmtree(self.dir, ignore_errors=True)
