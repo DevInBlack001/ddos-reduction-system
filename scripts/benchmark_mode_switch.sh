@@ -285,6 +285,9 @@ cmd_verify() {
     if [ "$(systemctl is-active "$unit")" = "active" ]; then check stage1_active pass active; else check stage1_active fail "$(systemctl is-active "$unit")"; fi
     if [ "$(systemctl is-active "$unit2")" = "active" ]; then check stage2_active pass active; else check stage2_active fail "$(systemctl is-active "$unit2")"; fi
     started=$(systemctl show -p ActiveEnterTimestamp --value "$unit" 2>/dev/null)
+    # The unit's start time is rounded to the second and the sensor logs its
+    # backend just before that, so the search starts two seconds earlier.
+    if [ -n "$started" ] && started=$(date -d "$started - 2 seconds" '+%Y-%m-%d %H:%M:%S' 2>/dev/null); then :; else started=""; fi
     actual=$(journalctl -u "$unit" --no-pager -o cat ${started:+--since "$started"} -g 'main: capture backend = ' 2>/dev/null \
         | grep -oE 'main: capture backend = [a-z]+' | tail -1 | awk '{print $NF}')
     if [ -z "$expected" ]; then
