@@ -36,7 +36,8 @@ from the address bar after loading. Restart the script to get a new link.
 
 Only one job runs at a time. A running job streams its output and can be
 stopped. Each run is kept under `runs/<time>-<id>/` with `log.txt`,
-`params.json`, `result.json` and an `outputs/` folder.
+`params.json` and `result.json`. The `outputs/` folder is created only when the
+entry lists files under `outputs` and they exist in the repository.
 
 ## Machines and backends
 
@@ -78,8 +79,9 @@ Playbooks come from `labctl/manifest.yaml`. An entry looks like this:
     - {name: conf, type: path, position: 1, default: lab/lab.conf}
 ```
 
-`kind: script` runs the file named in `command`, relative to the repository. `kind: task` runs a Python
-function. Parameter types are `str`, `int`, `float`, `bool`, `path` and
+`kind: script` runs the file named in `command`, relative to the repository. `kind: task` is
+accepted by the manifest loader but cannot run yet: the job runner only launches `script` entries, and
+starting a `task` entry is refused. Parameter types are `str`, `int`, `float`, `bool`, `path` and
 `choice`. A parameter has either a `flag` or a `position`, and may be `required`
 or `multiple`. Mark an entry `dangerous: true` to require a confirmation, or
 `hidden: true` to keep it off the Playbooks page.
@@ -113,5 +115,6 @@ It runs 166 tests.
   backslashes, newlines or `$` (except `$HOME`), because the lab scripts source
   that file.
 - File and table reads are capped by size, rows, fields and columns.
-- Scripts that need root (install, update, uninstall, run) only work when labctl
-  itself was started as root.
+- The install, update, uninstall and run scripts check for root themselves and
+  stop with an error when not run as root. labctl does not check this, so start
+  it as root to use them.

@@ -124,6 +124,20 @@ class SnapshotTests(unittest.TestCase):
             record("enp3s0", 1, 1, 1.0, 0.0) + record("enp2s0", 0, 1, 1.0, 0.0)), now=100.0)
         self.assertEqual([r["name"] for r in interface_readings.snapshot(now=100.0)["interfaces"]], ["enp2s0", "enp3s0"])
 
+    def test_an_interface_the_sensor_reports_is_added_to_the_configured_lists(self):
+        interface_readings.store(interface_readings.parse_report(
+            record("enp2s0", 0, 1, 1.0, 0.0) + record("enp8s0", 0, 1, 1.0, 0.0)
+            + record("enp3s0", 1, 1, 1.0, 0.0)), now=100.0)
+        snap = interface_readings.snapshot(now=100.5)
+        ingress, egress = interface_readings.merge_reported(["enp2s0"], ["enp3s0"], snap)
+        self.assertEqual(ingress, ["enp2s0", "enp8s0"])
+        self.assertEqual(egress, ["enp3s0"])
+
+    def test_a_stale_report_adds_nothing_to_the_configured_lists(self):
+        interface_readings.store(interface_readings.parse_report(record("enp8s0", 0, 1, 1.0, 0.0)), now=100.0)
+        snap = interface_readings.snapshot(now=100.0 + config.READINGS_STALE_SECS + 1)
+        self.assertEqual(interface_readings.merge_reported(["enp2s0"], [], snap), (["enp2s0"], []))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -63,6 +63,19 @@ def store(readings, now=None):
     state.interface_readings_updated = time.time() if now is None else now
 
 
+def merge_reported(ingress, egress, snap):
+    """The configured interface lists plus every interface the sensor reports
+    on, so an interface given to the sensor by a flag outside the unit file is
+    still labelled. A stale report adds nothing."""
+    ingress, egress = list(ingress), list(egress)
+    if not snap["stale"]:
+        for r in snap["interfaces"]:
+            target = ingress if r["direction"] == "ingress" else egress
+            if r["name"] not in target:
+                target.append(r["name"])
+    return ingress, egress
+
+
 def snapshot(now=None):
     """The stored readings with each interface's share of its side's rate,
     and the merged totals the detection works from."""

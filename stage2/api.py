@@ -64,8 +64,10 @@ def get_version():
 def get_interface_readings():
     """Each interface's own readings and the merged totals detection uses."""
     import interface_readings
-    ingress, egress = config.get_sniffer_interface_lists()
-    return {**interface_readings.snapshot(), "configured_ingress": ingress, "configured_egress": egress}
+    snap = interface_readings.snapshot()
+    ingress, egress = interface_readings.merge_reported(
+        *config.get_sniffer_interface_lists(), snap)
+    return {**snap, "configured_ingress": ingress, "configured_egress": egress}
 
 
 @router.get("/api/state")
