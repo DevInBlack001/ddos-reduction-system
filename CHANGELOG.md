@@ -77,6 +77,8 @@ minor bump adds a feature, milestones are numbered separately from tags.
   log retention.
 - The sensor logs `Interface readings` at info level, every 5th report.
 - `scripts/README.md`, a description of every script.
+- `docs/roadmap-beyond-l4.md`, a second roadmap for the direction past Layer 4: the order
+  of work, what a main system and its plugins would own, and the interface between them.
 
 ### Security
 

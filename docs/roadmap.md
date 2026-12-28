@@ -14,6 +14,9 @@ CHANGELOG). The wiki is reworked for the new major version when that happens.
 Each milestone is developed on its own branch and merged into master once it
 works, and the tag follows the merge.
 
+The direction beyond Layer 4, as part of a bigger system, is recorded separately
+in [Beyond Layer 4](roadmap-beyond-l4.md).
+
 ## Done
 
 - **V1, initial pipeline.** Feature extraction and the first dashboard.

@@ -202,6 +202,7 @@ results. See [docs/labctl.md](docs/labctl.md).
 | [Testing](docs/testing.md) | Running both test suites |
 | [Security](docs/security.md) | The hardening pass and the threat model |
 | [Roadmap](docs/roadmap.md) | Completed and planned versions |
+| [Beyond Layer 4](docs/roadmap-beyond-l4.md) | The direction past Layer 4, as part of a bigger system |
 | [Benchmark Results](docs/benchmark-results.md) | FLOD vs. a fixed threshold: hardware, methodology, full output |
 | [Live Benchmark](docs/benchmark-live-v1.3.0.md) | The seven phase traffic campaign against the deployed gateway |
 | [Backend Benchmark](docs/benchmark-backends.md) | Kernel and libpcap compared on throughput, bandwidth, packet latency, CPU, switching, and the gateway's limits |
