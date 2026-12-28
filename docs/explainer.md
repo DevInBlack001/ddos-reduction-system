@@ -1,7 +1,7 @@
 # Explainer
 
 The rest of `docs/` is written for someone who is going to read or change the
-code. This page is not. It explains what the system is actually doing, in
+code. This page is written for a general reader. It explains what the system is actually doing, in
 plain language, and then walks through every single number and field the
 sensor measures, in the same order the code uses them, so a reader who is not
 a programmer can look at any value in a log line, a report, or the wire
@@ -22,8 +22,7 @@ range, it flags it. A second program looks at the flag along with everything
 else measured that period and decides whether to do nothing, block the
 worst offender, or slow everyone talking to that server down for a while.
 
-The two central ideas that make this possible, instead of just picking a
-fixed number and blocking anything over it, are covered next.
+The two central ideas that make this possible are covered next.
 
 ## Why Not Just Pick a Number
 
@@ -33,13 +32,12 @@ second, so 1000 never trips even during a real flood. A busy server's normal
 traffic might be 5000 packets per second on an ordinary Tuesday, so the fixed
 number blocks real visitors constantly.
 
-FLOD instead learns a baseline for each server it protects, separately, and
-measures against that server's own normal rather than one number shared by
-every server.
+FLOD learns a baseline for each server it protects, separately, and
+measures each server against its own normal.
 
 ## Windows
 
-Instead of reacting to every single packet, the sensor groups a few seconds
+The sensor groups a few seconds
 of traffic together, does its measuring once per group, and then starts a
 fresh group. Each group is called a window. All the numbers below except the
 ones explicitly marked as running totals describe one window: what happened
@@ -83,7 +81,7 @@ line is unusual enough to be worth a second look, without being so tight that
 ordinary busy moments constantly trip it.
 
 The same idea works in reverse for a measurement where an attack means the
-number goes *down* rather than up, covered next.
+number goes *down*, covered next.
 
 ## Diversity of Senders, and Why It Matters More Than Volume
 
@@ -103,8 +101,7 @@ The system boils this shape down to a single number between 0 and 1, called
 entropy. Zero means every packet came from one sender. One means it was
 spread as evenly as possible across everyone who sent anything. A concentrated
 flood pulls this number down, so unlike the rate boundary above, the alarm
-for entropy fires when the number drops too low, not when it climbs too
-high.
+for entropy fires when the number drops too low.
 
 ### Where This Breaks: Forged Senders
 
@@ -118,7 +115,7 @@ high*, the opposite of what a flood normally looks like, and the volume
 alarm's own sensitivity is tied to entropy, so a high reading makes the
 system slower to react on rate too.
 
-This is a real limitation, not a rare edge case, and it is why three further
+This is a central limitation, and it is why three further
 measurements exist that do not depend on who a packet claims to be from at
 all. They are explained in [Measurements That Do Not Depend On The Sender's
 Claimed Address](#measurements-that-do-not-depend-on-the-senders-claimed-address)
@@ -169,7 +166,7 @@ skips the sender diversity check and does not teach the baseline anything, since
 a thinned sample gives an unreliable diversity reading and would pull the
 baseline off. The share lost is carried along as `loss_ratio`, shown on the
 dashboard as Receive Loss, and is not an input to either model. Both limits are
-starting points, not measured optima. The technical description is in
+starting points that have not been measured as optimal. The technical description is in
 [Detection](detection.md#receive-path-loss).
 
 ## Watching The Sensor Itself
@@ -189,7 +186,7 @@ window. Detection and enforcement do not read them.
 
 Three further numbers exist specifically to survive the forged sender
 problem described above. Each is built from a per window tally keyed by the
-*value itself* (which port number, which TTL, which fingerprint) rather than
+*value itself* (which port number, which TTL, which fingerprint), and never
 by who sent it, so faking a different sender address on every packet cannot
 inflate or hide from any of them the way it can with the entropy measurement
 above.
@@ -209,8 +206,7 @@ value the sending computer's operating system picks and counts down by one
 at every router the packet passes through on its way here. Different
 operating systems start at different values, and different network paths
 cross different numbers of routers, so traffic from a varied set of machines
-and network paths tends to arrive with a mix of TTL values, not
-one identical number every time. This measurement is how much that value
+and network paths tends to arrive with a mix of TTL values. This measurement is how much that value
 varies within a window. A machine faking thousands of different sender
 addresses is still, physically, one machine sending packets down one network
 path, so it produces one TTL value over and over regardless of which
@@ -240,9 +236,9 @@ style fingerprinting after an early tool that did it.
 
 FLOD reduces this signal to a small number, a fingerprint bucket: which of a
 handful of common options were present, combined with a rough range for the
-requested batch size. There is a small fixed table of these buckets, not a
-free form value, because the point is to group similar looking SYN packets
-together, not to identify an exact device.
+requested batch size. There is a small fixed table of these buckets, a closed set,
+because the point is to group similar looking SYN packets
+together, with no aim of identifying an exact device.
 
 **TCP SYN fingerprint diversity** is then the same entropy idea one more
 time, applied to which fingerprint bucket showed up how often within a
@@ -253,8 +249,8 @@ varied set of real client software behind it tends to produce a mix.
 This measurement only has anything to say about TCP traffic that includes a
 SYN packet in the window, since that packet is the only place these options
 appear. A window with no such packet in it reads 0.0 for this value, the
-same way sender entropy reads 0.0 for an empty window: not itself
-suspicious, just "nothing to measure here."
+same way sender entropy reads 0.0 for an empty window: it is
+simply "nothing to measure here."
 
 These three measurements are what let the system recognise a forged flood that
 looks calm on every sender based measure. An attack tool that forges a new
@@ -295,8 +291,7 @@ what a "ping" uses. SCTP, GRE, and ESP are less common: SCTP shows up in some
 telecom and signalling systems, GRE and ESP are both used to carry traffic
 inside tunnels between networks, ESP specifically as part of an encrypted
 VPN tunnel. The system tracks what fraction of a window's traffic was each
-one, since a flood is often unusually concentrated on a single protocol in a
-way ordinary mixed traffic is not.
+one, since a flood is often unusually concentrated on a single protocol, where ordinary mixed traffic spreads across several.
 
 ## Blocking, Throttling, and Confirming It Worked
 
@@ -309,7 +304,7 @@ period, so a wrong call heals itself.
 
 Because the sensor watches both sides, what came in and what actually made
 it through to the server, it can also measure whether a block or throttle
-worked, rather than assuming it did because the order was given. What
+worked. It checks the outcome, and does not assume it did because the order was given. What
 fraction of a window's traffic never made it through is a direct measurement
 of that.
 
@@ -383,7 +378,7 @@ minute later if it's still going on."
 A playbook is written as two parts. The first part, the trigger, says
 when it should start: because a server's traffic was blocked or
 throttled, because the same server has looked like it's under attack for
-several windows in a row rather than just once, or because several
+several windows in a row, or because several
 protected servers all look like they're under attack in the same window,
 suggesting something bigger than one target. The second part, the
 stages, is an ordered list of things to do once the trigger fires, each
@@ -395,7 +390,7 @@ waiting for someone to ask for one.
 None of this introduces any new way of taking action. A playbook's
 "take stronger action" stage reaches for the exact same blocking and
 throttling described above; it just lets an operator decide it should
-happen automatically, later, instead of only right when a window is
+happen automatically, later on, as well as right when a window is
 first judged an attack. See [Playbooks](playbooks.md) for the full
 reference: every trigger and stage in detail, ready-to-use examples, and
 how to build one from the dashboard.
@@ -418,8 +413,8 @@ trained in one place act as a starting point in another. There are eight inputs:
 
 Both ratios have a floor under their denominators, because a server whose
 learned average is almost zero would otherwise produce numbers in the millions
-from a perfectly ordinary window. The floors are starting points, not measured
-optima. An older set that uses the raw rate and diversity is still available as an
+from a perfectly ordinary window. The floors are starting points that have not been measured as
+optimal. An older set that uses the raw rate and diversity is still available as an
 option. Tested in the simulated lab environment against a public dataset the
 models never saw (CIC-DDoS2019), the Random Forest caught every attack window and
 flagged 0.6% of the benign ones, the second model 1.4%, and the Isolation Forest
@@ -445,15 +440,14 @@ the whole training set." This exists because a supervised program like the
 first one can only ever recognise the kinds of traffic it was actually
 taught. An attack shaped differently from every example it saw has no
 guaranteed reason to be recognised, no matter how good the training was. The
-second program's job is specifically to catch that case: not "which known
-category is this," but "is this unlike anything at all."
+second program's job is specifically to catch that case. Its question is "is this unlike anything at all?"
 
 When the first program says a window looks ordinary or like a legitimate
 rush of visitors, and the second says the same window looks unlike anything
 in its training data, the window is labelled `Anomalous` and surfaced to
 whoever is watching the dashboard, without automatically blocking or
 throttling anyone. It is a flag for a person to look at, the same way a
-legitimate rush of visitors is surfaced rather than acted on by itself. See
+legitimate rush of visitors is surfaced. See
 [Enforcement](enforcement.md#classification) for exactly how the two
 opinions combine and what does and does not follow from each one.
 
@@ -469,11 +463,11 @@ that sending traffic shaped a certain way keeps getting flagged could use
 that to gradually influence what the system decides is acceptable, entirely
 without ever being right about what their traffic actually was.
 
-So instead, every window the Isolation Forest flags is written to a
+So every window the Isolation Forest flags is written to a
 separate file, `anomalous_capture.csv`, with everything a person would need
 to go look into it, which server it concerned, the Isolation Forest's own
 score, what the RandomForest had called it, and every one of the
-measurements explained above. What it does not carry is a label, because
+measurements explained above. It carries no label, because
 nothing at that point actually knows what the traffic was. Filling that in
 is deliberately left to a person who can go check. Once someone has, that
 row can be folded into the next round of training data the same way any
@@ -498,14 +492,14 @@ together across the training set, and a trim button drops the most repetitive
 sessions of the attack class first so that it does not dominate.
 
 **New models must earn their place.** Retraining starts when enough new rows have
-piled up (500 by default), not on a timer alone. A new Random Forest or second
+piled up (500 by default), and the timer only checks for them. A new Random Forest or second
 model replaces the running one only if it scores at least 0.90 on sessions it had
 never seen and stays within 0.02 of the running model's own score. The Isolation
 Forest has no accuracy, so it is judged on how often it flags ordinary windows
 (no more than 5% by default) and on how many attack windows it still flags. A
 rejected model is thrown away and the running one stays. Every accepted model
 leaves the previous one beside it for a rollback, and a first install always
-accepts its first model. These limits are starting points, not measured optima.
+accepts its first model. These limits are starting points that have not been measured as optimal.
 
 **Data is checked as it is merged.** Each batch added to the training set is
 recorded with where it came from (a checksum, the sensor version, who or what
@@ -552,7 +546,7 @@ absurdly large, and the program keeps reading the next one.
 | Field | What it is | Explained above |
 |-|-|-|
 | `entropy` | This window's sender diversity, 0.0 to 1.0 | [Diversity of Senders](#diversity-of-senders-and-why-it-matters-more-than-volume) |
-| `ewma_rate` | The smoothed packets per second reading, carried forward across windows rather than reset each time | [Windows](#windows) |
+| `ewma_rate` | The smoothed packets per second reading, carried forward across windows and never reset | [Windows](#windows) |
 | `mean_h` | The learned average entropy for this server | [The Baseline](#the-baseline-mean-and-how-much-it-normally-wobbles) |
 | `mean_r` | The learned average rate for this server | [The Baseline](#the-baseline-mean-and-how-much-it-normally-wobbles) |
 | `sigma_h` | How much entropy normally wobbles for this server | [The Baseline](#the-baseline-mean-and-how-much-it-normally-wobbles) |

@@ -3,8 +3,7 @@
 Beyond the statistical poisoning defences in [detection.md](detection.md), this
 covers what an attacker or a misconfigured deployment could target directly.
 
-To report a vulnerability, see [SECURITY.md](../SECURITY.md). Not the issue
-tracker.
+To report a vulnerability, see [SECURITY.md](../SECURITY.md).
 
 ## Threat Model
 
@@ -20,7 +19,7 @@ access is inside it.
 
 **Root never executes code from the working copy.** `install.sh` and
 `update.sh` copy Stage 2's source and build its virtual environment into
-`/opt/flod/stage2`, root owned, not writable by whichever account ran `git
+`/opt/flod/stage2`, root owned and out of reach of whichever account ran `git
 clone`. Every model file, database, and JSON config a root process reads
 lives in `/var/lib/flod`, also root owned, never beside the source. Without
 this, an unprivileged account able to write to the checkout, its own
@@ -37,14 +36,13 @@ The same held only partly for Stage 1's own build: `install.sh` and
 directly as root, against this same checkout. `cargo build` runs
 arbitrary `build.rs` and proc-macro code from every dependency in the
 tree, not only this repository's own source, so this was a sharper edge
-than it first looks, not merely a theoretical one. `scripts/build-stage1.sh`
-now does all of that as the account that ran git clone (`sudo -u`),
-never as root; root's own job in both scripts starts only once that
+than it first looks, and a practical one. `scripts/build-stage1.sh`
+now does all of that as the account that ran git clone (`sudo -u`). Root's own job in both scripts starts only once that
 script has exited and left a binary and, best effort, an eBPF object on
 disk to install.
 
 The code-copy loop in `install.sh` and `update.sh` refuses a symlink at
-any of the paths it copies from, rather than only checking that the path
+any of the paths it copies from, on top of checking that the path
 resolves to a regular file. `-f` alone follows a symlink, so a checkout a
 non-root account can write to could point a filename `install.sh` expects
 at an arbitrary root-readable file elsewhere on disk, and root's own copy
@@ -55,8 +53,8 @@ Model files are the one exception to the state migration folding an
 existing checkout-rooted install's data into `/var/lib/flod`
 automatically. `joblib.load()` deserialises with `pickle`, which can
 execute arbitrary code as the loading process, root here, so a
-`.joblib` sitting in a location the checkout account can write to is not
-promoted automatically the way the database and JSON config are.
+`.joblib` sitting in a location the checkout account can write to is left out of
+the automatic promotion that applies to the database and JSON config.
 Upgrading a pre-existing install with real models on disk needs `sudo
 scripts/train.sh` to retrain them directly into `/var/lib/flod`, or a
 manual, verified copy as root.
@@ -102,9 +100,9 @@ on load stays on the [roadmap](roadmap.md).
 
 The console serves over HTTPS when a certificate is present, and the installer
 generates a self signed one. Without a certificate, Stage 2 refuses to start
-rather than silently serving the login form, the session cookie, and every
+and would otherwise silently serve the login form, the session cookie, and every
 block or unblock call in cleartext on `0.0.0.0`: an administrative control
-plane defaulting to unencrypted is a real exposure, not a convenience worth
+plane defaulting to unencrypted is a real exposure, with no convenience worth
 defaulting to. Setting `FLOD_ALLOW_INSECURE_HTTP=1` opts back into the plain
 HTTP fallback explicitly, for a trusted lab network or local testing.
 
@@ -128,7 +126,7 @@ its own account's password without bound.
 
 Sessions expire after ten minutes of inactivity. The cookie's own expiry
 slides with that activity too, refreshed on every authenticated request, so an
-actively used session is not logged out by a fixed client side timer while the
+actively used session stays logged in for as long as the
 server side session is still current.
 
 ## Input Validation and Output Encoding
@@ -136,23 +134,21 @@ server side session is still current.
 Every address shaped field accepted from the dashboard is validated with
 Python's `ipaddress` module before it can reach a firewall backend or be stored.
 Without this a CIDR string would be silently expanded by ipset into every host in
-the range rather than the single address intended.
+the range, when only the single address was intended.
 
 Dashboard pages that render server supplied strings escape them through shared
 helpers. These were previously interpolated raw, a stored scripting path that
 could run arbitrary code in an authenticated session. Since the session cookie
-is HTTP only, script injection was the more dangerous path in, not the less:
+is HTTP only, script injection was the more dangerous path in:
 injected code can call any endpoint same origin regardless of whether it can
 read the cookie.
 
-CSV export neutralises spreadsheet formula injection and uses proper quoting
-rather than manual string formatting.
+CSV export neutralises spreadsheet formula injection and uses proper quoting.
 
 ## Process and Filesystem Isolation
 
 The IPC socket, the active flows telemetry, and the training label switch all
-live in a root owned directory shared through a dedicated group, rather than a
-world writable temporary directory.
+live in a root owned directory shared through a dedicated group.
 
 Previously any local account could race to bind the socket path ahead of Stage
 2, for instance during a restart, and either receive live telemetry or inject
@@ -180,29 +176,28 @@ something a connecting process can claim to be. This is defence in depth
 on top of an already sound control: the socket's mode and group already
 determine who can connect at all, `SO_PEERCRED` catches the case where
 that boundary is somehow broader than intended, group membership drifting,
-a permission bug, rather than being the only thing standing between an
+a permission bug, so it adds a second layer standing between an
 unexpected local account and the enforcement pipeline.
 
 The database, the whitelist, the target list, and the saved configuration are
-all owner only, in `/var/lib/flod`, not beside the source. They were
+all owner only, in `/var/lib/flod`, separate from the source. They were
 previously world readable, letting any local account read credentials or
 enforcement thresholds off disk.
 
 Every JSON config write goes through a temp file in the same directory
 followed by an atomic rename, so a reader never observes a half written
-file and a crash mid write leaves the previous complete file in place
-rather than a truncated one. Reads refuse to follow a symlink planted at
+file and a crash mid write leaves the previous complete file intact. Reads refuse to follow a symlink planted at
 the path (`O_NOFOLLOW`), and creating a missing file for the first time
-uses `O_CREAT|O_EXCL` rather than a separate existence check, closing the
-race between the two.
+uses `O_CREAT|O_EXCL` in one call, closing the
+race between an existence check and the create.
 
 The database permission is set before write ahead logging is enabled. SQLite
 gives the sidecar files the mode the database has when it creates them, and
 those files hold recently written pages including user rows.
 
-**V8's `stage2/auto_label.py` is a periodic job, not a service.** It runs
-under `ddos-stage2-auto-label.timer`, root, once an hour by default, rather
-than as a thread inside the long running Stage 2 process or anything
+**V8's `stage2/auto_label.py` is a periodic job.** It runs
+under `ddos-stage2-auto-label.timer`, root, once an hour by default, separate from
+the long running Stage 2 process and anything
 network facing. It reads and rewrites the same root owned capture files
 under `FLOD_STATE_DIR` that Stage 2 itself already owns
 (`pretraining_capture.csv`, `anomalous_capture.csv`, `ddos_capture.csv`,
@@ -241,7 +236,7 @@ through the same session-gated middleware every other authenticated
 route uses, no separate check needed.** Both reuse `auto_label.py`'s own
 `_read_rows`/`_rewrite_csv` helpers, the same symlink-refusing, atomic
 rewrite every other capture-file write in this project already goes
-through, rather than a new, separately-reviewed write path. Merge is
+through, so there is no new, separately-reviewed write path. Merge is
 refused outright, at the API layer, while `TRAINING_CSV_PATH` is unset;
 nothing ever writes to a guessed location. The review endpoint that feeds
 the page returns at most 500 rows per request (`offset` and `limit`, the
@@ -275,8 +270,8 @@ path cannot add a sensor flag such as `--bpf-object` or widen a delete. The
 rollback deletes only files named `flod_benchmark_*.json` inside the one
 directory it is given and no longer takes a glob. And the helper, the sampler
 and their output files live in a root only 700 directory
-(`/root/.flod_benchmark`) that the script re-checks each time, and no longer
-sit at predictable paths in `/tmp`, where another account could swap a file
+(`/root/.flod_benchmark`) that the script re-checks each time, and
+are kept away from predictable paths in `/tmp`, where another account could swap a file
 between the copy and the run. Output paths that are symlinks are refused.
 Regression tests cover each of these.
 
@@ -318,7 +313,7 @@ benchmark.
 ## Request Handling
 
 A request body cap is checked from the declared length before the body is read,
-and applies to every endpoint rather than only the export that motivated it.
+and applies to every endpoint, including the export that motivated it.
 
 Every response carries `X-Content-Type-Options: nosniff`, `X-Frame-Options:
 DENY`, `Referrer-Policy: no-referrer` and a `Content-Security-Policy` that
@@ -336,8 +331,8 @@ as well as at the 10 minute idle timeout, so activity cannot keep one alive
 indefinitely.
 
 Error responses carry a short generic message. The exception text goes to the
-server log only, and the alert test endpoint reports `failed, see the server
-log` rather than the delivery error.
+server log only, and the alert test endpoint returns only `failed, see the server
+log`.
 
 Alert targets are screened at save time and again at send time. A webhook must
 use https, and a webhook or SMTP host must resolve only to public addresses
@@ -379,23 +374,21 @@ cap or clean up on the way in.
 
 Creating an account, deleting one, or changing a password all require the
 caller to re enter their own current password, verified against the caller's
-stored hash rather than the target account's.
+own stored hash.
 
 A session cookie alone, one that leaked through a brief scripting window or was
 left signed in on a shared machine, used to be enough to durably take over
 every admin account.
 
 Sessions record their username, so a password change or account deletion
-immediately invalidates every other live session for that user rather than
-leaving a hijacked session usable until its own timeout.
+immediately invalidates every other live session for that user, so no hijacked
+session stays usable until its own timeout.
 
 The "cannot delete the last account" guard and the duplicate username check are
-each enforced as a single atomic statement rather than a check followed by an
-act. The separate pair left a race where two concurrent deletes could both pass
+each enforced as a single atomic statement. The separate pair left a race where two concurrent deletes could both pass
 the check before either committed, leaving zero accounts.
 
-Account deletion takes its parameters as a request body rather than query
-parameters. A query string can land in access logs and browser history, which
+Account deletion takes its parameters in a request body. A query string can land in access logs and browser history, which
 is the wrong place for a password.
 
 The alerts endpoint does not echo the configured webhook URL back in the clear.
@@ -406,18 +399,16 @@ dashboard only sends a new value when the operator types one.
 A failed delivery is redacted the same way before it reaches a log line or the
 test-alert response. A network exception does not necessarily contain the
 webhook URL as one contiguous string, so the token is stripped by matching the
-path pattern itself rather than the full URL; the SMTP username and password
+path pattern itself; the SMTP username and password
 are stripped as literal substrings.
 
 ## Dependency Pinning
 
-`stage2/requirements.txt` pins every dependency to an exact version rather
-than a lower bound. `install.sh` and `update.sh` both run `pip install -r
+`stage2/requirements.txt` pins every dependency to an exact version. `install.sh` and `update.sh` both run `pip install -r
 requirements.txt` as root; an unbounded minimum lets a routine update
 silently pull in whatever a compromised or malicious release on PyPI
 happens to publish next. Bumping a version is a deliberate edit to this
-file, tested first, not something that happens automatically underneath
-an update.
+file, tested first, and an update never bumps it automatically.
 
 ## Data Handling
 
@@ -456,4 +447,4 @@ The flow map is capped, since its key comes from packet headers and a
 randomized source flood would otherwise allocate an entry per packet.
 
 The channel between capture and analysis is bounded, so a slow consumer blocks
-the producer rather than growing memory without limit.
+the producer and memory stays bounded.
