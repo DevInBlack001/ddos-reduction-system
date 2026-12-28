@@ -6,8 +6,7 @@ single host address, so their traffic reaches the victim from one address,
 the way a carrier or campus NAT presents many users.
 
 Runs on the hypervisor, which has a direct route to the lab1 subnet. The
-campaign runners in `lab/` do not call it. The only reference to it in the
-repository is its own usage line, so it is started by hand.
+campaign runners in `lab/` do not call it, so it is started by hand.
 
 ## Files
 

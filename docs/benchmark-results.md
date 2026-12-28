@@ -74,9 +74,9 @@ Confusion matrix:
 
 `stage2/train_isolation_forest.py`'s own reported outlier rate is measured
 on the same data it fit on, since the model is unsupervised and has no
-held-out label to score against in production. This benchmark holds it to
+held-out label to score against. This benchmark holds it to
 the RandomForest's own standard instead: contamination is picked once
-against the full dataset (matching the production script exactly), and
+against the full dataset (matching `train_isolation_forest.py` exactly), and
 only the resulting single value is then evaluated under full LOSO.
 
 ```
@@ -203,7 +203,7 @@ Fixed threshold:     0.0%
 
 ## Performance
 
-Training and prediction cost of a production-shaped fit on the full
+Training and prediction cost of a fit shaped like the deployed one, on the full
 dataset, not the LOSO sweeps above (those exist to pick a hyperparameter
 and measure generalisation, and say nothing about runtime cost). Packets/sec, Gbps, and
 Stage 1 overhead need a live traffic phase and are out of reach of a CSV
@@ -228,7 +228,7 @@ cadence is measured in seconds, prediction here is measured in
 milliseconds per tens of thousands of rows.
 
 Evaluation-only costs, and not representative of a deployed gateway's cost (a single
-production fit, above, is): the RandomForest's 11-depth LOSO sweep took
+fit, above, is): the RandomForest's 11-depth LOSO sweep took
 403.8s; the Isolation Forest's single-contamination LOSO evaluation took
 12.0s.
 
@@ -245,7 +245,7 @@ load and prepare                   0.2s      2.7s      n/a    184 MB
 RandomForest LOSO sweep          403.8s   1406.9s      3.5    283 MB
 Isolation Forest contamination     5.9s      6.0s      1.0    283 MB
 Isolation Forest LOSO             12.0s     12.2s      1.0    283 MB
-production-shaped fit and predict  2.8s      7.4s      2.7    283 MB
+deployment-shaped fit and predict  2.8s      7.4s      2.7    283 MB
 total                            424.6s   1435.3s      3.4    283 MB
 ```
 

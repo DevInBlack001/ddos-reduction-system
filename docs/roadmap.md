@@ -8,8 +8,8 @@ adding to it.
 A fix is a patch bump and a feature is a minor bump. The major version moves
 to 2.0.0 at the first change an operator must act on to upgrade: the IPC wire
 format, the model or feature set contract, configuration or command line
-flags, or the database schema. The likely first candidates are V13 and V14.
-The wiki is reworked for 2.x when that happens.
+flags, or the database schema. The first such change shipped as 2.0.0 (see the
+CHANGELOG). The wiki is reworked for the new major version when that happens.
 
 Each milestone is developed on its own branch and merged into master once it
 works, and the tag follows the merge.
@@ -133,8 +133,8 @@ difficulty, and what each stage needs before it can start. A stage with an
 open dependency is blocked until that dependency's row is done.
 
 | # | Stage | What it delivers | Priority | Difficulty | Needs |
-| --- | --- | --- | --- | --- | --- |
-| - | None open | Every stage is closed. The next work is V14 | - | - | - |
+|-|-|-|-|-|-|
+| V15 | Multi interface aggregation | In progress on branch `v15`, see below | - | - | - |
 
 Closed stages: A, B, C, D, E, G, I and M are done. F is skipped (no second lab at a
 different traffic scale). J did not reproduce on 24 Dec (the `attacker` phase drew
@@ -243,7 +243,8 @@ poisoning happens before the hash. Each milestone adds its own
   (`docs/ipc.md`), the Interfaces page and `scripts/validate_v15_interfaces.sh`,
   against a third lab network (`lab3`). Release 2: per interface anomaly flags
   as an early warning. Release 3: several egress interfaces measured
-  separately, which needs a second victim network. Release 1 is built and
+  separately, on a second victim network (`lab4`, checked by
+  `scripts/validate_v15_egress.sh`). Release 3 is built. Release 1 is built and
   deployed to the gateway; validation is running.
 - **V16, connection and flow state pressure detection.** Tracks flow state
   and duration to catch low-rate, distributed connection/flow exhaustion

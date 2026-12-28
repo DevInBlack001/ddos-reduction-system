@@ -1,6 +1,6 @@
 # vm
 
-Files that configure the lab VMs and the hypervisor's lab3 network. None of
+Files that configure the lab VMs and the hypervisor's lab3 and lab4 networks. None of
 them is run from this repository directly. `scripts/prepare_benchmark_lab.sh`
 copies the first and the source list to the VMs, and the libvirt definition is
 loaded on the hypervisor.
@@ -11,6 +11,7 @@ loaded on the hypervisor.
 |-|-|
 | `flod-lab-aliases` | OpenRC service (`#!/sbin/openrc-run`) that restores the lab's addresses and listeners at boot |
 | `lab3-network.xml` | libvirt network `lab3`: bridge `virbr-lab3`, address 192.168.16.1/24 on the hypervisor |
+| `lab4-network.xml` | libvirt network `lab4`: bridge `virbr-lab4`, address 192.168.17.1/24 on the hypervisor, for the second victim |
 | `source_lab3.txt` | 96 source addresses, 192.168.16.4 to 192.168.16.99, one per line, for the crowd's second interface |
 
 ## flod-lab-aliases
@@ -29,10 +30,14 @@ variables it reads:
   `EXTRA_SOURCE_FILE`: an optional second interface (the crowd's `eth1`). Its
   addresses are added from `EXTRA_SOURCE_FILE`, and traffic from `EXTRA_SUBNET`
   is sent to `EXTRA_DEST` through `EXTRA_GATEWAY` using routing table 16.
+- `ROUTES`: static routes as `network|gateway` pairs, space separated. The
+  crowd and attacker get `192.168.17.0/24|192.168.15.3`, so they reach the
+  lab4 second victim through the gateway.
 
-`start` adds the aliases, sets up the extra route, and starts the listeners.
+`start` adds the aliases, sets up the extra route, adds the static routes, and starts the listeners.
 `stop` reverses all of it. Under the prepare script, the victim gets the target
-addresses and listen ports, the crowd gets `source.txt` on its default interface and
+addresses and listen ports, the second victim (lab4, 192.168.17.20) gets a
+listener on port 8080 and no aliases, the crowd gets `source.txt` on its default interface and
 `source_lab3.txt` on `eth1` (192.168.16.0/24 to 10.0.0.0/24 via 192.168.16.3),
 and the attacker gets `source.txt`.
 
@@ -42,6 +47,12 @@ Defines the libvirt network `lab3` used as the crowd's second link. The
 definition gives the bridge address 192.168.16.1 and contains no `<forward>`
 element, so libvirt does not route the network off the hypervisor. Define and
 start it with `virsh net-define` and `virsh net-start`.
+
+## lab4-network.xml
+
+Defines the libvirt network `lab4` that the second victim sits on. The bridge
+address is 192.168.17.1, with no `<forward>` element, matching `lab3`. Define
+and start it the same way.
 
 ## source_lab3.txt
 

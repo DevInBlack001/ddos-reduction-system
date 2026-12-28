@@ -9,7 +9,7 @@ vulnerability. Security issues do not go in the public issue tracker.
 
 ## Before You Start
 
-This is a personal, open source project with a defined roadmap, not an
+This is a personal, open source project with a defined roadmap. It is not an
 open-ended platform.
 [docs/roadmap.md](docs/roadmap.md) describes what is planned and roughly in what
 order. A change that fits somewhere on that roadmap is far more likely to be
@@ -90,12 +90,11 @@ scripts/build-ebpf.sh
 
 It needs a nightly toolchain with `rust-src`, plus `bpf-linker` and the LLVM it
 links against. `scripts/install.sh` sets that up, choosing a bpf-linker that
-matches whatever LLVM your distribution ships rather than requiring a specific
-version. Do not add a pinned version back: bpf-linker and LLVM move together,
+matches whatever LLVM your distribution ships, with no specific version required. Do not add a pinned version back: bpf-linker and LLVM move together,
 and the right pairing differs per machine.
 
 This is optional. Without it, Stage 1 still builds and runs on libpcap, and
-`scripts/test.sh` skips the eBPF check rather than failing.
+`scripts/test.sh` skips the eBPF check and does not fail.
 
 ### Full Install
 
@@ -103,7 +102,7 @@ This is optional. Without it, Stage 1 still builds and runs on libpcap, and
 code and a fresh virtual environment into a root owned `/opt/flod/stage2`
 (never the checkout, see [Security](docs/security.md)), generates a TLS
 certificate, and writes systemd units. Use it on a disposable virtual
-machine, not your workstation. It is documented in the wiki.
+machine. Do not run it on your workstation. It is documented in the wiki.
 
 ## Testing Expectations
 
@@ -135,8 +134,8 @@ A few conventions the Stage 2 suite relies on, described in
   `2001:db8::/32` for IPv6, and `eth0`, `eth1`, `br0` for interfaces. No
   address belonging to a real network belongs in a test.
 
-Test names are full sentences describing the behaviour, not the function under
-test. `test_a_whitelisted_ip_is_never_blocked` rather than `test_block_ip_2`.
+Test names are full sentences describing the behaviour under test, such as
+`test_a_whitelisted_ip_is_never_blocked`.
 
 ## Code Style
 
@@ -154,7 +153,7 @@ If a comment is longer than the code it describes, the comment is probably
 wrong or the code needs a better name.
 
 The same applies to anything a user sees. Dashboard copy, log messages, and
-report text describe what happened, not how the code is arranged internally.
+report text describe what happened and leave out how the code is arranged.
 
 ### Rust
 
@@ -238,6 +237,8 @@ stage2/              Python classifier, enforcement, and dashboard
   enforcement.py     block, rate limit and unblock actions
   firewall.py        backend detection and selection (firewall_*.py hold one backend each)
   api.py             dashboard REST endpoints
+  interface_readings.py  per interface readings and their API payload
+  system_sampler.py  service load, packet rates and receive loss, sampled for reports
   auth.py            sessions, login, request gating
   db.py              SQLite audit writers
   reports.py         PDF incident reports

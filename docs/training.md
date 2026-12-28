@@ -354,17 +354,17 @@ still be run directly, `cd stage2 && python3 train.py`, when only one model
 needs retraining.
 
 **Where the trained model actually lands depends on what it finds.** A
-production install (`scripts/install.sh`) runs Stage 2 from a root owned
+host set up by `scripts/install.sh` runs Stage 2 from a root owned
 `/opt/flod/stage2`, loading its models from `/var/lib/flod`, not the
 checkout; see [Security](security.md). `scripts/train.sh` detects that
 install and writes there instead, which needs `sudo` since that directory
 is root only, exactly like updating what a root process will load
-should. Run it plainly, without a detected production install, and it
+should. Run it plainly, without a detected install, and it
 trains into the checkout as before, no `sudo` needed, matching a
 development setup. Running `train.py`/`train_isolation_forest.py`
 directly follows the same rule: both honour `MODEL_PATH`/`IF_MODEL_PATH`
-environment variables, which `scripts/train.sh` sets when it detects a
-production install.
+environment variables, which `scripts/train.sh` sets when it detects an
+install.
 
 The RandomForest script drops rows containing NaN or infinity, computes the
 three derived features, and detects capture sessions.
@@ -390,7 +390,7 @@ This exists because a random or percentage split leaks. Consecutive windows
 share baseline state, so a model can memorise a session's fingerprint instead
 of generalising, and will report a hollow perfect score.
 
-**The production model.** Trained separately on all available sessions,
+**The deployed model.** Trained separately on all available sessions,
 balanced by upsampling, and saved as the file Stage 2 loads. The evaluation
 above never produces the shipped model.
 
@@ -419,7 +419,7 @@ represents blocking a legitimate crowd.
 
 **File:** `stage2/permutation_check.py`, shared by `train.py` and
 `train_second_model.py`, run automatically as the last step before either
-script saves its production model.
+script saves its deployed model.
 
 `feature_importances_` (the "Feature Importances" print above) measures how
 much a feature reduced impurity while the tree was being built, on the same
@@ -474,10 +474,10 @@ land in the test set, not only how many rows they carry; worth a second
 seed before trusting a single GB permutation-check run.
 
 This check fits its own fresh, separate model with the same hyperparameters
-as the one about to be saved, since the production model has already seen
+as the one about to be saved, since the deployed model has already seen
 every session by the time it exists, and cannot be used for this without
 leaking. It is a report, not a gate: both training scripts still save
-their production model afterward regardless of what this prints. Deciding
+their deployed model afterward regardless of what this prints. Deciding
 whether a ranking it shows is acceptable to ship is a human call, the same
 way reading the confusion matrix already is.
 
@@ -548,8 +548,8 @@ flagged a way to influence what the model later learns is acceptable.
 
 Every window the Isolation Forest flags is appended to
 `anomalous_capture.csv` in the state directory, created on the first flagged
-window. The state directory is `stage2/` in a checkout and `/var/lib/flod` in a
-production install, and `FLOD_STATE_DIR` overrides both. Its
+window. The state directory is `stage2/` in a checkout and `/var/lib/flod` in an
+installed host, and `FLOD_STATE_DIR` overrides both. Its
 first thirteen columns are in the exact order `training.csv` uses:
 
 ```
@@ -756,7 +756,7 @@ scripts/train.sh -w sm
 
 or `-w all` to train the RandomForest, Isolation Forest, and second model
 together. Like the other two models, `scripts/train.sh` detects a
-production install and writes to `/var/lib/flod` with `sudo` in that
+installed host and writes to `/var/lib/flod` with `sudo` in that
 case, the checkout otherwise, per [Training](#training) above.
 
 ## Retraining and Promotion

@@ -1,8 +1,8 @@
 # Lab automation
 
 Capture campaigns, datasets, and configuration for the simulated lab
-environment: four VMs (gateway, attacker, crowd, victim) on the networks
-described below, driven from the hypervisor. Each session restarts the sensor,
+environment: four VMs (gateway, attacker, crowd, victim) and a second victim on
+the networks described below, driven from the hypervisor. Each session restarts the sensor,
 runs a generator from `traffic-gen/` on the attacker or crowd host, switches
 the training label at the right moments, and copies back a labelled CSV.
 
@@ -20,7 +20,7 @@ the training label at the right moments, and copies back a labelled CSV.
 | `campaign/` | Shared helpers and session definitions, sourced by the runners |
 | `cic_replay/` | CIC-DDoS2019 zero-shot portability replay |
 | `docker/nat_crowd/` | Docker-based NAT crowd clients |
-| `vm/` | Boot service, libvirt network, and source list for the lab3 uplink |
+| `vm/` | Boot service, libvirt networks (lab3 and lab4), and source list for the lab3 network |
 | `vm_datasets/` | Datasets collected on the gateway VM, with `SHA256SUMS` |
 | `pcaps/` | Per-phase benchmark captures (the working copy holds checksums only) |
 | `raw/` | Full benchmark ingress capture, git-ignored |
@@ -39,9 +39,11 @@ say which step is which.
 | lab1 | 192.168.15.0/24 | Gateway at .3 (ingress enp2s0), attacker at .104, crowd at .250. Hypervisor bridge `virbr-lab1`. |
 | lab2 | 10.0.0.0/24 | Victim at 10.0.0.20, the protected target. |
 | lab3 | 192.168.16.0/24 | Second crowd link. Hypervisor bridge `virbr-lab3`, defined in `vm/lab3-network.xml`. Gateway at .3 on this network (ingress enp8s0). |
+| lab4 | 192.168.17.0/24 | Second victim at 192.168.17.20 (listener on port 8080), reached from the attacker through the gateway at 192.168.15.3. Hypervisor bridge `virbr-lab4`, defined in `vm/lab4-network.xml`. Behind the gateway's second egress interface, enp9s0. |
 
-The gateway's egress interface in the V15 interface validation is enp3s0.
-Addresses above are the defaults in `scripts/prepare_benchmark_lab.sh`.
+The gateway's first egress interface is enp3s0, and the second victim's traffic
+leaves through enp9s0. `scripts/validate_v15_egress.sh` measures both. Addresses
+above are the defaults in `scripts/prepare_benchmark_lab.sh`.
 
 The crowd VM's second interface (`eth1`) holds the 96 addresses in
 `vm/source_lab3.txt` (192.168.16.4 to 192.168.16.99), copied to the crowd as
@@ -135,7 +137,7 @@ its own /24). The victim runs an HTTP listener that answers with
 `run_campaign.sh` checks the flag at the start of every session. A session that
 is already running always finishes, so the pause takes effect at the next
 session boundary. The campaign then stops the sensor, tears down the fixtures,
-starts production `ddos-stage1` again, copies the partial training CSV to
+starts `ddos-stage1` again, copies the partial training CSV to
 `csv_out`, logs `paused before LABEL N` and exits cleanly.
 
 `resume_campaign.sh [conf] [csv_out]` clears the flag and runs `run_campaign.sh`
@@ -254,14 +256,13 @@ contents were not compared.
 | `training_data_merged_v10_20261227.csv` | 133,147 | 55,990 / 40,494 / 36,663 | `spoof_training_20261227_clean.csv` (label 0 +926, label 2 +2,904) |
 | `training_data_merged_v11_20261228.csv` | 135,309 | 56,594 / 40,494 / 38,221 | `spoof_training_20261228_clean.csv` (label 0 +604, label 2 +1,558) |
 
-The repository does not name one version as the current training set.
-`docs/training.md` names v9 as the published training set, the CHANGELOG
-records v11 for the 28 Dec retrain, and `scripts/loso_isolation_forest_portable.py`
-defaults to v6. This folder does not choose between them.
+`docs/training.md` names v11 as the current training set, and the CHANGELOG records
+v11 for the 28 Dec retrain. `scripts/loso_isolation_forest_portable.py` still defaults to v6, and the 25 Dec
+models were trained on v9, so the older versions stay here for reproduction.
 
 ### Captures
 
-- **`flod_lab_capture.pcap`** (repository root): 229,489 packets over 1,323
+- **`flod_lab_capture.pcap`** (this folder): 229,489 packets over 1,323
   seconds (about 22 minutes), 18.4 MB, Ethernet, 256-byte snaplen. It is
   header-level: payloads past the snaplen are not present. An earlier version
   of this README described its phases as Normal traffic, a Flash Crowd burst,

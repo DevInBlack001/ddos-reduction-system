@@ -117,8 +117,8 @@ less than delivering the traffic at all. The same trickle-plus-Stage-1
 warm-up procedure applies; the benign replay can run as its own
 session, separate from the attack replay.
 
-## Result (2026-12-14, this project's own sandboxed replay environment,
-not the sensor VM used for the other benchmarks in
+## Result (2026-12-14, the simulated lab environment, not the sensor VM used
+for the other benchmarks in
 [benchmark-results.md](../../docs/benchmark-results.md))
 
 All three portable models (RandomForest, GradientBoosting, Isolation

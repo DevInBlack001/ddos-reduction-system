@@ -39,6 +39,12 @@ stopped. Each run is kept under `runs/<time>-<id>/` with `log.txt`,
 `params.json` and `result.json`. The `outputs/` folder is created only when the
 entry lists files under `outputs` and they exist in the repository.
 
+The Validate group runs the `scripts/validate_*.sh` checks, each ending in PASS
+or FAIL lines. Two of them cover multi interface capture: `validate_v15_interfaces.sh`
+(several ingress interfaces) and `validate_v15_egress.sh` (several egress
+interfaces, on the second victim network). Both need the lab set up by
+`scripts/prepare_benchmark_lab.sh`.
+
 ## Machines and backends
 
 Machines are defined in `lab/lab.conf`. With no `VMS=` line, labctl lists the

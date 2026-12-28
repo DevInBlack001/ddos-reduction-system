@@ -40,7 +40,7 @@ unless you'd prefer otherwise.
 In scope:
 - Stage 1 (Rust): packet capture, feature extraction, IPC to Stage 2.
 - Stage 2 (Python): FastAPI dashboard, auth, enforcement logic (`ipset`, `nftables`,
-  `iptables`, `firewalld` and XDP block rule generation), report generation.
+  `iptables`, `firewalld`, `ufw` and XDP block rule generation), report generation.
 - The IPC channel between the two stages.
 
 Out of scope:
@@ -51,7 +51,7 @@ Out of scope:
 
 Explicitly **in** scope, despite the above: anything reachable by an
 *unprivileged local account* on the sensor host. Privilege boundaries on that
-host are part of the threat model, not outside it. Stage 1 runs as a dedicated
+host are part of the threat model. Stage 1 runs as a dedicated
 service account holding only the capabilities it needs (`CAP_NET_RAW` for
 libpcap, plus `CAP_BPF`, `CAP_NET_ADMIN` and `CAP_PERFMON` for the kernel
 backend), the IPC socket and runtime files live under `/run/ddos_stage1` rather

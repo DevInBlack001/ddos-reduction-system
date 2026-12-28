@@ -52,7 +52,7 @@ trusting the data.
 
 **A classifier trained on a stale tuning constant.** A rate floor was
 recalibrated on the deployed sensor from its code default to a measured
-value roughly seven times smaller. The training data backing the production
+value roughly seven times smaller. The training data backing the deployed
 model predated that recalibration, so its own version of that feature was
 pinned at the old, much larger floor for nearly every row, `max(raw,
 old_floor)` swallowing whatever the real value would have been. Once the
@@ -154,7 +154,7 @@ trained models, and the database that root then executed and trusted, all
 in the same writable directory. The fix moved everything mutable, code,
 virtual environment, models, configuration, and state, into two separate
 root-owned locations outside the checkout, with the checkout's own
-convenience commands (a plain development run, not the production install)
+convenience commands (a plain development run, not an installed host)
 deliberately left untouched, since a developer running their own code
 under their own account crosses no privilege boundary the deployed service
 does.

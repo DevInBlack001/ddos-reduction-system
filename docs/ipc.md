@@ -2,8 +2,8 @@
 
 **Files:** `stage1/src/ipc.rs`, `stage2/config.py`
 
-For what each field below means in plain language, not just its name and
-byte offset, see [Explainer](explainer.md#every-field-in-order).
+Each field below is also explained in plain language, with its name and byte
+offset, in the [Explainer](explainer.md#every-field-in-order).
 
 Stage 1 serialises a feature vector and sends it over a Unix domain socket at
 `/run/ddos_stage1/stage1.sock`. It reports when a window is flagged, and on a
@@ -85,10 +85,10 @@ readings stale after 5 seconds without a report.
 ## V7: The Warm-up Flag
 
 Stage 1 sends a `FeatureVector` on every warm-up window too, not just once
-warm-up completes, so the dashboard has something to show immediately rather
-than sitting blank for the first 200 windows. Those windows' `mean_h`,
+warm-up completes, so the dashboard has something to show from the first
+window and does not sit blank for the first 200 windows. Those windows' `mean_h`,
 `mean_r`, `sigma_h`, and `sigma_r` come from whatever few samples the
-accumulator has seen so far, not a converged baseline: `sigma_r` in
+accumulator has seen so far, which is a long way short of a converged baseline: `sigma_r` in
 particular can read far below `--rate-sigma-floor`, something a converged
 baseline can never produce, since the floor only clamps it once the
 accumulator is being evaluated live.
@@ -98,8 +98,8 @@ same warm-up gate that keeps `window_is_clean()` from running early. `
 is_warmup` carries that same fact to Stage 2, because Stage 2 does its own,
 separate evaluation: the RandomForest and Isolation Forest, both trained
 entirely on converged-baseline data, have never seen a value like
-`sigma_r=0.0`, and read "unfamiliar" as "anomalous" rather than "still
-warming up". Found in the simulated lab environment: five targets restarted together read as
+`sigma_r=0.0`, and read "unfamiliar" as "anomalous" while the window is still
+warming up. Found in the simulated lab environment: five targets restarted together read as
 `Anomalous` on 98.86% of windows during their warm-up period, on traffic
 that was, by every other measure in the same report, unremarkable. Stage 2
 now skips classification entirely on a warm-up window: `pred_class` stays
@@ -112,7 +112,7 @@ ordinary Normal window already takes.
 gap the rest of the vector has: every other feature here is derived from
 source *address* behaviour, and a randomized source flood forges a
 different address on nearly every packet, which raises `entropy` and lowers
-`dominant_ip_ratio` rather than the other way round. See
+`dominant_ip_ratio`. See
 [detection.md](detection.md) for the full argument.
 
 All three are computed from per window histograms keyed by the value
@@ -120,7 +120,7 @@ itself, port number, TTL, fingerprint bucket, never by source address.
 Unlike `SOURCES`, none of the three need an operator configurable cap: port
 space is 16 bit and TTL is 8 bit regardless of how many addresses or
 packets a flood uses, and the fingerprint table is a small fixed set of
-buckets (TCP option ordering plus a window size range, p0f style), not a
+buckets (TCP option ordering plus a window size range, p0f style). It is not a
 hash of arbitrary bytes.
 
 `fingerprint_diversity` is `0.0` for a window with no TCP SYNs to

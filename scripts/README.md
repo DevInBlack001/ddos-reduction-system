@@ -124,12 +124,13 @@ sensor for a few seconds.
 | `validate_single_ttl_spoof.sh` | A forged source flood with one TTL and one TCP window draws DDoS verdicts on both backends. |
 | `validate_firewall_backends.sh` | The same flood against each firewall backend in turn, comparing how fast each enforces, whether forwarded traffic is cut, and what is left after expiry. |
 | `validate_v15_interfaces.sh` | The sensor on two ingress interfaces at once: each interface keeps its own reading, and the merged windows read the sum. |
+| `validate_v15_egress.sh` | The sensor on two egress interfaces at once, on the lab4 second victim: each egress interface carries its own traffic, on both backends. |
 
 ## Lab setup
 
 | Script | What it does |
 |-|-|
-| `prepare_benchmark_lab.sh` | Installs the boot service that restores the lab's alias addresses, the crowd VM's second link and the victim's listeners, then checks that every target answers. Run it after a VM restart; never add the addresses by hand. |
+| `prepare_benchmark_lab.sh` | Installs the boot service that restores the lab's alias addresses, the crowd VM's second link, the victims' listeners and the static route to the lab4 network, then checks that every target answers. Run it after a VM restart; never add the addresses by hand. |
 
 ## Presentation
 
