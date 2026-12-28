@@ -20,9 +20,12 @@
 #   sudo bash scripts/install.sh [--interface ens19] [--victim-ips 10.0.0.3,10.0.0.4] [--victim-subnet 10.0.0.0/24]
 #
 # Options:
-#   --interface  <IFACE>     Default capture interface written into the service unit
+#   --interface  <IFACE>     Default capture interface written into the service unit.
+#                            A comma list (enp2s0,enp8s0) captures several at once and
+#                            merges their traffic
 #   --egress-interface <IFACE> Egress interface, enables the drop ratio / mitigation
-#                            effectiveness measurement (optional, none by default)
+#                            effectiveness measurement (optional, none by default).
+#                            Also takes a comma list
 #   --victim-ips <IPs>       Default list of victim IPs (comma-separated, alias: --victim-ip)
 #   --victim-subnet <SUBNET> Default victim subnet CIDR (e.g. 10.0.0.0/24)
 #   --exclude-ips <IPs>      Addresses carved out of the above, comma-separated (alias: --exclude-ip)
@@ -159,10 +162,19 @@ done
 # so a space or a quote would add arguments. Runs once after the flags are read
 # and again after the prompts.
 validate_service_inputs() {
-    local _pair
-    if [[ -n "$INTERFACE" && ! "$INTERFACE" =~ ^[A-Za-z0-9_.:-]{1,15}$ ]]; then
-        error "The interface name has characters an interface cannot have. Got: '$INTERFACE'."
-    fi
+    local _pair _name
+    # Each flag takes one name or a comma list, one entry per interface.
+    for _pair in "interface:$INTERFACE" "egress interface:$EGRESS_INTERFACE"; do
+        if [[ -n "${_pair#*:}" ]]; then
+            local _names
+            IFS=',' read -r -a _names <<< "${_pair#*:}"
+            for _name in "${_names[@]}"; do
+                if [[ ! "$_name" =~ ^[A-Za-z0-9_.:-]{1,15}$ ]]; then
+                    error "The ${_pair%%:*} name has characters an interface cannot have. Got: '$_name'."
+                fi
+            done
+        fi
+    done
     for _pair in "victim IPs:$VICTIM_IPS" "victim subnet:$VICTIM_SUBNET" "excluded IPs:$EXCLUDE_IPS"; do
         if [[ -n "${_pair#*:}" && ! "${_pair#*:}" =~ ^[0-9A-Fa-f:.,/]+$ ]]; then
             error "The ${_pair%%:*} may only hold addresses, commas and slashes. Got: '${_pair#*:}'."
@@ -228,7 +240,7 @@ if [[ -t 0 ]]; then
         CURRENT_TARGET="$VICTIM_SUBNET"
     fi
 
-    echo -ne "${YELLOW}[INPUT]${NC} Enter the network interface to monitor [default: ${INTERFACE}]: "
+    echo -ne "${YELLOW}[INPUT]${NC} Enter the network interface(s) to monitor, comma separated for several [default: ${INTERFACE}]: "
     read -r input_iface
     if [[ -n "$input_iface" ]]; then
         INTERFACE="$input_iface"
