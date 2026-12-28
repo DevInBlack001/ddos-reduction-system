@@ -2,6 +2,7 @@
 import os
 import subprocess
 import sys
+import time
 
 CHILD = r'''
 import sqlite3, sys, time
@@ -32,7 +33,12 @@ print("ok pages", len(doc.pages), "bytes", len(pdf))
 
 cases = [(0, 0), (2, 0), (12, 0), (0, 300), (0, 3000), (0, 30000), (2, 3000), (6, 3000), (12, 3000), (12, 30000)]
 for n_if, n_rec in cases:
-    r = subprocess.run([sys.executable, "-X", "faulthandler", "-c", CHILD, str(n_if), str(n_rec)],
-                       capture_output=True, text=True, env=dict(os.environ))
-    tail = (r.stdout.strip().splitlines() or [""])[-1]
-    print(f"interfaces={n_if:>2} records={n_rec:>6} exit={r.returncode:>4} {tail}", flush=True)
+    started = time.time()
+    try:
+        r = subprocess.run([sys.executable, "-X", "faulthandler", "-c", CHILD, str(n_if), str(n_rec)],
+                           capture_output=True, text=True, env=dict(os.environ), timeout=90)
+        tail = (r.stdout.strip().splitlines() or [""])[-1]
+        code = r.returncode
+    except subprocess.TimeoutExpired:
+        tail, code = "TIMEOUT after 90s", -1
+    print(f"interfaces={n_if:>2} records={n_rec:>6} exit={code:>4} {time.time() - started:5.1f}s {tail}", flush=True)
