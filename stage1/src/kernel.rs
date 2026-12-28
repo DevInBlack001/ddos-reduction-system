@@ -228,8 +228,11 @@ pub struct KernelCapture {
     ebpf: Ebpf,
     /// Kept so the egress qdisc can be removed on the way out if this created
     /// it. Attaching TC needs a clsact qdisc present on the interface.
-    egress_interface: Option<String>,
-    ingress: String,
+    egress_interfaces: Vec<String>,
+    ingress: Vec<String>,
+    /// Per interface counters filled from IFACE_IN and IFACE_OUT, with the
+    /// interface index each one is keyed by.
+    uplinks: Vec<(std::sync::Arc<crate::uplink::UplinkStats>, u32)>,
     /// The sizes the maps were created with, for reporting how full they are.
     sizes: MapSizes,
     stats: DrainStats,
@@ -278,8 +281,9 @@ impl KernelCapture {
     /// exactly as it is on the pcap backend.
     pub fn load(
         object_path: &str,
-        ingress: &str,
-        egress: Option<&str>,
+        ingress: &[String],
+        egress: &[String],
+        uplinks: &[std::sync::Arc<crate::uplink::UplinkStats>],
         targets: &VictimTargets,
         exclude_ips: &[IpAddr],
         sizes: MapSizes,
@@ -349,30 +353,29 @@ impl KernelCapture {
             .map_err(|e| format!("verifier rejected 'ingress': {}", error_chain(&e)))?;
 
         // Driver mode is tried explicitly rather than letting the kernel
-        // choose, so the log says which one is actually in use.
-        let ingress_c = iface_cstring(ingress)?;
-        match program.attach(ingress_c.as_c_str(), XdpMode::Driver) {
-            Ok(_) => info!("Kernel: XDP attached to '{ingress}' in driver mode"),
-            Err(_) => {
-                program
-                    .attach(ingress_c.as_c_str(), XdpMode::Skb)
-                    .map_err(|e| {
-                        format!("could not attach XDP to '{ingress}': {}", error_chain(&e))
-                    })?;
-                warn!(
-                    "Kernel: '{ingress}' has no native XDP support, using generic mode. \
-                     This still works but costs more per packet than the driver hook."
-                );
+        // choose, so the log says which one is actually in use. The same
+        // program attaches to every ingress interface and all of them fill
+        // the same maps, which is what merges their traffic.
+        for iface in ingress {
+            let ingress_c = iface_cstring(iface)?;
+            match program.attach(ingress_c.as_c_str(), XdpMode::Driver) {
+                Ok(_) => info!("Kernel: XDP attached to '{iface}' in driver mode"),
+                Err(_) => {
+                    program
+                        .attach(ingress_c.as_c_str(), XdpMode::Skb)
+                        .map_err(|e| {
+                            format!("could not attach XDP to '{iface}': {}", error_chain(&e))
+                        })?;
+                    warn!(
+                        "Kernel: '{iface}' has no native XDP support, using generic mode. \
+                         This still works but costs more per packet than the driver hook."
+                    );
+                }
             }
         }
 
-        let mut egress_interface = None;
-        if let Some(iface) = egress {
-            // TC needs a clsact qdisc. Adding one that already exists is an
-            // error worth ignoring, not a failure.
-            let iface_c = iface_cstring(iface)?;
-            let _ = tc::qdisc_add_clsact(iface_c.as_c_str());
-
+        let mut egress_interfaces = Vec::new();
+        if !egress.is_empty() {
             let program: &mut SchedClassifier = ebpf
                 .program_mut("egress")
                 .ok_or("object has no 'egress' program")?
@@ -381,18 +384,32 @@ impl KernelCapture {
             program
                 .load()
                 .map_err(|e| format!("verifier rejected 'egress': {}", error_chain(&e)))?;
-            program
-                .attach(iface_c.as_c_str(), TcAttachType::Egress)
-                .map_err(|e| format!("could not attach TC to '{iface}': {}", error_chain(&e)))?;
+            for iface in egress {
+                // TC needs a clsact qdisc. Adding one that already exists is
+                // an error worth ignoring, not a failure.
+                let iface_c = iface_cstring(iface)?;
+                let _ = tc::qdisc_add_clsact(iface_c.as_c_str());
+                program
+                    .attach(iface_c.as_c_str(), TcAttachType::Egress)
+                    .map_err(|e| format!("could not attach TC to '{iface}': {}", error_chain(&e)))?;
+                info!("Kernel: TC attached to '{iface}' for drop measurement");
+                egress_interfaces.push(iface.clone());
+            }
+        }
 
-            info!("Kernel: TC attached to '{iface}' for drop measurement");
-            egress_interface = Some(iface.to_string());
+        let mut tracked = Vec::new();
+        for stats in uplinks {
+            match crate::uplink::ifindex(&stats.name) {
+                Some(index) => tracked.push((stats.clone(), index)),
+                None => warn!("Kernel: no interface index for '{}', its readings stay at zero", stats.name),
+            }
         }
 
         Ok(Self {
             ebpf,
-            egress_interface,
-            ingress: ingress.to_string(),
+            egress_interfaces,
+            uplinks: tracked,
+            ingress: ingress.to_vec(),
             sizes,
             stats: DrainStats::default(),
             last_status: std::time::Instant::now(),
@@ -411,7 +428,7 @@ impl KernelCapture {
         info!(
             "Kernel: status | interface={} | ingress={} | egress={} | sources={} ({:.1}% of map) \
              | flows={} | ports={} | ttls={} | fingerprints={} | drains={} | errors={}",
-            self.ingress,
+            self.ingress.join(","),
             s.ingress_packets,
             s.egress_packets,
             s.source_entries,
@@ -578,6 +595,37 @@ impl KernelCapture {
         self.stats.fingerprint_entries = peak(self.stats.fingerprint_entries, fingerprints);
 
         result.map(|_| out)
+    }
+
+    /// Copy the per interface totals out of IFACE_IN and IFACE_OUT. The maps
+    /// are cumulative and per CPU, so each read sums across CPUs.
+    pub fn sync_uplinks(&mut self) {
+        if self.uplinks.is_empty() {
+            return;
+        }
+        for (name, ingress_side) in [("IFACE_IN", true), ("IFACE_OUT", false)] {
+            let map = match self.ebpf.map(name) {
+                Some(m) => m,
+                None => continue,
+            };
+            let map: PerCpuHashMap<&MapData, u32, u64> = match map.try_into() {
+                Ok(m) => m,
+                Err(_) => continue,
+            };
+            for (stats, index) in &self.uplinks {
+                let wanted = if ingress_side {
+                    stats.direction == crate::capture::Direction::Ingress
+                } else {
+                    stats.direction == crate::capture::Direction::Egress
+                };
+                if !wanted {
+                    continue;
+                }
+                if let Ok(per_cpu) = map.get(index, 0) {
+                    stats.set_packets(per_cpu.iter().sum());
+                }
+            }
+        }
     }
 
     fn drain_counters(&mut self, out: &mut HashMap<IpAddr, WindowSample>) -> Result<(), String> {
@@ -813,7 +861,7 @@ impl Drop for KernelCapture {
     fn drop(&mut self) {
         // The programs detach when `ebpf` drops. The qdisc does not, so a
         // restart would otherwise accumulate one per run.
-        if let Some(iface) = &self.egress_interface {
+        for iface in &self.egress_interfaces {
             if let Ok(iface_c) = iface_cstring(iface) {
                 let _ = tc::qdisc_detach_program(iface_c.as_c_str(), TcAttachType::Egress.into(), "egress");
             }

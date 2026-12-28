@@ -374,9 +374,22 @@ pub fn run_analysis_thread(cfg: AnalysisConfig, mut source: PacketSource) {
     let mut current_train_label = cfg.train_label;
     let mut last_label_check = Instant::now();
 
+    let mut uplink_tracker = crate::uplink::UplinkTracker::new(cfg.uplinks.clone());
+
     // Main loop. Driven by arriving packets, but also ticks on a timeout so
     // window closes keep happening when no traffic is arriving.
     loop {
+        // Per interface readings go out about once a second, ahead of the
+        // packet handling below so a stream of packets that all `continue`
+        // cannot starve them.
+        if !uplink_tracker.is_empty() && uplink_tracker.due() {
+            if let PacketSource::Kernel(ref mut capture) = source {
+                capture.sync_uplinks();
+            }
+            let readings = uplink_tracker.read();
+            ipc.send_frame(&crate::uplink::encode_report(&readings));
+        }
+
         // Which victims to evaluate for a window close this iteration. A
         // packet implicates only its own destination; a timeout tick has to
         // consider every victim being tracked, since any of them could be

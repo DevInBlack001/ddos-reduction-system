@@ -20,11 +20,12 @@
 #![no_main]
 
 use aya_ebpf::{
-    bindings::{xdp_action, TC_ACT_PIPE},
+    bindings::{__sk_buff, xdp_action, TC_ACT_PIPE},
     helpers::bpf_ktime_get_ns,
     macros::{classifier, map, xdp},
     maps::{Array, HashMap, LpmTrie, PerCpuArray, PerCpuHashMap},
     programs::{TcContext, XdpContext},
+    EbpfContext,
 };
 use core::mem;
 use ddos_stage1_common::{
@@ -220,6 +221,16 @@ static BLOCK_V4: HashMap<[u8; 4], u64> = HashMap::with_max_entries(65_536, 0);
 /// Packets dropped because their source was in `BLOCK_V4`.
 #[map]
 static BLOCK_DROPS: PerCpuArray<u64> = PerCpuArray::with_max_entries(1, 0);
+
+/// Packets for protected hosts seen per interface, keyed by interface index,
+/// one map per side. The key space is the host's own interfaces, so no sender
+/// can grow either map past the cap. User space reads these for the per uplink
+/// readings and never zeroes them, so the counts are cumulative.
+#[map]
+static IFACE_IN: PerCpuHashMap<u32, u64> = PerCpuHashMap::with_max_entries(32, 0);
+
+#[map]
+static IFACE_OUT: PerCpuHashMap<u32, u64> = PerCpuHashMap::with_max_entries(32, 0);
 
 #[xdp]
 pub fn ingress(ctx: XdpContext) -> u32 {
@@ -662,6 +673,15 @@ fn bump_fingerprint(key: &FingerprintKey) {
     let _ = FINGERPRINT_HIST.insert(key, &next, 0);
 }
 
+#[inline(always)]
+fn bump_iface(map: &PerCpuHashMap<u32, u64>, ifindex: u32) {
+    let next = match unsafe { map.get(&ifindex) } {
+        Some(n) => *n + 1,
+        None => 1,
+    };
+    let _ = map.insert(&ifindex, &next, 0);
+}
+
 fn observe_ingress(ctx: &XdpContext) -> Option<Addr> {
     let start = ctx.data();
     let end = ctx.data_end();
@@ -670,6 +690,8 @@ fn observe_ingress(ctx: &XdpContext) -> Option<Addr> {
     if !is_protected(&parsed.dest) {
         return None;
     }
+
+    bump_iface(&IFACE_IN, ctx.ingress_ifindex() as u32);
 
     bump_counters(&parsed.dest, parsed.proto, true);
     bump_source(
@@ -719,6 +741,8 @@ fn observe_egress(ctx: &TcContext) -> Option<()> {
     // Egress answers how much got through and nothing else, so it touches no
     // map that feeds detection.
     bump_counters(&parsed.dest, parsed.proto, false);
+    let ifindex = unsafe { (*(ctx.as_ptr() as *const __sk_buff)).ifindex };
+    bump_iface(&IFACE_OUT, ifindex);
     Some(())
 }
 

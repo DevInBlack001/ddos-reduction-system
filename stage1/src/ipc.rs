@@ -311,6 +311,25 @@ impl IpcSocket {
         }
     }
 
+    /// Send an already framed message, such as an uplink report.
+    ///
+    /// Same connection handling as `send`: a failed write drops the stream so
+    /// the next call reconnects.
+    pub fn send_frame(&mut self, frame: &[u8]) -> bool {
+        if !self.ensure_connected() {
+            return false;
+        }
+        if let Some(ref mut stream) = self.stream {
+            if let Err(e) = stream.write_all(frame) {
+                warn!("IPC: write failed: {e}. Dropping connection to reconnect");
+                self.stream = None;
+                return false;
+            }
+            return true;
+        }
+        false
+    }
+
     /// Serialise and send one `FeatureVector` to Stage 2.
     ///
     /// If the send fails (broken pipe, Python crashed, etc.) the socket is

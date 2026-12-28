@@ -19,6 +19,7 @@ mod loss;
 mod persistence;
 mod sketch;
 mod state;
+mod uplink;
 mod welford;
 
 use state::AnalysisConfig;
@@ -96,12 +97,14 @@ impl VictimTargets {
 
 /// Parse CLI arguments from `std::env::args()` into a plain struct.
 struct CliArgs {
-    interface:      String,
-    /// V5: optional second interface, the egress side of the gateway. When
-    /// set, a second capture thread measures what actually reached the
-    /// victims after filtering. Absent, the sensor behaves exactly as it
-    /// did before and no drop metrics are reported.
-    egress_interface: Option<String>,
+    /// Ingress interfaces, one per uplink. Each is captured at the same time
+    /// and their traffic is merged into one window per protected host.
+    interfaces:     Vec<String>,
+    /// V5: egress interfaces, the side of the gateway facing the protected
+    /// hosts. Capture threads here measure what actually reached the victims
+    /// after filtering. Empty, the sensor behaves exactly as it did before
+    /// and no drop metrics are reported.
+    egress_interfaces: Vec<String>,
     victim_targets: Option<VictimTargets>,
     /// Addresses carved out of victim_targets, most often the gateway's own
     /// address when it falls inside --victim-subnet. Checked in addition to,
@@ -174,8 +177,8 @@ impl CliArgs {
     /// Parse arguments and exit the process with a usage message on error.
     fn parse() -> Self {
         let args: Vec<String> = env::args().collect();
-        let mut interface = String::new();
-        let mut egress_interface: Option<String> = None;
+        let mut interfaces: Vec<String> = Vec::new();
+        let mut egress_interfaces: Vec<String> = Vec::new();
         let mut capture_mode = CaptureMode::Pcap;
         let mut bpf_object = crate::kernel::DEFAULT_OBJECT_PATH.to_string();
         let mut entropy_sigma_floor = state::DEFAULT_ENTROPY_SIGMA_FLOOR;
@@ -227,11 +230,11 @@ impl CliArgs {
             match args[i].as_str() {
                 "--interface" => {
                     i += 1;
-                    interface = args.get(i).cloned().unwrap_or_default();
+                    interfaces.extend(split_interfaces(args.get(i).map(|s| s.as_str()).unwrap_or("")));
                 }
                 "--egress-interface" => {
                     i += 1;
-                    egress_interface = args.get(i).cloned();
+                    egress_interfaces.extend(split_interfaces(args.get(i).map(|s| s.as_str()).unwrap_or("")));
                 }
                 "--capture-mode" => {
                     i += 1;
@@ -448,16 +451,14 @@ impl CliArgs {
         }
 
         // Validate required arguments.
-        if interface.is_empty() {
+        if interfaces.is_empty() {
             eprintln!("Error: --interface is required.");
             print_usage(&args[0]);
             process::exit(1);
         }
 
-        // Capturing both sides on one interface would double-count every
-        // packet and make the drop ratio meaningless.
-        if egress_interface.as_deref() == Some(interface.as_str()) {
-            eprintln!("Error: --egress-interface must differ from --interface.");
+        if let Err(message) = check_interfaces(&interfaces, &egress_interfaces) {
+            eprintln!("Error: {message}");
             process::exit(1);
         }
 
@@ -516,7 +517,7 @@ impl CliArgs {
             Vec::new()
         };
 
-        Self { interface, egress_interface, victim_targets, exclude_ips, k, alpha, socket, no_filter, log_file, train_csv, train_label, baseline_path, baseline_ttl_secs, capture_mode, bpf_object,
+        Self { interfaces, egress_interfaces, victim_targets, exclude_ips, k, alpha, socket, no_filter, log_file, train_csv, train_label, baseline_path, baseline_ttl_secs, capture_mode, bpf_object,
                entropy_sigma_floor, entropy_sigma_ceiling, rate_sigma_floor, rate_sigma_floor_ratio, distributed_dominance,
                entropy_min_packets, max_sources, max_flows, sketch_width, sketch_promote, max_protected_hosts, max_port_entries,
                emergency_volume_sigma, entropy_k_fallback, rate_sigma_ceiling_ratio, rate_sigma_ceiling_floor,
@@ -550,12 +551,45 @@ fn parse_positive_u64(raw: Option<&String>, flag: &str) -> u64 {
     }
 }
 
+/// Split one `--interface` value into names. Accepts a single name or a
+/// comma list, so both a repeated flag and a list work.
+fn split_interfaces(raw: &str) -> Vec<String> {
+    raw.split(',')
+        .map(|s| s.trim())
+        .filter(|s| !s.is_empty())
+        .map(|s| s.to_string())
+        .collect()
+}
+
+/// Reject interface lists that would double count traffic: a name given
+/// twice, or one name used on both the ingress and the egress side.
+fn check_interfaces(ingress: &[String], egress: &[String]) -> Result<(), String> {
+    for (side, list) in [("--interface", ingress), ("--egress-interface", egress)] {
+        for (i, name) in list.iter().enumerate() {
+            if list[..i].contains(name) {
+                return Err(format!("{side} lists '{name}' more than once."));
+            }
+        }
+    }
+    for name in ingress {
+        if egress.contains(name) {
+            return Err(format!(
+                "'{name}' is both an ingress and an egress interface. Capturing both sides on one \
+                 interface would double-count every packet and make the drop ratio meaningless."
+            ));
+        }
+    }
+    Ok(())
+}
+
 fn print_usage(bin: &str) {
     eprintln!(
         "\nUsage: {bin} --interface <IFACE> [--victim-ips <IP1,IP2,...> | --victim-subnet <SUBNET>] [OPTIONS]\n"
     );
     eprintln!("Options:");
-    eprintln!("  --interface  <IFACE>   Ingress interface to sniff (e.g., br0)");
+    eprintln!("  --interface  <IFACE>   Ingress interface to sniff (e.g., br0). Repeat the flag, or");
+    eprintln!("                         give a comma list, to capture several uplinks at once;");
+    eprintln!("                         their traffic is merged into one window per host");
     eprintln!("  --capture-mode <MODE>  pcap (default) or kernel. 'kernel' uses XDP and TC");
     eprintln!("                         instead of libpcap, and needs the compiled object");
     eprintln!("  --bpf-object <PATH>    eBPF object for the kernel backend");
@@ -574,7 +608,8 @@ fn print_usage(bin: &str) {
     eprintln!("  --max-port-entries <N>     Distinct host and source port pairs per window, kernel backend");
     eprintln!("                         [default: {}]", crate::kernel::DEFAULT_MAX_PROTECTED_HOSTS);
     eprintln!("  --egress-interface <IFACE>  Egress interface. Enables drop-rate measurement");
-    eprintln!("                              by comparing what arrived against what was forwarded");
+    eprintln!("                              by comparing what arrived against what was forwarded.");
+    eprintln!("                              Repeat the flag or give a comma list for several");
     eprintln!("  --victim-ips <IPs>     BPF filter IP list, comma-separated (alias: --victim-ip)");
     eprintln!("  --victim-subnet <NET>  BPF filter subnet range (e.g. 10.0.0.0/24)");
     eprintln!("  --exclude-ips <IPs>    Comma-separated addresses carved out of the above, e.g. the gateway's own address");
@@ -790,32 +825,44 @@ fn main() {
 
     // Capture config: BPF filter applied only when --no-filter is not set
     // and victim targets were provided.
-    let mut cap_cfg = if !args.no_filter
-        && let Some(targets) = args.victim_targets.as_ref()
-    {
-        info!("main: BPF filter enabled for targets: {:?}", targets);
-        CaptureConfig::for_targets(&args.interface, targets, capture::Direction::Ingress)
-    } else {
+    if args.no_filter || args.victim_targets.is_none() {
         log::warn!("main: BPF filter disabled, all traffic will be processed (dev mode only)");
-        CaptureConfig::for_test(&args.interface)
-    };
-    cap_cfg.buffer_kib = args.pcap_buffer_kib;
+    } else {
+        info!("main: BPF filter enabled for targets: {:?}", args.victim_targets);
+    }
 
-    // The egress side is optional, and uses the same filter as ingress:
-    // what matters is traffic headed to a protected host on either side.
-    let egress_cap_cfg = args.egress_interface.as_ref().map(|iface| {
-        let mut c = if !args.no_filter
-            && let Some(targets) = args.victim_targets.as_ref()
-        {
-            CaptureConfig::for_targets(iface, targets, capture::Direction::Egress)
-        } else {
-            let mut c = CaptureConfig::for_test(iface);
-            c.direction = capture::Direction::Egress;
-            c
+    // One counter set per interface, ingress first. The pcap threads and the
+    // kernel drain update them, and the analysis loop reports them.
+    let kernel_backend = args.capture_mode == CaptureMode::Kernel;
+    let ingress_uplinks: Vec<_> = args
+        .interfaces
+        .iter()
+        .map(|n| uplink::UplinkStats::new(n, capture::Direction::Ingress, !kernel_backend))
+        .collect();
+    let egress_uplinks: Vec<_> = args
+        .egress_interfaces
+        .iter()
+        .map(|n| uplink::UplinkStats::new(n, capture::Direction::Egress, !kernel_backend))
+        .collect();
+    let all_uplinks: Vec<_> = ingress_uplinks.iter().chain(egress_uplinks.iter()).cloned().collect();
+
+    // Every ingress interface uses the same filter as the egress side:
+    // what matters is traffic headed to a protected host.
+    let make_cap_cfg = |stats: &std::sync::Arc<uplink::UplinkStats>| {
+        let mut c = match (args.no_filter, args.victim_targets.as_ref()) {
+            (false, Some(targets)) => CaptureConfig::for_targets(&stats.name, targets, stats.direction),
+            _ => {
+                let mut c = CaptureConfig::for_test(&stats.name);
+                c.direction = stats.direction;
+                c
+            }
         };
         c.buffer_kib = args.pcap_buffer_kib;
+        c.uplink = Some(stats.clone());
         c
-    });
+    };
+    let ingress_cap_cfgs: Vec<CaptureConfig> = ingress_uplinks.iter().map(&make_cap_cfg).collect();
+    let egress_cap_cfgs: Vec<CaptureConfig> = egress_uplinks.iter().map(&make_cap_cfg).collect();
 
     let analysis_cfg = AnalysisConfig {
         k:              args.k,
@@ -827,7 +874,7 @@ fn main() {
         train_label:    args.train_label,
         baseline_path:      args.baseline_path.clone(),
         baseline_ttl_secs:  args.baseline_ttl_secs,
-        egress_enabled:     args.egress_interface.is_some(),
+        egress_enabled:     !args.egress_interfaces.is_empty(),
         entropy_sigma_floor:   args.entropy_sigma_floor,
         entropy_sigma_ceiling: args.entropy_sigma_ceiling,
         rate_sigma_floor:      args.rate_sigma_floor,
@@ -858,6 +905,7 @@ fn main() {
         loss_max_correction:  args.loss_max_correction,
         loss_quarantine_ratio: args.loss_quarantine_ratio,
         loss_monitor:         std::sync::Arc::new(loss::LossMonitor::new()),
+        uplinks:              all_uplinks.clone(),
     };
 
     // Before the interface check, so a configuration mistake is reported even
@@ -880,8 +928,9 @@ fn main() {
         info!("main: capture backend = kernel (XDP and TC)");
         let capture = match kernel::KernelCapture::load(
             &args.bpf_object,
-            &args.interface,
-            args.egress_interface.as_deref(),
+            &args.interfaces,
+            &args.egress_interfaces,
+            &all_uplinks,
             targets,
             &args.exclude_ips,
             kernel::MapSizes {
@@ -918,14 +967,17 @@ fn main() {
     // Doing this early gives us a loud, synchronous error message instead of
     // the silent exit that happens when the capture thread dies and drops the
     // crossbeam channel before the analysis thread ever processes a packet.
-    precheck_interface(&cap_cfg.interface);
-    if let Some(cfg) = egress_cap_cfg.as_ref() {
+    for cfg in ingress_cap_cfgs.iter().chain(egress_cap_cfgs.iter()) {
         precheck_interface(&cfg.interface);
     }
 
     info!(
-        "main: config | interface={} | k={} | α={} | socket={}",
-        cap_cfg.interface, analysis_cfg.k, analysis_cfg.ewma_alpha, analysis_cfg.socket_path
+        "main: config | ingress={} | egress={} | k={} | α={} | socket={}",
+        args.interfaces.join(","),
+        if args.egress_interfaces.is_empty() { "none".to_string() } else { args.egress_interfaces.join(",") },
+        analysis_cfg.k,
+        analysis_cfg.ewma_alpha,
+        analysis_cfg.socket_path
     );
 
     // Create the bounded crossbeam channel connecting capture → analysis.
@@ -938,7 +990,7 @@ fn main() {
 
     // Spawn the analysis thread first so it is ready to consume from the
     // channel before the capture thread starts flooding it.
-    let ingress_loss = analysis_cfg.loss_monitor.clone();
+    let merged_loss = analysis_cfg.loss_monitor.clone();
     let analysis_handle = std::thread::Builder::new()
         .name("analysis".to_string())
         .spawn(move || {
@@ -956,13 +1008,13 @@ fn main() {
     // V5: the egress sensor runs on its own thread with a cloned sender,
     // feeding the same analysis loop so both sides share one window
     // boundary and one clock. Spawned before ingress takes over main.
-    let egress_running = egress_cap_cfg.is_some();
-    if let Some(cfg) = egress_cap_cfg {
+    let egress_running = !egress_cap_cfgs.is_empty();
+    for cfg in egress_cap_cfgs {
         let egress_tx = tx.clone();
         let egress_loss = std::sync::Arc::new(loss::LossMonitor::new());
         let iface = cfg.interface.clone();
         std::thread::Builder::new()
-            .name("capture-egress".to_string())
+            .name(format!("capture-egress-{iface}"))
             .spawn(move || {
                 capture::run_capture_thread(cfg, egress_tx, egress_loss);
                 log::warn!("main: egress capture thread on '{iface}' exited");
@@ -970,7 +1022,27 @@ fn main() {
             .expect("failed to spawn egress capture thread");
     }
 
-    capture::run_capture_thread(cap_cfg, tx, ingress_loss);
+    // Every ingress interface gets its own thread feeding the same channel,
+    // which is what merges the uplinks into one stream. All of them add to
+    // the one merged loss monitor the windows read. The first interface runs
+    // on this thread, the rest on threads of their own.
+    let mut ingress_cap_cfgs = ingress_cap_cfgs.into_iter();
+    let first_ingress = ingress_cap_cfgs.next().expect("at least one ingress interface");
+    let extra_ingress = ingress_cap_cfgs.len() > 0;
+    for cfg in ingress_cap_cfgs {
+        let ingress_tx = tx.clone();
+        let loss = merged_loss.clone();
+        let iface = cfg.interface.clone();
+        std::thread::Builder::new()
+            .name(format!("capture-ingress-{iface}"))
+            .spawn(move || {
+                capture::run_capture_thread(cfg, ingress_tx, loss);
+                log::warn!("main: ingress capture thread on '{iface}' exited");
+            })
+            .expect("failed to spawn ingress capture thread");
+    }
+
+    capture::run_capture_thread(first_ingress, tx, merged_loss);
 
     // Capture thread exited (channel closed or pcap error).
     // Wait for the analysis thread to drain and exit cleanly.
@@ -981,8 +1053,8 @@ fn main() {
     // would block forever. Normal shutdown is a signal from systemd, which
     // takes the whole process down anyway; this path only runs when ingress
     // pcap fails outright, and exiting is the honest response.
-    if egress_running {
-        log::warn!("main: ingress capture ended while egress is still running; exiting.");
+    if egress_running || extra_ingress {
+        log::warn!("main: an ingress capture ended while other captures are still running; exiting.");
         process::exit(1);
     }
 
@@ -992,4 +1064,46 @@ fn main() {
     }
 
     info!("main: clean shutdown complete.");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn names(list: &[&str]) -> Vec<String> {
+        list.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn a_comma_list_of_interfaces_is_split_into_names() {
+        assert_eq!(split_interfaces("enp2s0, enp8s0"), names(&["enp2s0", "enp8s0"]));
+    }
+
+    #[test]
+    fn a_single_interface_name_stays_one_name() {
+        assert_eq!(split_interfaces("br0"), names(&["br0"]));
+    }
+
+    #[test]
+    fn empty_entries_in_an_interface_list_are_dropped() {
+        assert_eq!(split_interfaces(",eth0,,"), names(&["eth0"]));
+        assert!(split_interfaces("").is_empty());
+    }
+
+    #[test]
+    fn two_ingress_interfaces_and_one_egress_interface_are_accepted() {
+        assert!(check_interfaces(&names(&["enp2s0", "enp8s0"]), &names(&["enp3s0"])).is_ok());
+    }
+
+    #[test]
+    fn an_interface_listed_twice_is_rejected() {
+        let err = check_interfaces(&names(&["eth0", "eth0"]), &[]).unwrap_err();
+        assert!(err.contains("more than once"));
+    }
+
+    #[test]
+    fn an_interface_on_both_sides_is_rejected() {
+        let err = check_interfaces(&names(&["eth0"]), &names(&["eth0"])).unwrap_err();
+        assert!(err.contains("both an ingress and an egress"));
+    }
 }

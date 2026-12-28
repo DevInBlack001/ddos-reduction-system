@@ -146,6 +146,9 @@ pub struct CaptureConfig {
     /// Which side this capture thread is watching. Stamped onto every
     /// `PacketMeta` it emits.
     pub direction: Direction,
+    /// This interface's own counters, for the per uplink readings. `None`
+    /// when nothing reads them.
+    pub uplink: Option<std::sync::Arc<crate::uplink::UplinkStats>>,
 }
 
 /// Default capture buffer, large enough to avoid kernel drops under a flood.
@@ -169,6 +172,7 @@ impl CaptureConfig {
             buffer_kib:  DEFAULT_PCAP_BUFFER_KIB,
             promiscuous: true,  // bridge must see all passing frames
             direction:   Direction::Ingress,
+            uplink:      None,
         }
     }
 
@@ -182,6 +186,7 @@ impl CaptureConfig {
             buffer_kib:  DEFAULT_PCAP_BUFFER_KIB,
             promiscuous: true,  // Enable promiscuous mode to capture bridged transit traffic
             direction:   Direction::Ingress,
+            uplink:      None,
         }
     }
 
@@ -209,6 +214,7 @@ impl CaptureConfig {
             buffer_kib:  DEFAULT_PCAP_BUFFER_KIB,
             promiscuous: true,
             direction,
+            uplink:      None,
         }
     }
 }
@@ -300,7 +306,11 @@ pub fn run_capture_thread(
             if let Ok(s) = cap.stats() {
                 let recv = s.received as u64;
                 let drop = s.dropped as u64 + s.if_dropped as u64;
-                loss.add(recv.saturating_sub(seen_recv), drop.saturating_sub(seen_drop));
+                let (new_recv, new_drop) = (recv.saturating_sub(seen_recv), drop.saturating_sub(seen_drop));
+                loss.add(new_recv, new_drop);
+                if let Some(u) = &cfg.uplink {
+                    u.loss.add(new_recv, new_drop);
+                }
                 seen_recv = recv;
                 seen_drop = drop;
             }
@@ -413,6 +423,9 @@ pub fn run_capture_thread(
             // The analysis thread is gone.
             info!("Capture: analysis channel closed; capture thread exiting after {packet_count} packets");
             break;
+        }
+        if let Some(u) = &cfg.uplink {
+            u.add_packets(1);
         }
 
         // Progress at debug level.

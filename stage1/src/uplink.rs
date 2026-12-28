@@ -1,0 +1,281 @@
+//! Per interface readings for the gateway's uplinks.
+//!
+//! Detection works on the merged traffic of every interface. These counters
+//! keep each interface's own figures so the dashboard can show where traffic
+//! arrived and left, next to the merged reading.
+//!
+//! Every interface gets one `UplinkStats`. The capture threads (pcap) or the
+//! kernel drain update it, and the analysis loop turns the totals into a
+//! report about once a second.
+
+use crate::{capture::Direction, loss::LossMonitor};
+use std::sync::{
+    atomic::{AtomicU64, Ordering},
+    Arc,
+};
+use std::time::{Duration, Instant};
+
+/// Magic of an uplink report frame. A report shares the socket with the
+/// feature vector frames and is told apart by this marker.
+pub const REPORT_MAGIC: [u8; 4] = *b"FLOU";
+
+/// Version of the report layout. Raise it with any change to the record.
+pub const REPORT_VERSION: u16 = 1;
+
+/// Bytes in one interface record: name, direction, packets, rate, loss.
+/// Python format: `<16sB7xQdd`.
+pub const RECORD_BYTES: usize = 48;
+
+/// Longest interface name sent. Linux names are at most 15 characters.
+pub const NAME_BYTES: usize = 16;
+
+/// Loss figure sent when an interface has no loss measurement (the kernel
+/// backend does not count drops per interface).
+pub const LOSS_UNKNOWN: f64 = -1.0;
+
+/// How often a report is built.
+pub const REPORT_INTERVAL: Duration = Duration::from_secs(1);
+
+/// Cumulative counters for one interface.
+#[derive(Debug)]
+pub struct UplinkStats {
+    pub name: String,
+    pub direction: Direction,
+    packets: AtomicU64,
+    /// Whether `loss` is filled in by the backend.
+    pub measures_loss: bool,
+    pub loss: LossMonitor,
+}
+
+impl UplinkStats {
+    pub fn new(name: &str, direction: Direction, measures_loss: bool) -> Arc<Self> {
+        Arc::new(Self {
+            name: name.to_string(),
+            direction,
+            packets: AtomicU64::new(0),
+            measures_loss,
+            loss: LossMonitor::new(),
+        })
+    }
+
+    /// Count packets seen on this interface (pcap backend).
+    pub fn add_packets(&self, n: u64) {
+        self.packets.fetch_add(n, Ordering::Relaxed);
+    }
+
+    /// Replace the total with a cumulative figure read from the kernel maps.
+    pub fn set_packets(&self, total: u64) {
+        self.packets.store(total, Ordering::Relaxed);
+    }
+
+    pub fn packets(&self) -> u64 {
+        self.packets.load(Ordering::Relaxed)
+    }
+}
+
+/// One interface's reading for the last report interval.
+#[derive(Debug, Clone, PartialEq)]
+pub struct UplinkReading {
+    pub name: String,
+    pub direction: Direction,
+    pub packets: u64,
+    pub rate: f64,
+    pub loss: f64,
+}
+
+/// Turns the cumulative counters into per interval readings.
+pub struct UplinkTracker {
+    stats: Vec<Arc<UplinkStats>>,
+    previous: Vec<(u64, (u64, u64))>,
+    last: Instant,
+}
+
+impl UplinkTracker {
+    pub fn new(stats: Vec<Arc<UplinkStats>>) -> Self {
+        let previous = stats.iter().map(|s| (s.packets(), s.loss.snapshot())).collect();
+        Self { stats, previous, last: Instant::now() }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.stats.is_empty()
+    }
+
+    pub fn due(&self) -> bool {
+        self.last.elapsed() >= REPORT_INTERVAL
+    }
+
+    /// Readings since the previous call.
+    pub fn read(&mut self) -> Vec<UplinkReading> {
+        let elapsed = self.last.elapsed().as_secs_f64();
+        self.last = Instant::now();
+        let mut out = Vec::with_capacity(self.stats.len());
+        for (i, s) in self.stats.iter().enumerate() {
+            let packets = s.packets();
+            let loss_now = s.loss.snapshot();
+            let (prev_packets, prev_loss) = self.previous[i];
+            let rate = if elapsed > 0.0 {
+                packets.saturating_sub(prev_packets) as f64 / elapsed
+            } else {
+                0.0
+            };
+            let loss = if s.measures_loss {
+                crate::loss::loss_ratio(prev_loss, loss_now)
+            } else {
+                LOSS_UNKNOWN
+            };
+            self.previous[i] = (packets, loss_now);
+            out.push(UplinkReading {
+                name: s.name.clone(),
+                direction: s.direction,
+                packets,
+                rate,
+                loss,
+            });
+        }
+        out
+    }
+}
+
+/// Serialise readings as one report frame: the 8 byte header (magic, version,
+/// payload length) then one 48 byte record per interface, little endian.
+pub fn encode_report(readings: &[UplinkReading]) -> Vec<u8> {
+    let payload = readings.len() * RECORD_BYTES;
+    let mut frame = Vec::with_capacity(8 + payload);
+    frame.extend_from_slice(&REPORT_MAGIC);
+    frame.extend_from_slice(&REPORT_VERSION.to_le_bytes());
+    frame.extend_from_slice(&(payload as u16).to_le_bytes());
+    for r in readings {
+        let mut name = [0u8; NAME_BYTES];
+        let bytes = r.name.as_bytes();
+        let n = bytes.len().min(NAME_BYTES);
+        name[..n].copy_from_slice(&bytes[..n]);
+        frame.extend_from_slice(&name);
+        frame.push(match r.direction {
+            Direction::Ingress => 0,
+            Direction::Egress => 1,
+        });
+        frame.extend_from_slice(&[0u8; 7]);
+        frame.extend_from_slice(&r.packets.to_le_bytes());
+        frame.extend_from_slice(&r.rate.to_le_bytes());
+        frame.extend_from_slice(&r.loss.to_le_bytes());
+    }
+    frame
+}
+
+/// The interface index of `name`, read from sysfs.
+pub fn ifindex(name: &str) -> Option<u32> {
+    if name.is_empty() || name.contains('/') {
+        return None;
+    }
+    std::fs::read_to_string(format!("/sys/class/net/{name}/ifindex"))
+        .ok()?
+        .trim()
+        .parse()
+        .ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_report_frame_starts_with_the_uplink_magic_and_the_payload_length() {
+        let frame = encode_report(&[UplinkReading {
+            name: "eth0".into(),
+            direction: Direction::Ingress,
+            packets: 10,
+            rate: 5.0,
+            loss: 0.0,
+        }]);
+        assert_eq!(&frame[..4], b"FLOU");
+        assert_eq!(u16::from_le_bytes([frame[4], frame[5]]), REPORT_VERSION);
+        assert_eq!(u16::from_le_bytes([frame[6], frame[7]]) as usize, RECORD_BYTES);
+        assert_eq!(frame.len(), 8 + RECORD_BYTES);
+    }
+
+    #[test]
+    fn a_record_carries_name_direction_packets_rate_and_loss_in_order() {
+        let frame = encode_report(&[UplinkReading {
+            name: "enp8s0".into(),
+            direction: Direction::Egress,
+            packets: 123_456,
+            rate: 2500.5,
+            loss: 0.25,
+        }]);
+        let rec = &frame[8..];
+        assert_eq!(&rec[..6], b"enp8s0");
+        assert!(rec[6..16].iter().all(|b| *b == 0));
+        assert_eq!(rec[16], 1);
+        assert_eq!(u64::from_le_bytes(rec[24..32].try_into().unwrap()), 123_456);
+        assert_eq!(f64::from_le_bytes(rec[32..40].try_into().unwrap()), 2500.5);
+        assert_eq!(f64::from_le_bytes(rec[40..48].try_into().unwrap()), 0.25);
+    }
+
+    #[test]
+    fn a_long_interface_name_is_cut_to_sixteen_bytes() {
+        let frame = encode_report(&[UplinkReading {
+            name: "a_name_much_longer_than_sixteen".into(),
+            direction: Direction::Ingress,
+            packets: 0,
+            rate: 0.0,
+            loss: 0.0,
+        }]);
+        assert_eq!(&frame[8..24], b"a_name_much_long");
+    }
+
+    #[test]
+    fn the_tracker_reports_the_rate_of_the_packets_added_since_the_last_read() {
+        let a = UplinkStats::new("eth0", Direction::Ingress, true);
+        let mut tracker = UplinkTracker::new(vec![a.clone()]);
+        a.add_packets(500);
+        std::thread::sleep(Duration::from_millis(100));
+        let first = tracker.read();
+        assert_eq!(first[0].packets, 500);
+        assert!(first[0].rate > 1000.0);
+        let second = tracker.read();
+        assert_eq!(second[0].packets, 500);
+        assert_eq!(second[0].rate, 0.0);
+    }
+
+    #[test]
+    fn loss_is_the_dropped_share_of_one_interface_and_not_of_the_others() {
+        let a = UplinkStats::new("eth0", Direction::Ingress, true);
+        let b = UplinkStats::new("eth1", Direction::Ingress, true);
+        let mut tracker = UplinkTracker::new(vec![a.clone(), b.clone()]);
+        a.loss.add(900, 100);
+        b.loss.add(1000, 0);
+        let readings = tracker.read();
+        assert!((readings[0].loss - 0.1).abs() < 1e-9);
+        assert_eq!(readings[1].loss, 0.0);
+    }
+
+    #[test]
+    fn an_interface_without_a_loss_measurement_reports_the_unknown_marker() {
+        let a = UplinkStats::new("eth0", Direction::Ingress, false);
+        let mut tracker = UplinkTracker::new(vec![a]);
+        assert_eq!(tracker.read()[0].loss, LOSS_UNKNOWN);
+    }
+
+    #[test]
+    fn a_kernel_total_replaces_the_count_and_the_rate_follows_the_difference() {
+        let a = UplinkStats::new("eth0", Direction::Ingress, false);
+        a.set_packets(1000);
+        let mut tracker = UplinkTracker::new(vec![a.clone()]);
+        a.set_packets(1600);
+        std::thread::sleep(Duration::from_millis(100));
+        let r = tracker.read();
+        assert_eq!(r[0].packets, 1600);
+        assert!(r[0].rate > 1000.0 && r[0].rate < 7000.0);
+    }
+
+    #[test]
+    fn an_interface_name_with_a_slash_has_no_index() {
+        assert_eq!(ifindex("../etc"), None);
+        assert_eq!(ifindex(""), None);
+    }
+
+    #[test]
+    fn the_loopback_interface_has_an_index() {
+        assert!(ifindex("lo").is_some());
+    }
+}
