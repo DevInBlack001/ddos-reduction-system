@@ -191,7 +191,11 @@ generates) gains two sections from this milestone: a **timeline** of
 which stage fired when and against which source or host, and a
 **per-source detail table** (first seen, last seen, peak rate, current
 enforcement status) for the incident's duration. Both are additive to
-the report's existing content.
+the report's existing content. From V15 the report also has a **Capture
+interfaces** section listing every interface the sensor captures on, with
+its side, rate, share, packets seen and receive loss, then the merged
+ingress and egress rows. These are the latest readings at the time the
+report is generated.
 
 ## API reference
 

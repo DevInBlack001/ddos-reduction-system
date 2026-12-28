@@ -81,6 +81,30 @@ def _entropy_threshold(mean_h, sigma_h, k):
     return (mean_h or 0.0) - (k or 2.0) * (sigma_h or 0.0)
 
 
+def _interface_rows():
+    """Per interface rows and the merged rows from the sensor's latest interface
+    report. Empty lists when the sensor has not reported or the report is stale."""
+    import interface_readings
+    snap = interface_readings.snapshot()
+    if snap["stale"] or not snap["interfaces"]:
+        return [], []
+    rows = [{
+        "name": r["name"],
+        "side": "Ingress" if r["direction"] == "ingress" else "Egress",
+        "rate": f"{r['rate']:,.1f}",
+        "share": f"{r['share'] * 100:.0f}%",
+        "packets": _fmt_int(r["packets"]),
+        "loss": "Not split by interface" if r["loss"] is None else f"{r['loss'] * 100:.1f}%",
+    } for r in snap["interfaces"]]
+    merged = [{
+        "side": side.capitalize(),
+        "interfaces": m["interfaces"],
+        "rate": f"{m['rate']:,.1f}",
+        "packets": _fmt_int(m["packets"]),
+    } for side, m in snap["merged"].items() if m["interfaces"]]
+    return rows, merged
+
+
 def build_context(hours: float) -> dict:
     since = time.time() - hours * 3600
     bucket_s = _pick_bucket_seconds(hours)
@@ -320,7 +344,11 @@ def build_context(hours: float) -> dict:
     window_end = cols[-1]["start"] + bucket_s if cols else time.time()
     ingress_iface, egress_iface = config.get_sniffer_interfaces()
 
+    interface_rows, interface_merged = _interface_rows()
+
     return {
+        "interface_rows": interface_rows,
+        "interface_merged": interface_merged,
         "report_id": f"FLOD-{uuid.uuid4().hex[:12].upper()}",
         "generated_at": time.strftime("%Y-%m-%d %H:%M:%S UTC", time.gmtime()),
         "window_label": f"{_fmt_time(window_start)} → {_fmt_time(window_end)} UTC" if cols else "no traffic in the selected window",

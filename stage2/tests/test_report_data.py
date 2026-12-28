@@ -180,5 +180,36 @@ class BuildContextTests(unittest.TestCase):
         self.assertEqual(ctx["timeline"], [])
 
 
+class InterfaceRowsTests(unittest.TestCase):
+    def setUp(self):
+        self._saved = (state.interface_readings, state.interface_readings_updated)
+
+    def tearDown(self):
+        state.interface_readings, state.interface_readings_updated = self._saved
+
+    def _store(self, readings, now):
+        import interface_readings
+        interface_readings.store(readings, now=now)
+
+    def test_each_interface_and_the_merged_totals_are_listed(self):
+        self._store([
+            {"name": "enp2s0", "direction": "ingress", "packets": 1000, "rate": 30.0, "loss": None},
+            {"name": "enp8s0", "direction": "ingress", "packets": 3000, "rate": 10.0, "loss": 0.05},
+            {"name": "enp3s0", "direction": "egress", "packets": 4000, "rate": 40.0, "loss": None},
+        ], time.time())
+        rows, merged = report_data._interface_rows()
+        self.assertEqual([r["name"] for r in rows], ["enp2s0", "enp8s0", "enp3s0"])
+        self.assertEqual(rows[0]["share"], "75%")
+        self.assertEqual(rows[0]["loss"], "Not split by interface")
+        self.assertEqual(rows[1]["loss"], "5.0%")
+        self.assertEqual([(m["side"], m["interfaces"], m["rate"]) for m in merged],
+                         [("Ingress", 2, "40.0"), ("Egress", 1, "40.0")])
+
+    def test_a_stale_report_gives_no_rows(self):
+        self._store([{"name": "enp2s0", "direction": "ingress", "packets": 1, "rate": 1.0, "loss": None}],
+                    time.time() - config.READINGS_STALE_SECS - 5)
+        self.assertEqual(report_data._interface_rows(), ([], []))
+
+
 if __name__ == "__main__":
     unittest.main()

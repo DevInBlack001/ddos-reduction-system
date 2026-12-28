@@ -109,6 +109,7 @@ _TEMPLATE_SOURCE = r"""
   .empty-note { padding: 18pt; text-align: center; color: #6f7581; font-size: 9pt; }
   /* V10: per-source detail table and the playbook timeline. */
   .detail-table { display: grid; grid-template-columns: 78pt 1fr 42pt 42pt 46pt 56pt; gap: 4pt 8pt; font-size: 7.8pt; }
+  .iface-table { display: grid; grid-template-columns: 70pt 50pt 60pt 40pt 70pt 1fr; gap: 4pt 8pt; font-size: 7.8pt; }
   .detail-head { font-family: mono, monospace; font-size: 6.8pt; letter-spacing: 0.05em; color: #6f7581; text-transform: uppercase; padding-bottom: 3pt; border-bottom: 1px solid #33373f; }
   .detail-row-ip { font-family: mono, monospace; }
   .detail-row-status { text-align: right; }
@@ -313,6 +314,32 @@ _TEMPLATE_SOURCE = r"""
       <p class="desc">No addresses are currently blocked.</p>
       {% endfor %}
     </div>
+  </div>
+
+  <div class="block">
+    <h2>Capture interfaces</h2>
+    <p class="desc">Each interface the sensor captures on, then the merged reading detection works from. These are
+      the sensor's latest readings at the moment this report was generated, not a history of the window.</p>
+    {% if ctx.interface_rows %}
+    <div class="iface-table">
+      <div class="detail-head">Interface</div>
+      <div class="detail-head">Side</div>
+      <div class="detail-head">Packets/s</div>
+      <div class="detail-head">Share</div>
+      <div class="detail-head">Packets seen</div>
+      <div class="detail-head">Receive loss</div>
+      {% for r in ctx.interface_rows %}
+      <span class="mono">{{ r.name }}</span><span>{{ r.side }}</span><span class="mono">{{ r.rate }}</span>
+      <span class="mono">{{ r.share }}</span><span class="mono">{{ r.packets }}</span><span class="muted">{{ r.loss }}</span>
+      {% endfor %}
+      {% for m in ctx.interface_merged %}
+      <span><strong>Merged</strong></span><span><strong>{{ m.side }}</strong></span><span class="mono"><strong>{{ m.rate }}</strong></span>
+      <span>&nbsp;</span><span class="mono"><strong>{{ m.packets }}</strong></span><span class="muted">{{ m.interfaces }} interface{% if m.interfaces != 1 %}s{% endif %}</span>
+      {% endfor %}
+    </div>
+    {% else %}
+    <p class="desc">The sensor had no current interface readings when this report was generated.</p>
+    {% endif %}
   </div>
 
   <div class="block">
