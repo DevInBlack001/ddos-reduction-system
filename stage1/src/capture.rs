@@ -468,6 +468,7 @@ mod tests {
         let ttl = match sliced.net.as_ref().expect("ip header") {
             LaxNetSlice::Ipv4(ipv4) => ipv4.header().ttl(),
             LaxNetSlice::Ipv6(ipv6) => ipv6.header().hop_limit(),
+            _ => panic!("the synthetic frame carries an IP header"),
         };
         match sliced.transport.as_ref().expect("tcp header") {
             TransportSlice::Tcp(slice) => (
