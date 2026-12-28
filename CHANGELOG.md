@@ -28,6 +28,13 @@ minor bump adds a feature, milestones are numbered separately from tags.
 - A third lab network, `lab3`, with a second crowd link, 96 source addresses and
   policy routing, set up by `scripts/prepare_benchmark_lab.sh`.
 - `scripts/validate_v15_interfaces.sh` and its Lab Control entry.
+- A fourth lab network, `lab4`, with a second victim (`victim2`, 192.168.17.20,
+  port 8080) behind a second gateway egress interface (`enp9s0`). The lab alias
+  boot service gained a `ROUTES` setting, and `scripts/prepare_benchmark_lab.sh`
+  sets the second victim and the routes up.
+- `scripts/validate_v15_egress.sh` and its Lab Control entry: two egress
+  interfaces measured at once on both backends, with Stage 2 stopped for the run
+  and its blocks cleared, so enforcement cannot hide the reading.
 - Live benchmark support for multi interface capture: `EXTRA_INGRESS_IFACES`
   adds one `--interface` flag per extra interface for each run, the idle check
   and system sampler cover them, and the analyzer reports a Per interface

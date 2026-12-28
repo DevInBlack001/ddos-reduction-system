@@ -149,8 +149,11 @@ echo "$OUT"
 check() {
     # check EXPRESSION: evaluate against the analysis output.
     python3 -I -c 'import json, sys; r = json.loads(sys.argv[1]); sys.exit(0 if eval(sys.argv[2]) else 1)' "$OUT" "$1"
+    CHECK_RC=$?
+    return "$CHECK_RC"
 }
-show() { python3 -I -c 'import json, sys; r = json.loads(sys.argv[1]); print(eval(sys.argv[2]))' "$OUT" "$1"; }
+# show returns the last check's status so "$?" still holds it after a $(show ...) in the same line.
+show() { python3 -I -c 'import json, sys; r = json.loads(sys.argv[1]); print(eval(sys.argv[2]))' "$OUT" "$1"; return "${CHECK_RC:-0}"; }
 
 check 'r["kernel_both_attached"]'
 result "The kernel backend attaches XDP to both ingress interfaces" "$?"

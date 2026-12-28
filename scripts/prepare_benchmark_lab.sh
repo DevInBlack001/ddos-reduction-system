@@ -32,6 +32,9 @@ ATTACK_HOST="${ATTACK_HOST:-root@192.168.15.104}"
 CROWD_KEY="${CROWD_KEY:-$KEY_DIR/192.168.15.10}"
 ATTACK_KEY="${ATTACK_KEY:-$KEY_DIR/192.168.15.104}"
 VICTIM_KEY="${VICTIM_KEY:-$KEY_DIR/10.0.0.20}"
+VICTIM2_HOST="${VICTIM2_HOST:-root@192.168.17.20}"
+VICTIM2_PORT="${VICTIM2_PORT:-8080}"
+LAB4_ROUTE="192.168.17.0/24|192.168.15.3"
 GATEWAY_KEY="${GATEWAY_KEY:-$KEY_DIR/192.168.15.3}"
 RESPONDER="$REPO/lab/campaign/http_response.sh"
 SERVICE="$REPO/lab/vm/flod-lab-aliases"
@@ -51,6 +54,12 @@ victim() {
     ssh -i "$VICTIM_KEY" "${SSH_OPTS[@]}" \
         -o "ProxyCommand=ssh -i $GATEWAY_KEY ${SSH_OPTS[*]} -W %h:%p $GATEWAY_HOST" \
         "$VICTIM_HOST" "$@"
+}
+
+victim2() {
+    ssh -i "$VICTIM_KEY" "${SSH_OPTS[@]}" \
+        -o "ProxyCommand=ssh -i $GATEWAY_KEY ${SSH_OPTS[*]} -W %h:%p $GATEWAY_HOST" \
+        "$VICTIM2_HOST" "$@"
 }
 
 for f in "$RESPONDER" "$SERVICE" "$LAB3_SOURCES"; do
@@ -81,14 +90,20 @@ victim 'cat > /root/http_response.sh && chmod +x /root/http_response.sh' < "$RES
 install_service victim "ALIASES=\"$addrs\"
 LISTEN_PORTS=\"$ports\"
 RESPONDER=/root/http_response.sh"
+victim2 'cat > /root/http_response.sh && chmod +x /root/http_response.sh' < "$RESPONDER"
+install_service victim2 "ALIASES=\"\"
+LISTEN_PORTS=\"$VICTIM2_PORT\"
+RESPONDER=/root/http_response.sh"
 crowd 'cat > /root/source_lab3.txt' < "$LAB3_SOURCES"
-install_service crowd 'SOURCE_FILE=/root/source.txt
+install_service crowd "SOURCE_FILE=/root/source.txt
 EXTRA_DEVICE=eth1
 EXTRA_SUBNET=192.168.16.0/24
 EXTRA_GATEWAY=192.168.16.3
 EXTRA_DEST=10.0.0.0/24
-EXTRA_SOURCE_FILE=/root/source_lab3.txt'
-install_service attacker 'SOURCE_FILE=/root/source.txt'
+EXTRA_SOURCE_FILE=/root/source_lab3.txt
+ROUTES=\"$LAB4_ROUTE\""
+install_service attacker "SOURCE_FILE=/root/source.txt
+ROUTES=\"$LAB4_ROUTE\""
 
 # Alias counts on the generator hosts.
 alias_count() {
@@ -115,9 +130,19 @@ result "A lab1 source keeps the default route" \
     "$(echo "$lab1_path" | grep -q 'dev eth0' && echo 0 || echo 1)"
 
 enabled=1
-victim 'rc-update show default | grep -q flod-lab-aliases' && crowd 'rc-update show default | grep -q flod-lab-aliases' \
+victim 'rc-update show default | grep -q flod-lab-aliases' && victim2 'rc-update show default | grep -q flod-lab-aliases' \
+    && crowd 'rc-update show default | grep -q flod-lab-aliases' \
     && attacker 'rc-update show default | grep -q flod-lab-aliases' && enabled=0
-result "The boot service is enabled on the victim, crowd and attacker hosts" "$enabled"
+result "The boot service is enabled on the victim, second victim, crowd and attacker hosts" "$enabled"
+
+lab4_path=$(attacker "ip route get ${VICTIM2_HOST#*@} 2>&1")
+result "The attacker reaches the second victim through the gateway" \
+    "$(echo "$lab4_path" | grep -q 'via 192.168.15.3' && echo 0 || echo 1)"
+if attacker "nc -z -w 3 ${VICTIM2_HOST#*@} $VICTIM2_PORT" < /dev/null >/dev/null 2>&1; then
+    result "The second victim ${VICTIM2_HOST#*@}:$VICTIM2_PORT answers from the attacker host" 0
+else
+    result "The second victim ${VICTIM2_HOST#*@}:$VICTIM2_PORT answers from the attacker host" 1
+fi
 
 # Every target answers from the crowd host (stdin from /dev/null so ssh does
 # not read the rest of the list).

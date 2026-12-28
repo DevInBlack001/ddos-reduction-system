@@ -277,6 +277,14 @@ entries:
     command: scripts/validate_v15_interfaces.sh
     needs: [gateway, attacker, crowd]
     dangerous: true
+  - id: validate-v15-egress
+    title: Validate capture on two egress interfaces
+    description: Start the sensor on both egress interfaces, flood the first victim alone, the second victim alone and both together, and check that each interface keeps its own reading. Stage 2 is stopped during the run and its blocks are cleared first.
+    group: validate
+    kind: script
+    command: scripts/validate_v15_egress.sh
+    needs: [gateway, attacker, victim]
+    dangerous: true
   - id: validate-single-ttl-spoof
     title: Validate forged flood detection with one TTL
     description: Flood a warmed up target with forged sources that all share one TTL and TCP window, on each capture backend, and check that most flagged windows get a DDoS verdict.

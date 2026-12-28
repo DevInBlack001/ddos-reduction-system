@@ -10,6 +10,8 @@
 #                 optional second network interface (crowd): aliases from
 #                 EXTRA_SOURCE_FILE on EXTRA_DEVICE, and traffic from EXTRA_SUBNET
 #                 to EXTRA_DEST routed through EXTRA_GATEWAY (routing table 16)
+#   ROUTES        static routes as "network|gateway" pairs, space separated
+#                 (for example a second victim network behind the gateway)
 #   RESPONDER     program run per connection, /root/http_response.sh
 
 description="Adds the lab alias addresses and listeners at boot"
@@ -68,6 +70,19 @@ extra_stop() {
     ip route flush table 16 2>/dev/null
 }
 
+routes_start() {
+    for r in $ROUTES; do
+        ip route replace "${r%%|*}" via "${r##*|}" 2>/dev/null
+    done
+}
+
+routes_stop() {
+    for r in $ROUTES; do
+        ip route del "${r%%|*}" via "${r##*|}" 2>/dev/null
+    done
+    return 0
+}
+
 start() {
     if [ ! -r "$CONF" ]; then
         eerror "$CONF is missing"
@@ -82,6 +97,7 @@ start() {
     done
     eend 0
     extra_start
+    routes_start
     for p in $LISTEN_PORTS; do
         ebegin "Starting the listener on port $p"
         start-stop-daemon --start --background --quiet --make-pidfile \
@@ -104,4 +120,5 @@ stop() {
     done
     eend 0
     extra_stop
+    routes_stop
 }
