@@ -1,0 +1,19 @@
+name: debug
+on:
+  pull_request:
+jobs:
+  trace:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install -r stage2/requirements-dev.txt
+      - name: fonts
+        run: fc-list : family | sort -u | head -60
+      - name: trace
+        working-directory: stage2/tests
+        env:
+          PYTHONPATH: ..
+        run: python -u _trace_ci.py 2>&1 | tail -40
