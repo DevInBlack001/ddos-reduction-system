@@ -27,6 +27,14 @@ class ParseReportTests(unittest.TestCase):
     def test_a_record_is_forty_eight_bytes(self):
         self.assertEqual(config.READINGS_RECORD_SIZE, 48)
 
+    def test_an_interface_name_with_markup_or_control_bytes_is_stored_without_them(self):
+        readings = interface_readings.parse_report(record("<b>\x1b[1mx", 0, 1, 1.0, 0.0))
+        self.assertEqual(readings[0]["name"], "?b???1mx")
+
+    def test_a_packet_count_above_the_database_limit_is_clamped(self):
+        readings = interface_readings.parse_report(record("eth0", 0, 2 ** 64 - 1, 1.0, 0.0))
+        self.assertEqual(readings[0]["packets"], 2 ** 63 - 1)
+
     def test_one_record_gives_one_reading_with_its_fields_in_order(self):
         readings = interface_readings.parse_report(record("enp8s0", 0, 1234, 55.5, 0.25))
         self.assertEqual(readings, [{

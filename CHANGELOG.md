@@ -83,6 +83,9 @@ minor bump adds a feature, milestones are numbered separately from tags.
 - The sensor refuses more than 32 interfaces on either side at startup. The kernel
   maps that count packets per interface hold 32 entries, and Stage 2 closes a report
   connection that carries more than 64 records.
+- Stage 2 stores an interface name from a sensor report with every byte outside letters,
+  digits and `_ . : @ -` replaced by `?`, and clamps a reported packet count to the
+  database's signed 64 bit limit, so neither can break the sampler or reach the page.
 - The three V15 validation scripts check the interface names, address lists and
   durations they put into remote commands before using them.
 

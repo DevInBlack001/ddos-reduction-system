@@ -30,6 +30,17 @@ def header_problem(header):
     return None
 
 
+# SQLite integers are signed 64 bit.
+MAX_PACKETS = 2 ** 63 - 1
+_NAME_BYTES = frozenset(b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_.:@-")
+
+
+def _clean_name(raw):
+    """An interface name with every byte outside the usual name characters
+    replaced by '?', so a name is safe to store and to show."""
+    return "".join(chr(b) if b in _NAME_BYTES else "?" for b in raw)
+
+
 def parse_report(payload):
     """The readings in one report payload, as a list of dicts. Raises
     ValueError for a payload of the wrong size or a bad value."""
@@ -44,11 +55,11 @@ def parse_report(payload):
             raise ValueError(f"unknown direction {direction}")
         if not (math.isfinite(rate) and math.isfinite(loss)) or rate < 0:
             raise ValueError("a rate or loss value is not a usable number")
-        name = raw_name.split(b"\0", 1)[0].decode("ascii", errors="replace")
+        name = _clean_name(raw_name.split(b"\0", 1)[0])
         readings.append({
             "name": name,
             "direction": "ingress" if direction == 0 else "egress",
-            "packets": packets,
+            "packets": min(packets, MAX_PACKETS),
             "rate": rate,
             # -1.0 means the sensor does not measure loss on this interface.
             "loss": loss if loss >= 0 else None,
