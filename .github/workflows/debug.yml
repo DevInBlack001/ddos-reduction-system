@@ -11,7 +11,9 @@ jobs:
           python-version: "3.12"
       - run: pip install -r stage2/requirements-dev.txt
       - name: fonts
-        run: fc-list : family | sort -u | head -60
+        run: |
+          fc-list | wc -l
+          fc-list --format='%{family}\n' | sort -u | head -60
       - name: trace
         working-directory: stage2/tests
         env:
