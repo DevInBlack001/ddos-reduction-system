@@ -427,8 +427,16 @@ no Normal traffic (the crowd's Normal generator did not list its host), so it ha
 baseline of its own. The kernel run used the floors already in force. The generator now
 lists the second victim (`traffic-gen/attacker/locust.py`): 40 seconds of Normal traffic
 sent 937 packets out of the second egress interface, where none left before. The
-calibration failure on `10.0.0.3` (59% of its sample flagged) is not fixed by that and
-stays open for the next run.
+calibration failure on `10.0.0.3` (59% of its sample flagged) came from a young
+baseline: a baseline learned from 200 windows has a narrow boundary, so steady Normal
+traffic flags often, and calibration refuses a sample like that. Rerun on the gateway
+under Normal traffic to all six targets, three applies of the floors derived from each
+pass's clean windows brought the flagged share of every host from 28% to 51% (and one
+at 1%) to 24%, 8%, 27%, 6% and 41%, then to 9.8%, 0%, 9.7%, 0% and 8.6%, all under the
+25% limit. `benchmark_live.sh` now does this itself in apply mode: after a first pass
+that is flagged too often it applies the floors from the clean windows, measures
+strictly, and applies again if a host is still over the limit, up to
+`CALIBRATE_MAX_APPLIES` (3) applies.
 
 **Resources.** The kernel sensor peaked at 14 MB resident memory against 543 MB for the
 libpcap sensor. Stage 2 peaked at 343 MB (kernel) and 313 MB. The Stage 2 handoff p95

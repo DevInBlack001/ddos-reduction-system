@@ -118,6 +118,7 @@ PATH_SHIFT_APPLIED=0
 : "${CALIBRATE_WINDOWS:=1000}"
 : "${CALIBRATE_TIMEOUT_MINS:=30}"
 : "${CALIBRATE_ACCEPT_FLAGGED:=0}"
+: "${CALIBRATE_MAX_APPLIES:=3}"
 : "${NORMAL_SOURCE_FILE:=}"
 : "${FLASHCROWD_SOURCE_FILE:=}"
 : "${IDLE_INGRESS_MAX_PPS:=300}"
@@ -196,6 +197,7 @@ validate_config() {
         check_value "$name" "${!name}" '^[0-9]{1,6}$'
     done
     [ "$CALIBRATE_WINDOWS" -ge 2 ] || config_error "CALIBRATE_WINDOWS must be at least 2"
+    check_value CALIBRATE_MAX_APPLIES "$CALIBRATE_MAX_APPLIES" '^[1-5]$'
     check_value TTL_REPEATS "$TTL_REPEATS" '^[0-9]{1,3}$'
     check_value TTL_REPEAT_SECS "$TTL_REPEAT_SECS" '^[0-9]{1,6}$'
     check_value PATH_SHIFT_SECS "$PATH_SHIFT_SECS" '^[0-9]{1,6}$'
@@ -965,7 +967,7 @@ CALIBRATE_LOCAL="$(dirname "$0")/calibrate.py"
 CALIBRATE_REMOTE="$REMOTE_DIR/calibrate.py"
 FLOORS_LINE_RE='^--rate-sigma-floor [0-9]+(\.[0-9]+)?( --entropy-sigma-floor [0-9]+(\.[0-9]+)?)?( --rate-sigma-floor-ratio [0-9]+(\.[0-9]+)?)?( --entropy-sigma-ceiling [0-9]+(\.[0-9]+)?)?$'
 run_calibration() {
-    local mode="$1" dir="$2" status="failed" rc=0 started ended flags="" apply_since rewarm_ok=0 rewarm_secs=0
+    local mode="$1" dir="$2" status="failed" rc=0 started ended flags="" apply_since rewarm_ok=0 rewarm_secs=0 two_pass=0 verify_rc="" applies=0
     log "Calibrating the sigma floors under this run's Normal traffic ($CALIBRATE, $CALIBRATE_WINDOWS windows per target, up to $CALIBRATE_TIMEOUT_MINS minutes)..."
     if ! $GW_SCP "$CALIBRATE_LOCAL" "$GATEWAY_HOST:$CALIBRATE_REMOTE" >/dev/null 2>&1; then
         log "WARNING: could not copy calibrate.py to the gateway, skipping calibration"
@@ -977,12 +979,15 @@ run_calibration() {
     [ "$CALIBRATE_ACCEPT_FLAGGED" = 1 ] && strict_flag="--accept-flagged"
     $GW_SSH "python3 $CALIBRATE_REMOTE --windows $CALIBRATE_WINDOWS --timeout $CALIBRATE_TIMEOUT_MINS --partial --auto-debug $strict_flag" > "$dir/calibration.log" 2>&1
     rc=$?
-    if [ "$rc" -eq 3 ]; then
+    if [ "$rc" -eq 3 ] && [ "$CALIBRATE" = apply ]; then
+        two_pass=1
+        log "The first sample was heavily flagged (the baseline was still young). Applying the floors derived from its clean windows, then measuring again to verify."
+    elif [ "$rc" -eq 3 ]; then
         log "WARNING: calibration refused: a target spent too much of the sample flagged, so its floors would be biased (see calibration.log). Set CALIBRATE_ACCEPT_FLAGGED=1 to apply anyway."
     fi
     ended=$(date +%s)
     flags=$(tr '\r' '\n' < "$dir/calibration.log" | sed -n '/^Recommended, covering every target:/{n;s/^ *//;p;q}')
-    if [ "$rc" -eq 0 ] && [[ "$flags" =~ $FLOORS_LINE_RE ]]; then
+    if { [ "$rc" -eq 0 ] || [ "$two_pass" = 1 ]; } && [[ "$flags" =~ $FLOORS_LINE_RE ]]; then
         status="measured"
         if [ "$CALIBRATE" = apply ]; then
             $GW_SSH "$HELPER_REMOTE apply-floors '$flags' $STAGE1_UNIT $REMOTE_DIR/calibration_apply.txt $mode" >/dev/null 2>&1
@@ -993,6 +998,35 @@ run_calibration() {
                 wait_for_warmup "@${apply_since%.*}"
                 rewarm_ok="$WARM_OK"; rewarm_secs="$WARM_SECS"
                 status="applied"
+                if [ "$two_pass" = 1 ]; then
+                    # A young baseline flags more than a settled one, so the
+                    # floors converge over a few passes. Apply the newly
+                    # recommended floors and measure again, at most
+                    # CALIBRATE_MAX_APPLIES times in all.
+                    applies=1
+                    while :; do
+                        $GW_SSH "python3 $CALIBRATE_REMOTE --windows $CALIBRATE_WINDOWS --timeout $CALIBRATE_TIMEOUT_MINS --partial --auto-debug --strict" > "$dir/calibration_verify.log" 2>&1
+                        verify_rc=$?
+                        [ "$verify_rc" -ne 3 ] && break
+                        flags=$(tr '\r' '\n' < "$dir/calibration_verify.log" | sed -n '/^Recommended, covering every target:/{n;s/^ *//;p;q}')
+                        if [ "$applies" -ge "$CALIBRATE_MAX_APPLIES" ] || ! [[ "$flags" =~ $FLOORS_LINE_RE ]]; then
+                            break
+                        fi
+                        applies=$((applies + 1))
+                        log "A target is still flagged too often. Applying the floors from this pass ($flags), apply $applies of $CALIBRATE_MAX_APPLIES."
+                        $GW_SSH "$HELPER_REMOTE apply-floors '$flags' $STAGE1_UNIT $REMOTE_DIR/calibration_apply.txt $mode" >/dev/null 2>&1
+                        $GW_SCP "$GATEWAY_HOST:$REMOTE_DIR/calibration_apply.txt" "$dir/calibration_apply.txt" >/dev/null 2>&1
+                        apply_since=$(sed -n 's/^t_started=//p' "$dir/calibration_apply.txt")
+                        [ -n "$apply_since" ] || break
+                        wait_for_warmup "@${apply_since%.*}"
+                        rewarm_ok="$WARM_OK"; rewarm_secs=$((rewarm_secs + WARM_SECS))
+                    done
+                    if [ "$verify_rc" -eq 0 ]; then
+                        log "Verification passed after $applies apply(s): no target spent more than the allowed share of the new sample flagged."
+                    else
+                        log "WARNING: verification exit $verify_rc after $applies apply(s): a target is still flagged too often on the new floors (see calibration_verify.log). The run continues with them."
+                    fi
+                fi
             else
                 log "WARNING: the helper did not report the floors restart, treating calibration as failed"
                 status="failed"
@@ -1012,6 +1046,9 @@ run_calibration() {
         echo "recommended_flags=$flags"
         echo "rewarm_ok=$rewarm_ok"
         echo "rewarm_secs=$rewarm_secs"
+        echo "two_pass=$two_pass"
+        echo "verify_exit_code=$verify_rc"
+        echo "applies=$applies"
     } > "$dir/calibration.txt"
     log "Calibration $status in $((ended - started))s"
 }
