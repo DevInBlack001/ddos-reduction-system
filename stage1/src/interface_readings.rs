@@ -83,17 +83,55 @@ pub struct InterfaceReading {
     pub loss: f64,
 }
 
+/// The NIC's own transmit counters for an interface, as (sent, dropped).
+/// None when the name is not a plain interface name or a counter is unreadable.
+pub fn read_nic_tx(name: &str) -> Option<(u64, u64)> {
+    if name.is_empty() || name.contains('/') || name.contains("..") {
+        return None;
+    }
+    let read = |file: &str| -> Option<u64> {
+        std::fs::read_to_string(format!("/sys/class/net/{name}/statistics/{file}"))
+            .ok()?
+            .trim()
+            .parse()
+            .ok()
+    };
+    Some((read("tx_packets")?, read("tx_errors")? + read("tx_dropped")?))
+}
+
+/// Share of packets the NIC failed to send between two readings of
+/// (sent, dropped): dropped / (sent + dropped), 0 when nothing moved.
+pub fn nic_tx_loss(previous: (u64, u64), now: (u64, u64)) -> f64 {
+    let sent = now.0.saturating_sub(previous.0);
+    let dropped = now.1.saturating_sub(previous.1);
+    let total = sent + dropped;
+    if total == 0 {
+        0.0
+    } else {
+        dropped as f64 / total as f64
+    }
+}
+
 /// Turns the cumulative counters into per interval readings.
 pub struct InterfaceTracker {
     stats: Vec<Arc<InterfaceStats>>,
     previous: Vec<(u64, (u64, u64))>,
+    /// Previous NIC transmit counters for egress interfaces whose backend
+    /// does not measure loss itself (the kernel backend).
+    previous_nic: Vec<Option<(u64, u64)>>,
     last: Instant,
 }
 
 impl InterfaceTracker {
     pub fn new(stats: Vec<Arc<InterfaceStats>>) -> Self {
         let previous = stats.iter().map(|s| (s.packets(), s.loss.snapshot())).collect();
-        Self { stats, previous, last: Instant::now() }
+        let previous_nic = stats.iter().map(|s| Self::nic_source(s).then(|| read_nic_tx(&s.name)).flatten()).collect();
+        Self { stats, previous, previous_nic, last: Instant::now() }
+    }
+
+    /// Whether this interface's loss comes from the NIC's transmit counters.
+    fn nic_source(s: &InterfaceStats) -> bool {
+        !s.measures_loss && s.direction == Direction::Egress
     }
 
     pub fn is_empty(&self) -> bool {
@@ -120,6 +158,14 @@ impl InterfaceTracker {
             };
             let loss = if s.measures_loss {
                 crate::loss::loss_ratio(prev_loss, loss_now)
+            } else if Self::nic_source(s) {
+                let now = read_nic_tx(&s.name);
+                let loss = match (self.previous_nic[i], now) {
+                    (Some(before), Some(after)) => nic_tx_loss(before, after),
+                    _ => LOSS_UNKNOWN,
+                };
+                self.previous_nic[i] = now;
+                loss
             } else {
                 LOSS_UNKNOWN
             };
@@ -209,6 +255,36 @@ mod tests {
         assert_eq!(u64::from_le_bytes(rec[24..32].try_into().unwrap()), 123_456);
         assert_eq!(f64::from_le_bytes(rec[32..40].try_into().unwrap()), 2500.5);
         assert_eq!(f64::from_le_bytes(rec[40..48].try_into().unwrap()), 0.25);
+    }
+
+    #[test]
+    fn nic_transmit_loss_is_the_dropped_share_of_what_was_attempted() {
+        assert_eq!(nic_tx_loss((1000, 5), (1900, 105)), 0.1);
+        assert_eq!(nic_tx_loss((1000, 5), (1000, 5)), 0.0);
+        assert_eq!(nic_tx_loss((1000, 5), (900, 4)), 0.0);
+    }
+
+    #[test]
+    fn a_name_that_could_leave_the_interface_directory_is_not_read() {
+        assert_eq!(read_nic_tx("../lo"), None);
+        assert_eq!(read_nic_tx("a/b"), None);
+        assert_eq!(read_nic_tx(""), None);
+    }
+
+    #[test]
+    fn a_real_interface_has_transmit_counters_and_a_missing_one_does_not() {
+        assert!(read_nic_tx("lo").is_some());
+        assert_eq!(read_nic_tx("no_such_if0"), None);
+    }
+
+    #[test]
+    fn a_kernel_mode_egress_interface_reports_loss_from_the_nic_and_ingress_stays_unknown() {
+        let egress = InterfaceStats::new("lo", Direction::Egress, false);
+        let ingress = InterfaceStats::new("lo", Direction::Ingress, false);
+        let mut tracker = InterfaceTracker::new(vec![egress, ingress]);
+        let readings = tracker.read();
+        assert!(readings[0].loss >= 0.0 && readings[0].loss <= 1.0);
+        assert_eq!(readings[1].loss, LOSS_UNKNOWN);
     }
 
     #[test]

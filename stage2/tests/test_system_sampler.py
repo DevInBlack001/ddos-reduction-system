@@ -71,5 +71,111 @@ class SummaryTests(unittest.TestCase):
         self.assertIsNone(summary["loss"])
 
 
+class LargeIncidentReportTests(unittest.TestCase):
+    """A busy window with many records, sources and interfaces still renders a
+    report of a reasonable length."""
+
+    def setUp(self):
+        import sqlite3
+        self._db = config.DB_PATH
+        self.path = make_logs_db()
+        config.DB_PATH = self.path
+        reset_db_module()
+        self._metrics = dict(__import__("state").last_metrics)
+        now = time.time()
+        conn = sqlite3.connect(self.path)
+        conn.executemany(
+            "INSERT INTO logs (timestamp, src_ip, dst_ip, proto, rate, entropy, classification) VALUES (?,?,?,?,?,?,?)",
+            [(now - (i % 3000), f"198.51.{(i % 5000) // 250}.{(i % 5000) % 250 + 1}", "192.0.2.3", "TCP",
+              float(i % 900), 0.5, ("Normal", "Blocked", "Rate Limited", "Flash Crowd")[i % 4])
+             for i in range(30000)])
+        conn.executemany(
+            "INSERT INTO interface_samples (timestamp, name, direction, rate, packets, loss) VALUES (?,?,?,?,?,?)",
+            [(now - t * 10, f"enp{i}s0", "ingress" if i < 6 else "egress", 100.0, t * 5, None)
+             for t in range(300) for i in range(12)])
+        conn.commit()
+        conn.close()
+
+    def tearDown(self):
+        reset_db_module()
+        config.DB_PATH = self._db
+        unlink(self.path)
+
+    def test_thirty_thousand_records_and_twelve_interfaces_fit_in_a_short_report(self):
+        import report_pdf
+        ctx = report_data.build_context(1.0)
+        self.assertEqual(len(ctx["interface_rows"]), 12)
+        started = time.time()
+        document = report_pdf.render_document(ctx)
+        pdf = document.write_pdf()
+        self.assertLess(time.time() - started, 60.0)
+        self.assertTrue(pdf.startswith(b"%PDF"))
+        self.assertGreaterEqual(len(document.pages), 1)
+        self.assertLessEqual(len(document.pages), 8)
+
+
+class SustainedLoadTests(unittest.TestCase):
+    """Long running sampling: retention trims old rows and the report query
+    stays fast over a large table."""
+
+    def setUp(self):
+        self._db = config.DB_PATH
+        self.path = make_logs_db()
+        config.DB_PATH = self.path
+        reset_db_module()
+
+    def tearDown(self):
+        reset_db_module()
+        config.DB_PATH = self._db
+        unlink(self.path)
+
+    def _bulk(self, start, count, step):
+        import sqlite3
+        conn = sqlite3.connect(self.path)
+        conn.executemany(
+            "INSERT INTO system_samples (timestamp, cpu_pct, mem_pct) VALUES (?, ?, ?)",
+            [(start + i * step, 10.0 + (i % 50), 40.0) for i in range(count)])
+        conn.executemany(
+            "INSERT INTO interface_samples (timestamp, name, direction, rate, packets, loss) VALUES (?, ?, ?, ?, ?, ?)",
+            [(start + i * step, name, d, 100.0, i * 10, None)
+             for i in range(count) for name, d in (("enp2s0", "ingress"), ("enp8s0", "ingress"),
+                                                    ("enp3s0", "egress"), ("enp9s0", "egress"))])
+        conn.commit()
+        conn.close()
+
+    def test_old_samples_are_removed_when_a_new_one_is_stored(self):
+        now = time.time()
+        self._bulk(now - 200 * 86400, 20, 10)
+        db.log_system_sample(now, {"cpu_pct": 1.0}, [
+            {"name": "enp2s0", "direction": "ingress", "rate": 1.0, "packets": 1, "loss": None}])
+        import sqlite3
+        conn = sqlite3.connect(self.path)
+        self.assertEqual(conn.execute("SELECT COUNT(*) FROM system_samples").fetchone()[0], 1)
+        self.assertEqual(conn.execute("SELECT COUNT(*) FROM interface_samples").fetchone()[0], 1)
+        conn.close()
+
+    def test_a_week_of_ten_second_samples_summarises_quickly(self):
+        now = time.time()
+        week_ticks = 7 * 86400 // 10
+        self._bulk(now - 7 * 86400, week_ticks, 10)
+        started = time.time()
+        summary = report_data._system_summary(now - 7 * 86400, now)
+        rows, merged = report_data._interface_rows(now - 7 * 86400, now)
+        elapsed = time.time() - started
+        self.assertEqual(summary["samples"], week_ticks)
+        self.assertEqual(len(rows), 4)
+        self.assertEqual(len(merged), 2)
+        self.assertLess(elapsed, 20.0)
+
+    def test_a_single_store_stays_fast_with_a_large_table(self):
+        now = time.time()
+        self._bulk(now - 86400, 8640, 10)
+        started = time.time()
+        for i in range(20):
+            db.log_system_sample(now + i, {"cpu_pct": 1.0}, [
+                {"name": "enp2s0", "direction": "ingress", "rate": 1.0, "packets": i, "loss": None}])
+        self.assertLess((time.time() - started) / 20, 0.25)
+
+
 if __name__ == "__main__":
     unittest.main()

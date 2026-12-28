@@ -172,6 +172,19 @@ dashboard as Receive Loss, and is not an input to either model. Both limits are
 starting points, not measured optima. The technical description is in
 [Detection](detection.md#receive-path-loss).
 
+## Watching The Sensor Itself
+
+Separate from the traffic numbers, Stage 2 takes its own reading about every 10
+seconds (`FLOD_SYSTEM_SAMPLE_INTERVAL_SECS` changes the interval). Each reading
+covers how busy the sensor and the dashboard service are, in processor share and
+memory, how many packets per second came in and went out on each interface, how
+much the sensor lost, and the time from a window's close to its rule being
+applied, at the 95th percentile. A 95th percentile from too few windows is left
+out and the report says so. Readings are kept for 90 days by default. They are
+used for reports only: the incident report's System performance, Receive loss and
+Capture interfaces sections give their averages and peaks over the report's time
+window. Detection and enforcement do not read them.
+
 ## Measurements That Do Not Depend On The Sender's Claimed Address
 
 Three further numbers exist specifically to survive the forged sender
@@ -269,8 +282,8 @@ Each door also keeps its own small tally: how many packets per second came
 through it, and whether it is a door in or a door out. The dashboard shows those
 tallies as separate rows, then the combined reading. The combined reading is the
 one the detector uses. The per door rows are there so an operator can see which
-door a flood is using. In the field table at the end, the report that carries the
-tallies is a second kind of message, listed in the IPC document.
+door a flood is using. The tallies travel in their own message, whose fields are
+listed at the end of this document.
 
 ## Protocols
 
@@ -598,3 +611,18 @@ other measurement, `1.0` during those first 200 windows and `0.0` afterward,
 and the deciding programs are told to skip judgment entirely while it reads
 `1.0`, the same way a warm up window already skipped judgment on the sensor
 side.
+
+### The Interface Report
+
+When the sensor captures several interfaces, it also sends one reading per
+interface about once a second. It is a separate message from the window above,
+and detection never reads it. Each reading has five fields, described in
+[More Than One Door](#more-than-one-door) and in [IPC](ipc.md#v15-the-interface-report):
+
+| Field | What it is |
+|-|-|
+| `name` | The interface name, such as `enp2s0` |
+| `direction` | `0` for a door in (ingress), `1` for a door out (egress) |
+| `packets` | Running total of packets seen on this interface |
+| `rate` | Packets per second since the previous reading |
+| `loss_ratio` | Share of this interface's packets lost before counting, or unknown on the kernel backend |

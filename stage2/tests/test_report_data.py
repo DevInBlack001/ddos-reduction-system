@@ -182,33 +182,71 @@ class BuildContextTests(unittest.TestCase):
 
 class InterfaceRowsTests(unittest.TestCase):
     def setUp(self):
-        self._saved = (state.interface_readings, state.interface_readings_updated)
+        self._db = config.DB_PATH
+        self.path = make_logs_db()
+        config.DB_PATH = self.path
+        reset_db_module()
+        self.now = time.time()
 
     def tearDown(self):
-        state.interface_readings, state.interface_readings_updated = self._saved
+        reset_db_module()
+        config.DB_PATH = self._db
+        unlink(self.path)
 
-    def _store(self, readings, now):
-        import interface_readings
-        interface_readings.store(readings, now=now)
+    def _tick(self, offset, readings):
+        db.log_system_sample(self.now - offset, {}, [
+            {"name": n, "direction": d, "rate": r, "packets": p, "loss": loss}
+            for n, d, r, p, loss in readings])
 
-    def test_each_interface_and_the_merged_totals_are_listed(self):
-        self._store([
-            {"name": "enp2s0", "direction": "ingress", "packets": 1000, "rate": 30.0, "loss": None},
-            {"name": "enp8s0", "direction": "ingress", "packets": 3000, "rate": 10.0, "loss": 0.05},
-            {"name": "enp3s0", "direction": "egress", "packets": 4000, "rate": 40.0, "loss": None},
-        ], time.time())
-        rows, merged = report_data._interface_rows()
-        self.assertEqual([r["name"] for r in rows], ["enp2s0", "enp8s0", "enp3s0"])
-        self.assertEqual(rows[0]["share"], "75%")
-        self.assertEqual(rows[0]["loss"], "Not split by interface")
-        self.assertEqual(rows[1]["loss"], "5.0%")
-        self.assertEqual([(m["side"], m["interfaces"], m["rate"]) for m in merged],
-                         [("Ingress", 2, "40.0"), ("Egress", 1, "40.0")])
+    def test_each_interface_is_summarised_over_every_sample_in_the_window(self):
+        self._tick(30, [("enp2s0", "ingress", 20.0, 1000, None), ("enp8s0", "ingress", 10.0, 500, None)])
+        self._tick(20, [("enp2s0", "ingress", 40.0, 1400, None), ("enp8s0", "ingress", 10.0, 600, None)])
+        rows, merged = report_data._interface_rows(self.now - 60, self.now)
+        by_name = {r["name"]: r for r in rows}
+        self.assertEqual(by_name["enp2s0"]["avg_rate"], "30.0")
+        self.assertEqual(by_name["enp2s0"]["peak_rate"], "40.0")
+        self.assertEqual(by_name["enp2s0"]["share"], "75%")
+        self.assertEqual(by_name["enp2s0"]["packets"], "400")
+        self.assertEqual(by_name["enp2s0"]["avg_loss"], "Not split by interface")
+        self.assertEqual(merged[0]["avg_rate"], "40.0")
+        self.assertEqual(merged[0]["peak_rate"], "50.0")
+        self.assertEqual(merged[0]["interfaces"], 2)
 
-    def test_a_stale_report_gives_no_rows(self):
-        self._store([{"name": "enp2s0", "direction": "ingress", "packets": 1, "rate": 1.0, "loss": None}],
-                    time.time() - config.READINGS_STALE_SECS - 5)
-        self.assertEqual(report_data._interface_rows(), ([], []))
+    def test_a_sample_outside_the_window_is_left_out(self):
+        self._tick(99999, [("enp2s0", "ingress", 500.0, 1, None)])
+        self._tick(10, [("enp2s0", "ingress", 5.0, 2, None)])
+        rows, _ = report_data._interface_rows(self.now - 60, self.now)
+        self.assertEqual(rows[0]["peak_rate"], "5.0")
+
+    def test_a_sensor_restart_counts_the_new_packets_from_zero(self):
+        self._tick(30, [("enp2s0", "ingress", 1.0, 5000, None)])
+        self._tick(20, [("enp2s0", "ingress", 1.0, 5100, None)])
+        self._tick(10, [("enp2s0", "ingress", 1.0, 40, None)])
+        rows, _ = report_data._interface_rows(self.now - 60, self.now)
+        self.assertEqual(rows[0]["packets"], "140")
+
+    def test_merged_loss_uses_the_capture_loss_for_ingress_and_the_interfaces_for_egress(self):
+        self._tick(10, [("enp2s0", "ingress", 10.0, 1, None),
+                        ("enp3s0", "egress", 30.0, 1, 0.10), ("enp9s0", "egress", 10.0, 1, 0.50)])
+        _, merged = report_data._interface_rows(self.now - 60, self.now, (0.02, 0.04))
+        by_side = {m["side"]: m for m in merged}
+        self.assertEqual(by_side["Ingress"]["avg_loss"], "2.00%")
+        self.assertEqual(by_side["Ingress"]["peak_loss"], "4.00%")
+        self.assertEqual(by_side["Egress"]["avg_loss"], "20.00%")
+
+    def test_merged_loss_is_not_measured_when_an_interface_has_no_figure(self):
+        self._tick(10, [("enp3s0", "egress", 30.0, 1, None), ("enp9s0", "egress", 10.0, 1, 0.5)])
+        _, merged = report_data._interface_rows(self.now - 60, self.now)
+        self.assertEqual(merged[0]["avg_loss"], "Not measured")
+
+    def test_a_window_without_samples_gives_no_rows(self):
+        self.assertEqual(report_data._interface_rows(self.now - 60, self.now), ([], []))
+
+    def test_interfaces_are_listed_in_natural_order(self):
+        self._tick(10, [("enp10s0", "egress", 1.0, 1, None), ("enp2s0", "egress", 1.0, 1, None),
+                        ("enp9s0", "egress", 1.0, 1, None)])
+        rows, _ = report_data._interface_rows(self.now - 60, self.now)
+        self.assertEqual([r["name"] for r in rows], ["enp2s0", "enp9s0", "enp10s0"])
 
 
 if __name__ == "__main__":

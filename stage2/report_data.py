@@ -5,6 +5,7 @@ renders from. No HTML or PDF concerns live here.
 """
 
 import math
+import re
 import time
 import uuid
 
@@ -129,37 +130,122 @@ def _system_summary(since, until):
     loss = None
     if loss_avg is not None:
         loss = {"avg": f"{loss_avg * 100:.2f}%", "peak": f"{loss_peak * 100:.2f}%"}
-    latency = [{"label": label, "avg": fmt(stats[c][0], 2) + " ms" if stats[c][0] is not None else "n/a",
-                "peak": fmt(stats[c][1], 2) + " ms" if stats[c][1] is not None else "n/a"}
+    insufficient = "Insufficient samples"
+    latency = [{"label": label,
+                "avg": fmt(stats[c][0], 2) + " ms" if stats[c][0] is not None else insufficient,
+                "peak": fmt(stats[c][1], 2) + " ms" if stats[c][1] is not None else insufficient}
                for c, label in _LATENCY_ROWS]
     return {
         "samples": row[0], "rows": rows, "loss": loss, "latency": latency,
+        "loss_raw": (loss_avg, loss_peak),
         "ingress_peak": fmt(stats["ingress_pps"][1], 0), "egress_peak": fmt(stats["egress_pps"][1], 0),
     }
 
 
-def _interface_rows():
-    """Per interface rows and the merged rows from the sensor's latest interface
-    report. Empty lists when the sensor has not reported or the report is stale."""
-    import interface_readings
-    snap = interface_readings.snapshot()
-    if snap["stale"] or not snap["interfaces"]:
+MAX_INTERFACE_SAMPLE_ROWS = 2_000_000
+
+
+def _natural_key(name):
+    """Sort key that orders enp2s0 before enp10s0."""
+    return [int(part) if part.isdigit() else part for part in re.split(r"(\d+)", name)]
+
+
+def _pct(value, decimals=2):
+    return "Not measured" if value is None else f"{value * 100:.{decimals}f}%"
+
+
+def _interface_rows(since, until, capture_loss=None):
+    """Per interface rows and the merged rows over [since, until], from the
+    stored interface samples. Empty lists when no sample falls in the window.
+
+    capture_loss is the (average, peak) whole-capture loss ratio for the
+    window, used for the merged ingress row since both backends measure it."""
+    try:
+        conn = db.connect()
+        try:
+            samples = conn.execute(
+                "SELECT timestamp, name, direction, rate, packets, loss FROM interface_samples "
+                "WHERE timestamp BETWEEN ? AND ? ORDER BY timestamp, id LIMIT ?",
+                (since, until, MAX_INTERFACE_SAMPLE_ROWS),
+            ).fetchall()
+        finally:
+            conn.close()
+    except Exception:
         return [], []
-    rows = [{
-        "name": r["name"],
-        "side": "Ingress" if r["direction"] == "ingress" else "Egress",
-        "rate": f"{r['rate']:,.1f}",
-        "share": f"{r['share'] * 100:.0f}%",
-        "packets": _fmt_int(r["packets"]),
-        "loss": "Not split by interface" if r["loss"] is None else f"{r['loss'] * 100:.1f}%",
-    } for r in snap["interfaces"]]
-    merged = [{
-        "side": side.capitalize(),
-        "interfaces": m["interfaces"],
-        "rate": f"{m['rate']:,.1f}",
-        "packets": _fmt_int(m["packets"]),
-        "loss": "Not measured" if m["loss"] is None else f"{m['loss'] * 100:.2f}%",
-    } for side, m in snap["merged"].items() if m["interfaces"]]
+    if not samples:
+        return [], []
+
+    per = {}       # (direction, name) -> accumulators
+    ticks = {}     # (direction, timestamp) -> [rate sum, [(rate, loss)], interfaces]
+    for ts, name, direction, rate, packets, loss in samples:
+        acc = per.setdefault((direction, name), {"rates": [], "losses": [], "total": 0, "last": None})
+        acc["rates"].append(rate)
+        if loss is not None:
+            acc["losses"].append(loss)
+        # Packets seen: sum of the rises of the cumulative counter. A fall
+        # means the sensor restarted, so the new value counts from zero.
+        if acc["last"] is None:
+            acc["total"] += 0
+        elif packets >= acc["last"]:
+            acc["total"] += packets - acc["last"]
+        else:
+            acc["total"] += packets
+        acc["last"] = packets
+        tick = ticks.setdefault((direction, ts), [0.0, [], 0])
+        tick[0] += rate
+        tick[1].append((rate, loss))
+        tick[2] += 1
+
+    side_avg = {}
+    for (direction, _), acc in per.items():
+        side_avg[direction] = side_avg.get(direction, 0.0) + sum(acc["rates"]) / len(acc["rates"])
+
+    rows = []
+    for direction in ("ingress", "egress"):
+        for (d, name), acc in sorted(per.items(), key=lambda kv: _natural_key(kv[0][1])):
+            if d != direction:
+                continue
+            avg = sum(acc["rates"]) / len(acc["rates"])
+            losses = acc["losses"]
+            rows.append({
+                "name": name,
+                "side": direction.capitalize(),
+                "avg_rate": f"{avg:,.1f}",
+                "peak_rate": f"{max(acc['rates']):,.1f}",
+                "share": f"{(avg / side_avg[direction] * 100) if side_avg[direction] > 0 else 0:.0f}%",
+                "packets": _fmt_int(acc["total"]),
+                "avg_loss": _pct(sum(losses) / len(losses)) if losses else "Not split by interface",
+                "peak_loss": _pct(max(losses)) if losses else "Not split by interface",
+            })
+
+    merged = []
+    for direction in ("ingress", "egress"):
+        side_ticks = [(ts, t) for (d, ts), t in ticks.items() if d == direction]
+        if not side_ticks:
+            continue
+        rates = [t[0] for _, t in side_ticks]
+        # Merged loss: the whole-capture figure for ingress, otherwise the
+        # rate weighted combination of the interface figures when every
+        # interface measured one at that tick.
+        combined = []
+        for _, t in side_ticks:
+            if t[0] > 0 and all(loss is not None for _, loss in t[1]):
+                combined.append(sum(rate * loss for rate, loss in t[1]) / t[0])
+        if direction == "ingress" and capture_loss and capture_loss[0] is not None:
+            avg_loss, peak_loss = capture_loss
+        elif combined:
+            avg_loss, peak_loss = sum(combined) / len(combined), max(combined)
+        else:
+            avg_loss = peak_loss = None
+        merged.append({
+            "side": direction.capitalize(),
+            "interfaces": len([1 for (d, _) in per if d == direction]),
+            "avg_rate": f"{sum(rates) / len(rates):,.1f}",
+            "peak_rate": f"{max(rates):,.1f}",
+            "packets": _fmt_int(sum(a["total"] for (d, _), a in per.items() if d == direction)),
+            "avg_loss": _pct(avg_loss),
+            "peak_loss": _pct(peak_loss),
+        })
     return rows, merged
 
 
@@ -402,11 +488,13 @@ def build_context(hours: float) -> dict:
     window_end = cols[-1]["start"] + bucket_s if cols else time.time()
     ingress_iface, egress_iface = config.get_sniffer_interfaces()
 
-    interface_rows, interface_merged = _interface_rows()
-    system = _system_summary(since, time.time())
+    until = time.time()
+    system = _system_summary(since, until)
+    interface_rows, interface_merged = _interface_rows(since, until, system.get("loss_raw"))
 
     return {
         "system": system,
+        "sample_interval": f"{config.SYSTEM_SAMPLE_INTERVAL_SECS:g}",
         "interface_counts": {m["side"].lower(): m["interfaces"] for m in interface_merged},
         "interface_rows": interface_rows,
         "interface_merged": interface_merged,

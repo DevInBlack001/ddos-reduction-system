@@ -180,9 +180,11 @@ SYSTEM_SAMPLE_COLUMNS = (
 )
 
 
-def log_system_sample(timestamp, sample):
+def log_system_sample(timestamp, sample, interfaces=()):
     """Store one sampler tick. `sample` maps column names to numbers or None;
-    unknown keys are ignored. Samples older than the log retention are removed."""
+    unknown keys are ignored. `interfaces` is a list of per interface readings
+    (name, direction, rate, packets, loss) stored with the same timestamp.
+    Samples older than the log retention are removed."""
     values = [sample.get(c) for c in SYSTEM_SAMPLE_COLUMNS]
     with _lock:
         try:
@@ -192,9 +194,18 @@ def log_system_sample(timestamp, sample):
                 f"VALUES (?{', ?' * len(SYSTEM_SAMPLE_COLUMNS)})",
                 (timestamp, *values),
             )
+            if interfaces:
+                conn.executemany(
+                    "INSERT INTO interface_samples (timestamp, name, direction, rate, packets, loss) "
+                    "VALUES (?, ?, ?, ?, ?, ?)",
+                    [(timestamp, i["name"], i["direction"], i["rate"], i["packets"], i["loss"])
+                     for i in interfaces],
+                )
             days = log_retention_days()
             if days:
-                conn.execute("DELETE FROM system_samples WHERE timestamp < ?", (timestamp - days * 86400.0,))
+                cutoff = timestamp - days * 86400.0
+                conn.execute("DELETE FROM system_samples WHERE timestamp < ?", (cutoff,))
+                conn.execute("DELETE FROM interface_samples WHERE timestamp < ?", (cutoff,))
             conn.commit()
         except Exception as e:
             _close()

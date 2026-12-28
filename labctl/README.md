@@ -50,7 +50,7 @@ labctl/
   config.py              reads lab/lab.conf as data (never sourced), validates keys and VM specs
   jobs.py                runs one script at a time, streams its output, writes the run folder
   manifest.py            loads manifest.yaml, validates entries and parameters, builds the argument list
-  manifest.yaml          the playbook list: 71 entries in five groups
+  manifest.yaml          the playbook list: 73 entries in five groups
   requirements.txt       pinned runtime and test dependencies
   results.py             bounded CSV reader, column summaries and run-to-run comparison
   routes_jobs.py         /api/jobs: start, status, cancel, live event stream, and /api/runs
@@ -137,7 +137,7 @@ Cancelling sends SIGTERM to the whole process group, then SIGKILL after 5
 seconds if the job has not ended.
 
 A run folder with a `result.json` is listed on the Results page. Files in a run
-folder are served only if they are regular files, not symlinks. A CSV file is
+folder are served only if they are regular files and never symlinks. A CSV file is
 read with a cap of 5000 rows, 2 MB of input, 200 characters per field and 200
 columns. Other files are served as text up to 200 KB.
 
@@ -153,11 +153,11 @@ entry is one playbook.
 | `group` | in practice yes | One of the groups below. Shown as the filter |
 | `kind` | yes | `script` runs a file. `task` is accepted by the loader but cannot run yet |
 | `command` | yes for `script` | File path relative to the repository. Must be a file inside the repository |
-| `description` | no | Short text on the card. 58 of the 71 entries have one |
+| `description` | no | Short text on the card. 60 of the 73 entries have one |
 | `params` | no | List of parameters, 47 entries have them |
 | `needs` | no | List of hosts or VMs the run depends on, shown as chips on the card. The server does not check them |
 | `outputs` | no | List of repository-relative files to copy into the run folder after the run. One entry uses it |
-| `dangerous` | no | `true` makes the server refuse the start unless `confirm` is set. The page asks first. 26 entries |
+| `dangerous` | no | `true` makes the server refuse the start unless `confirm` is set. The page asks first. 27 entries |
 | `hidden` | no | `true` removes the entry from the Playbooks page and from `GET /api/scripts`. It can still be started by its id. 13 entries |
 
 Each parameter under `params` has these fields:
@@ -186,11 +186,11 @@ The groups and their entry counts, counted from the file:
 |-|-|-|
 | `capture` | Capture | 21 |
 | `train` | Train | 17 |
-| `validate` | Validate | 13 |
+| `validate` | Validate | 15 |
 | `benchmark` | Benchmark | 12 |
 | `install` | Setup | 8 |
 
-Total: 71 entries, 26 dangerous, 13 hidden.
+Total: 73 entries, 28 dangerous, 13 hidden.
 
 A minimal entry:
 
@@ -325,11 +325,11 @@ The labctl suite is pytest, pinned in `labctl/requirements.txt`, and is
 separate from `scripts/test.sh`. From the repository root:
 
 ```bash
-stage2/venv/bin/python3 -m pytest labctl/tests -q
+labctl/.venv/bin/python -m pytest labctl/tests -q
 ```
 
-The same suite runs with `labctl/.venv/bin/python -m pytest labctl/tests` once
-`scripts/labctl.sh` has created that venv.
+`scripts/labctl.sh` creates that venv on its first run, with pytest installed
+from `labctl/requirements.txt`.
 
 Current result: 166 passed (checked 2026-12-28).
 

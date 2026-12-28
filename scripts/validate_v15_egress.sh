@@ -60,8 +60,9 @@ MARK="$(gw 'date "+%Y-%m-%d %H:%M:%S"')"
 # it reaches an egress interface and hide the reading this script checks.
 gw "rm -rf $WORK; mkdir -p $WORK; systemctl stop ddos-stage1 ddos-stage2; sleep 1; $FLUSH; cp /var/lib/ddos_stage1/baselines.json $WORK/baseline.json" \
     || { echo "could not prepare the gateway" >&2; exit 2; }
-atk "echo '${VICTIM2_IP}:${VICTIM2_PORT}' > /root/targets2.txt" \
-    || { echo "could not write the second target file on the attacker" >&2; exit 2; }
+# Two private target files, so the phases stay separate whatever /root/targets.txt holds.
+atk "echo '${VICTIM2_IP}:${VICTIM2_PORT}' > /root/targets2.txt; grep -v '^${VICTIM2_IP}:' /root/targets.txt > /root/targets1.txt" \
+    || { echo "could not write the target files on the attacker" >&2; exit 2; }
 
 flood() {
     atk "timeout $((PHASE_SECS + 5)) /root/attack_mp $1 /root/source.txt $PHASE_SECS >/dev/null 2>&1; pkill hping3 2>/dev/null; true"
@@ -82,9 +83,9 @@ run() {
         sleep 8"
     stop_traffic
     case "$phase" in
-        D) flood /root/targets.txt ;;
+        D) flood /root/targets1.txt ;;
         E) flood /root/targets2.txt ;;
-        F) flood /root/targets.txt & flood /root/targets2.txt; wait ;;
+        F) flood /root/targets1.txt & flood /root/targets2.txt; wait ;;
     esac
     gw "sleep 3; pkill -x ddos_stage1; sleep 2"
 }

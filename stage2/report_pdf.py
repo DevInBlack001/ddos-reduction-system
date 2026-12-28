@@ -111,7 +111,7 @@ _TEMPLATE_SOURCE = r"""
   .detail-table { display: grid; grid-template-columns: 78pt 1fr 42pt 42pt 46pt 56pt; gap: 4pt 8pt; font-size: 7.8pt; }
   .summary-list { margin: 0; padding-left: 14pt; font-size: 8.6pt; line-height: 1.5; }
   .perf-table { display: grid; grid-template-columns: 1fr 90pt 90pt; gap: 4pt 8pt; font-size: 7.8pt; }
-  .iface-table { display: grid; grid-template-columns: 70pt 50pt 60pt 40pt 70pt 1fr; gap: 4pt 8pt; font-size: 7.8pt; }
+  .iface-table { display: grid; grid-template-columns: 62pt 40pt 52pt 52pt 30pt 62pt 1fr 1fr; gap: 4pt 6pt; font-size: 7.8pt; }
   .detail-head { font-family: mono, monospace; font-size: 6.8pt; letter-spacing: 0.05em; color: #6f7581; text-transform: uppercase; padding-bottom: 3pt; border-bottom: 1px solid #33373f; }
   .detail-row-ip { font-family: mono, monospace; }
   .detail-row-status { text-align: right; }
@@ -331,8 +331,9 @@ _TEMPLATE_SOURCE = r"""
 
   <div class="block">
     <h2>System performance</h2>
-    <p class="desc">Load on the gateway over this window, sampled every 30 seconds
-      ({{ ctx.system.samples }} samples). Averages and peaks.</p>
+    <p class="desc">Load on the gateway over this window, sampled every {{ ctx.sample_interval }} seconds
+      ({{ ctx.system.samples }} samples). Averages and peaks. Latency p95 values come from 30 second summaries and
+      are left out when a summary had fewer than 20 windows.</p>
     {% if ctx.system.samples %}
     <div class="perf-table">
       <div class="detail-head">Measure</div><div class="detail-head">Average</div><div class="detail-head">Peak</div>
@@ -368,27 +369,32 @@ _TEMPLATE_SOURCE = r"""
 
   <div class="block">
     <h2>Capture interfaces</h2>
-    <p class="desc">Each interface the sensor captures on, then the merged reading detection works from. These are
-      the sensor's latest readings at the moment this report was generated, not a history of the window.</p>
+    <p class="desc">Each interface the sensor captures on over this window, then the merged reading detection works
+      from. Rates and loss are averages and peaks of the readings stored every {{ ctx.sample_interval }} seconds. Share is
+      the interface's part of its side's average rate. Packets seen is the total counted in the window.</p>
     {% if ctx.interface_rows %}
     <div class="iface-table">
       <div class="detail-head">Interface</div>
       <div class="detail-head">Side</div>
-      <div class="detail-head">Packets/s</div>
+      <div class="detail-head">Avg pps</div>
+      <div class="detail-head">Peak pps</div>
       <div class="detail-head">Share</div>
       <div class="detail-head">Packets seen</div>
-      <div class="detail-head">Receive loss</div>
+      <div class="detail-head">Avg loss</div>
+      <div class="detail-head">Peak loss</div>
       {% for r in ctx.interface_rows %}
-      <span class="mono">{{ r.name }}</span><span>{{ r.side }}</span><span class="mono">{{ r.rate }}</span>
-      <span class="mono">{{ r.share }}</span><span class="mono">{{ r.packets }}</span><span class="muted">{{ r.loss }}</span>
+      <span class="mono">{{ r.name }}</span><span>{{ r.side }}</span><span class="mono">{{ r.avg_rate }}</span>
+      <span class="mono">{{ r.peak_rate }}</span><span class="mono">{{ r.share }}</span><span class="mono">{{ r.packets }}</span>
+      <span class="muted">{{ r.avg_loss }}</span><span class="muted">{{ r.peak_loss }}</span>
       {% endfor %}
       {% for m in ctx.interface_merged %}
-      <span><strong>Merged ({{ m.interfaces }})</strong></span><span><strong>{{ m.side }}</strong></span><span class="mono"><strong>{{ m.rate }}</strong></span>
-      <span>&nbsp;</span><span class="mono"><strong>{{ m.packets }}</strong></span><span class="muted">{{ m.loss }}</span>
+      <span><strong>Merged ({{ m.interfaces }})</strong></span><span><strong>{{ m.side }}</strong></span><span class="mono"><strong>{{ m.avg_rate }}</strong></span>
+      <span class="mono"><strong>{{ m.peak_rate }}</strong></span><span>&nbsp;</span><span class="mono"><strong>{{ m.packets }}</strong></span>
+      <span class="muted">{{ m.avg_loss }}</span><span class="muted">{{ m.peak_loss }}</span>
       {% endfor %}
     </div>
     {% else %}
-    <p class="desc">The sensor had no current interface readings when this report was generated.</p>
+    <p class="desc">No interface readings were stored in this window.</p>
     {% endif %}
   </div>
 
@@ -484,13 +490,18 @@ def _build_env() -> Environment:
     return env
 
 
-def render_pdf(ctx: dict) -> bytes:
+def render_document(ctx: dict):
+    """The laid out report, before it is written out as a PDF."""
     env = _build_env()
     template = env.from_string(_TEMPLATE_SOURCE)
     ctx = dict(ctx)
     ctx.setdefault("bucket_label", _bucket_label(ctx))
     html = template.render(ctx=ctx, colors=_import_colors())
-    return HTML(string=html, base_url=".").write_pdf()
+    return HTML(string=html, base_url=".").render()
+
+
+def render_pdf(ctx: dict) -> bytes:
+    return render_document(ctx).write_pdf()
 
 
 def _bucket_label(ctx: dict) -> str:

@@ -285,6 +285,14 @@ entries:
     command: scripts/validate_v15_egress.sh
     needs: [gateway, attacker, victim]
     dangerous: true
+  - id: validate-v15-counts
+    title: Validate packet counts and loss against the NIC counters
+    description: Flood both victims on each capture backend and compare the sensor's per interface packet counts and receive loss with the gateway's own NIC counters, including a run with a small libpcap buffer that forces real drops. Stage 2 is stopped during the run and its blocks are cleared first.
+    group: validate
+    kind: script
+    command: scripts/validate_v15_counts.sh
+    needs: [gateway, attacker, victim]
+    dangerous: true
   - id: validate-single-ttl-spoof
     title: Validate forged flood detection with one TTL
     description: Flood a warmed up target with forged sources that all share one TTL and TCP window, on each capture backend, and check that most flagged windows get a DDoS verdict.

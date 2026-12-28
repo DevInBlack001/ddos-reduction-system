@@ -135,6 +135,15 @@ class Sampler:
         return out
 
 
+def current_interfaces(now=None):
+    """The sensor's latest per interface readings, or none when they are stale."""
+    import interface_readings
+    snap = interface_readings.snapshot(now)
+    if snap["stale"]:
+        return []
+    return snap["interfaces"]
+
+
 def run_system_sampler():
     """Thread body: one sample every SYSTEM_SAMPLE_INTERVAL_SECS."""
     interval = config.SYSTEM_SAMPLE_INTERVAL_SECS
@@ -144,7 +153,7 @@ def run_system_sampler():
     while True:
         try:
             now = time.time()
-            db.log_system_sample(now, sampler.sample(now))
+            db.log_system_sample(now, sampler.sample(now), current_interfaces(now))
         except Exception as e:
             logging.error(f"[-] System sampler error: {e}")
         time.sleep(interval)

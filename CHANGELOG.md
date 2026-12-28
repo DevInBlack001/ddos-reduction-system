@@ -45,15 +45,29 @@ minor bump adds a feature, milestones are numbered separately from tags.
 - The PDF incident report is now a full operations report for a NOC or SOC team:
   a Summary block, System performance (host and per process CPU and memory, load,
   and latency p95 as averages and peaks over the report window), Receive loss, and
-  Capture interfaces (every interface with its side, rate, share, packets seen and
-  receive loss, then the merged ingress and egress rows, as of generation time),
-  beside the existing incident content.
+  Capture interfaces (every interface with its side, average and peak rate, share,
+  packets seen and average and peak receive loss over the whole report window, then
+  the merged ingress and egress rows), beside the existing incident content. Latency
+  p95 shows "Insufficient samples" when a summary had fewer than 20 windows, and a
+  stale p95 is cleared when an interval has none.
+- Kernel backend egress loss: the sensor reads each egress interface's NIC transmit
+  counters (sent, errors and drops) and reports the dropped share, so per interface
+  and merged egress loss is no longer unknown in kernel mode.
+- The sensor's `Interface readings` log line carries cumulative packets and loss per
+  interface.
+- `scripts/validate_v15_counts.sh` and its Lab Control entry: the sensor's per
+  interface packet counts and loss compared with the gateway's own NIC counters on
+  both backends, including a small libpcap buffer that forces real drops.
+- Tests for sustained sampling (a week of 10 second samples summarises quickly,
+  retention trims old rows) and for a large incident report (30,000 records and 12
+  interfaces render in a handful of pages).
 - The merged ingress and egress rows on the Interfaces page and in the report show a
   receive loss value: the whole-capture loss ratio for ingress on both backends, and
   on libpcap the rate weighted combination of the per interface figures.
-- `system_samples` table and `system_sampler.py`: one sample every 30 seconds
-  (`FLOD_SYSTEM_SAMPLE_INTERVAL_SECS`, 0 turns it off) read from `/proc` and live
-  state, pruned with the log retention.
+- `system_samples` and `interface_samples` tables and `system_sampler.py`: one
+  sample every 10 seconds (`FLOD_SYSTEM_SAMPLE_INTERVAL_SECS`, 0 turns it off) read
+  from `/proc` and live state, with one row per interface per tick, pruned with the
+  log retention.
 - The sensor logs `Interface readings` at info level, every 5th report.
 - `scripts/README.md`, a description of every script.
 

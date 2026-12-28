@@ -306,6 +306,8 @@ def _log_latency_if_due(now=None):
     _latency_log_state["last"] = now
     if latency_stats.has_samples():
         logging.info(latency_stats.summary_line(interval))
+    else:
+        latency_stats.clear_p95()
 
 
 def _should_capture_pretraining_row(clf, is_warmup):

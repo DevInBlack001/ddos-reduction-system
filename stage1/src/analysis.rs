@@ -397,10 +397,12 @@ pub fn run_analysis_thread(cfg: AnalysisConfig, mut source: PacketSource) {
                     readings
                         .iter()
                         .map(|r| format!(
-                            "{} {} {:.1} pps",
+                            "{} {} {:.1} pps ({} packets, loss {})",
                             r.name,
                             if r.direction == Direction::Ingress { "ingress" } else { "egress" },
-                            r.rate
+                            r.rate,
+                            r.packets,
+                            if r.loss < 0.0 { "unknown".to_string() } else { format!("{:.4}", r.loss) }
                         ))
                         .collect::<Vec<_>>()
                         .join(" | ")

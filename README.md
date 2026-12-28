@@ -45,7 +45,7 @@ window, classifies it with a Random Forest, and issues kernel level enforcement
 through the host's firewall (nftables, iptables, ipset, firewalld or ufw, with an
 optional XDP block path). An Isolation Forest runs alongside it on every
 window, flagging traffic unlike anything either model has learned, surfaced as
-a separate `Anomalous` state rather than driving enforcement. Stage 2 also
+a separate `Anomalous` state that does not drive enforcement. Stage 2 also
 serves the web dashboard.
 
 The two are connected by a Unix domain socket.
@@ -54,6 +54,12 @@ A gateway with several ingress interfaces, for example two network cards on two 
 capture all of them at once. Their traffic is merged into one window per
 protected host, so detection sees the whole gateway, and each interface also
 keeps its own reading, shown beside the merged one on the dashboard.
+
+Stage 2 also samples the health of the two services and the receive loss
+every 10 seconds by default (`FLOD_SYSTEM_SAMPLE_INTERVAL_SECS`), and stores each
+interface's reading with it. The PDF incident report draws on those samples for its
+System performance and Receive loss sections, and lists each capture interface
+under Capture interfaces with its average and peak over the report window.
 
 
 ## Learning From Its Own Traffic
@@ -83,7 +89,7 @@ request floods and connection exhaustion are outside what a header only feature
 set can observe.
 
 **Randomized source spoofing.** Forging a new source address per packet raises
-entropy instead of lowering it, inverting the signal the address based
+entropy, which inverts the signal the address based
 features look for. Source port entropy, TTL variance, and TCP SYN
 fingerprint diversity are invariant under address forgery and close this
 detection blind spot, but detecting a spoofed flood is a narrower problem
@@ -141,10 +147,9 @@ sensor still builds and runs on libpcap.
 
 The sensor has two capture backends. libpcap is the default and works
 anywhere. With the toolchain in place, `--capture-mode kernel` counts packets
-in the driver path via XDP and TC instead, waking user space once per window
-rather than once per packet. Detection is identical either way.
+in the driver path via XDP and TC instead, waking user space once per window. Detection is identical either way.
 
-Detection tuning is measured rather than guessed. `scripts/calibrate.py` reads
+Detection tuning is measured. `scripts/calibrate.py` reads
 the sensor's own log, samples ordinary traffic, and works out where the anomaly
 boundaries belong on your network.
 
@@ -228,7 +233,7 @@ should behave were mine.
 ## Status
 
 A personal, open source project, and a working system, but not one that has
-been through the adversarial testing a production security product needs.
+been through the adversarial testing that a security product in regular use needs.
 Deploy it on a lab network or somewhere you can afford to have it be wrong.
 
 The dashboard has three selectable design families and operator-defined
