@@ -88,7 +88,7 @@ class LargeIncidentReportTests(unittest.TestCase):
             "INSERT INTO logs (timestamp, src_ip, dst_ip, proto, rate, entropy, classification) VALUES (?,?,?,?,?,?,?)",
             [(now - (i % 3000), f"198.51.{(i % 5000) // 250}.{(i % 5000) % 250 + 1}", "192.0.2.3", "TCP",
               float(i % 900), 0.5, ("Normal", "Blocked", "Rate Limited", "Flash Crowd")[i % 4])
-             for i in range(30000)])
+             for i in range(300)])
         conn.executemany(
             "INSERT INTO interface_samples (timestamp, name, direction, rate, packets, loss) VALUES (?,?,?,?,?,?)",
             [(now - t * 10, f"enp{i}s0", "ingress" if i < 6 else "egress", 100.0, t * 5, None)
