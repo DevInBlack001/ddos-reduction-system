@@ -362,7 +362,11 @@ merged reading. Each interface carries its own receive loss. On libpcap it comes
 from the capture's own drop counters. On the kernel backend, which has no per
 interface drop count, the sensor reads the NIC's counters (errors and drops
 against packets moved, receive for ingress and transmit for egress) in
-`/sys/class/net`. The merged ingress row shows the whole-capture loss ratio the
+`/sys/class/net`. The packets the XDP program drops for blocked sources also
+count as NIC drops, so the sensor subtracts the program's own drop counter from
+the ingress figure and splits what remains across the ingress interfaces in
+proportion to their NIC drops. An interval with fewer than 100 packets reports no
+loss. The merged ingress row shows the whole-capture loss ratio the
 detection works with, on both backends. A side's merged loss is otherwise the
 rate weighted combination of its interfaces' figures, and reads as not measured
 when a counter cannot be read.

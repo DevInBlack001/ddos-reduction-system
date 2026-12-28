@@ -53,7 +53,10 @@ minor bump adds a feature, milestones are numbered separately from tags.
 - Kernel backend per interface loss: the sensor reads each interface's NIC counters
   (receive for ingress, transmit for egress: packets, errors and drops) and reports
   the dropped share, so per interface loss, and merged egress loss, is no longer
-  unknown in kernel mode.
+  unknown in kernel mode. The drops the XDP program makes on purpose for blocked
+  sources, which the NIC also counts as drops, are taken out of the ingress figure
+  (the sensor reads the program's drop counter), and an interval with under 100
+  packets reports no loss.
 - The sensor's `Interface readings` log line carries cumulative packets and loss per
   interface.
 - `scripts/validate_v15_counts.sh` and its Lab Control entry: the sensor's per

@@ -603,6 +603,13 @@ impl KernelCapture {
         if self.interface_stats.is_empty() {
             return;
         }
+        if let Some(map) = self.ebpf.map("BLOCK_DROPS") {
+            if let Ok(drops) = PerCpuArray::<&MapData, u64>::try_from(map) {
+                if let Ok(per_cpu) = drops.get(&0, 0) {
+                    crate::interface_readings::set_xdp_drops(per_cpu.iter().sum());
+                }
+            }
+        }
         for (name, ingress_side) in [("IFACE_IN", true), ("IFACE_OUT", false)] {
             let map = match self.ebpf.map(name) {
                 Some(m) => m,

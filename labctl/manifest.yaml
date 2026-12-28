@@ -287,7 +287,7 @@ entries:
     dangerous: true
   - id: validate-v15-counts
     title: Validate packet counts and loss against the NIC counters
-    description: Flood both victims on each capture backend and compare the sensor's per interface packet counts and receive loss with the gateway's own NIC counters, including a run with a small libpcap buffer that forces real drops. Stage 2 is stopped during the run and its blocks are cleared first.
+    description: Flood both victims on each capture backend and compare the sensor's per interface packet counts and receive loss with the gateway's own NIC counters, including a run with a small libpcap buffer that forces real drops and a kernel run with blocking on, where the NIC's drop counter holds deliberate drops that must not read as loss. Stage 2 is stopped for the other runs and its blocks are cleared first.
     group: validate
     kind: script
     command: scripts/validate_v15_counts.sh

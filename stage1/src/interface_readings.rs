@@ -109,17 +109,45 @@ pub fn read_nic(name: &str, direction: Direction) -> Option<(u64, u64)> {
 /// not a proven value.
 pub const MIN_NIC_PACKETS: u64 = 100;
 
+/// Packets the XDP program dropped on purpose (blocked sources), cumulative.
+/// The NIC counts these in its own drop counter, so they are taken out of the
+/// ingress loss figure. Filled by the kernel backend.
+static XDP_DROPS: AtomicU64 = AtomicU64::new(0);
+
+pub fn set_xdp_drops(total: u64) {
+    XDP_DROPS.store(total, Ordering::Relaxed);
+}
+
+fn xdp_drops() -> u64 {
+    XDP_DROPS.load(Ordering::Relaxed)
+}
+
+/// Share of the NIC drops that are real loss once the program's own drops are
+/// taken out, between 0 and 1. `dropped` is the NIC drop count over the
+/// interval across the ingress interfaces and `deliberate` the program's.
+pub fn real_drop_share(dropped: u64, deliberate: u64) -> f64 {
+    if dropped == 0 {
+        return 0.0;
+    }
+    dropped.saturating_sub(deliberate) as f64 / dropped as f64
+}
+
 /// Share of packets the NIC failed to move between two readings of
 /// (packets, dropped): dropped / (packets + dropped), 0 when too few packets
 /// moved for the ratio to mean anything.
 pub fn nic_loss(previous: (u64, u64), now: (u64, u64)) -> f64 {
+    scaled_nic_loss(previous, now, 1.0)
+}
+
+/// Like `nic_loss`, with only the fraction `keep` of the drops counted.
+pub fn scaled_nic_loss(previous: (u64, u64), now: (u64, u64), keep: f64) -> f64 {
     let sent = now.0.saturating_sub(previous.0);
     let dropped = now.1.saturating_sub(previous.1);
     let total = sent + dropped;
     if total < MIN_NIC_PACKETS {
         0.0
     } else {
-        dropped as f64 / total as f64
+        dropped as f64 * keep.clamp(0.0, 1.0) / total as f64
     }
 }
 
@@ -130,6 +158,7 @@ pub struct InterfaceTracker {
     /// Previous NIC transmit counters for egress interfaces whose backend
     /// does not measure loss itself (the kernel backend).
     previous_nic: Vec<Option<(u64, u64)>>,
+    previous_xdp_drops: u64,
     last: Instant,
 }
 
@@ -137,7 +166,7 @@ impl InterfaceTracker {
     pub fn new(stats: Vec<Arc<InterfaceStats>>) -> Self {
         let previous = stats.iter().map(|s| (s.packets(), s.loss.snapshot())).collect();
         let previous_nic = stats.iter().map(|s| Self::nic_source(s).then(|| read_nic(&s.name, s.direction)).flatten()).collect();
-        Self { stats, previous, previous_nic, last: Instant::now() }
+        Self { stats, previous, previous_nic, previous_xdp_drops: xdp_drops(), last: Instant::now() }
     }
 
     /// Whether this interface's loss comes from the NIC's own counters, which
@@ -158,6 +187,22 @@ impl InterfaceTracker {
     pub fn read(&mut self) -> Vec<InterfaceReading> {
         let elapsed = self.last.elapsed().as_secs_f64();
         self.last = Instant::now();
+        let nic_now: Vec<Option<(u64, u64)>> = self
+            .stats
+            .iter()
+            .map(|s| Self::nic_source(s).then(|| read_nic(&s.name, s.direction)).flatten())
+            .collect();
+        let xdp_now = xdp_drops();
+        let deliberate = xdp_now.saturating_sub(self.previous_xdp_drops);
+        self.previous_xdp_drops = xdp_now;
+        let ingress_dropped: u64 = self
+            .stats
+            .iter()
+            .enumerate()
+            .filter(|(_, s)| s.direction == Direction::Ingress)
+            .filter_map(|(i, _)| Some(nic_now[i]?.1.saturating_sub(self.previous_nic[i]?.1)))
+            .sum();
+        let ingress_keep = real_drop_share(ingress_dropped, deliberate);
         let mut out = Vec::with_capacity(self.stats.len());
         for (i, s) in self.stats.iter().enumerate() {
             let packets = s.packets();
@@ -171,9 +216,10 @@ impl InterfaceTracker {
             let loss = if s.measures_loss {
                 crate::loss::loss_ratio(prev_loss, loss_now)
             } else if Self::nic_source(s) {
-                let now = read_nic(&s.name, s.direction);
+                let now = nic_now[i];
+                let keep = if s.direction == Direction::Ingress { ingress_keep } else { 1.0 };
                 let loss = match (self.previous_nic[i], now) {
-                    (Some(before), Some(after)) => nic_loss(before, after),
+                    (Some(before), Some(after)) => scaled_nic_loss(before, after, keep),
                     _ => LOSS_UNKNOWN,
                 };
                 self.previous_nic[i] = now;
@@ -274,6 +320,23 @@ mod tests {
         assert_eq!(nic_loss((1000, 5), (1900, 105)), 0.1);
         assert_eq!(nic_loss((1000, 5), (1000, 5)), 0.0);
         assert_eq!(nic_loss((1000, 5), (900, 4)), 0.0);
+    }
+
+    #[test]
+    fn drops_the_program_made_on_purpose_are_not_counted_as_loss() {
+        assert_eq!(real_drop_share(1000, 1000), 0.0);
+        assert_eq!(real_drop_share(1000, 900), 0.1);
+        assert_eq!(real_drop_share(1000, 0), 1.0);
+        assert_eq!(real_drop_share(0, 50), 0.0);
+        assert_eq!(real_drop_share(100, 500), 0.0);
+    }
+
+    #[test]
+    fn a_scaled_nic_loss_counts_only_the_kept_share_of_the_drops() {
+        assert_eq!(scaled_nic_loss((0, 0), (900, 100), 1.0), 0.1);
+        assert_eq!(scaled_nic_loss((0, 0), (900, 100), 0.5), 0.05);
+        assert_eq!(scaled_nic_loss((0, 0), (900, 100), 0.0), 0.0);
+        assert_eq!(scaled_nic_loss((0, 0), (900, 100), 3.0), 0.1);
     }
 
     #[test]

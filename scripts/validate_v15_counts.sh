@@ -24,6 +24,9 @@
 #   6. libpcap with the small buffer: the reported loss is within 0.05 of the
 #      shortfall between the NIC count and the sensor count.
 #   7. Stage 2 accepts the interface reports.
+#   8. Kernel backend with Stage 2 running and blocking the flood in XDP: the NIC's
+#      drop counter takes over 10% of the packets (the program's own drops), and
+#      the reported ingress loss stays under 2%, because those drops are not loss.
 #
 # Stage 2 stays stopped during the runs and its blocks are cleared first, so
 # enforcement cannot drop the flood before it reaches an egress interface.
@@ -70,9 +73,12 @@ gw "rm -rf $WORK; mkdir -p $WORK; systemctl stop ddos-stage1 ddos-stage2; sleep 
     || { echo "could not prepare the gateway" >&2; exit 2; }
 
 # run NAME BACKEND EXTRA_SENSOR_FLAGS: start the sensor, flood, stop the sensor.
-# The NIC counters are sampled in $WORK/NAME.nic as: epoch rx tx1 tx2.
+# The NIC counters are sampled in $WORK/NAME.nic as: epoch rx tx1 tx2 rx_dropped.
+# A fourth argument "stage2" keeps Stage 2 running for the run, so it blocks the
+# flood and the XDP program drops packets on purpose.
 run() {
-    local name="$1" backend="$2" extra="$3"
+    local name="$1" backend="$2" extra="$3" with_stage2="${4:-}"
+    [ -n "$with_stage2" ] && gw "systemctl start ddos-stage2; sleep 4"
     gw "DEPLOY=\$(sed -n 's/^FLOD_DEPLOY_FLAGS=//p' /etc/ddos_stage1/deploy.env)
         TUNING=\$(sed -n 's/^FLOD_TUNING=//p' /etc/ddos_stage1/tuning.env)
         cp $WORK/baseline.json $WORK/baseline_$name.json
@@ -82,17 +88,20 @@ run() {
             --baseline-path $WORK/baseline_$name.json --baseline-ttl-secs 2592000 \
             > $WORK/$name.log 2>&1 &
         sleep 8
-        nohup bash -c 'while :; do echo \"\$(date +%s.%N) \$(cat /sys/class/net/$INGRESS_IFACE/statistics/rx_packets) \$(cat /sys/class/net/$EGRESS1_IFACE/statistics/tx_packets) \$(cat /sys/class/net/$EGRESS2_IFACE/statistics/tx_packets)\"; sleep 0.5; done' \
+        nohup bash -c 'while :; do echo \"\$(date +%s.%N) \$(cat /sys/class/net/$INGRESS_IFACE/statistics/rx_packets) \$(cat /sys/class/net/$EGRESS1_IFACE/statistics/tx_packets) \$(cat /sys/class/net/$EGRESS2_IFACE/statistics/tx_packets) \$(cat /sys/class/net/$INGRESS_IFACE/statistics/rx_dropped)\"; sleep 0.5; done' \
             > $WORK/$name.nic 2>/dev/null &
         echo \$! > $WORK/$name.nic.pid"
     stop_traffic
     atk "timeout $((PHASE_SECS + 5)) /root/attack_mp /root/targets.txt /root/source.txt $PHASE_SECS >/dev/null 2>&1; pkill hping3 2>/dev/null; true"
     gw "sleep 3; kill \$(cat $WORK/$name.nic.pid) 2>/dev/null; pkill -x ddos_stage1; sleep 2"
+    [ -n "$with_stage2" ] && gw "systemctl stop ddos-stage2; $FLUSH" >/dev/null 2>&1
+    return 0
 }
 
 run kernel kernel ""
 run pcap pcap ""
 run small pcap "--pcap-buffer-kib $SMALL_BUFFER_KIB"
+run enforced kernel "" stage2
 
 ANALYSIS=$(cat <<'EOF'
 import re, sys, json, datetime
@@ -116,8 +125,8 @@ def read_nic(path):
     out = []
     for line in open(path):
         f = line.split()
-        if len(f) == 4:
-            out.append((float(f[0]), int(f[1]), int(f[2]), int(f[3])))
+        if len(f) in (4, 5):
+            out.append((float(f[0]), int(f[1]), int(f[2]), int(f[3]), int(f[4]) if len(f) == 5 else 0))
     return out
 
 def nic_at(nic, t, col):
@@ -132,7 +141,7 @@ def mean_loss(rows, iface):
     return sum(vals) / len(vals) if vals else None
 
 res = {}
-for name in ("kernel", "pcap", "small"):
+for name in ("kernel", "pcap", "small", "enforced"):
     rows = read_sensor(d + "/" + name + ".log")
     nic = read_nic(d + "/" + name + ".nic")
     # The busy span: the reports where the ingress rate is at least a tenth of its peak.
@@ -150,6 +159,12 @@ for name in ("kernel", "pcap", "small"):
         out[iface] = {"sensor": sensor, "nic": real,
                       "ratio": None if not real else sensor / real,
                       "loss": mean_loss(moving, iface)}
+    # Share of the ingress NIC's packets that its own drop counter took, which
+    # includes the XDP program's deliberate drops.
+    a, b = nic_at(nic, first[0], 3), nic_at(nic, last[0], 3)
+    ra, rb = nic_at(nic, first[0], 0), nic_at(nic, last[0], 0)
+    if None not in (a, b, ra, rb) and (rb - ra) + (b - a) > 0:
+        out[ingress]["nic_drop_share"] = (b - a) / ((rb - ra) + (b - a))
     res[name] = out
 ktext = open(d + "/kernel.log", errors="replace").read()
 res["kernel_egress_loss_reported"] = all(
@@ -181,6 +196,8 @@ check "r['small'] and r['small']['$INGRESS_IFACE']['loss'] is not None and r['sm
 result "libpcap with a small buffer: real drops occurred and the reported ingress loss is above 0.5%" "$?"
 check "r['small'] and r['small']['$INGRESS_IFACE']['loss'] is not None and r['small']['$INGRESS_IFACE']['ratio'] is not None and abs(r['small']['$INGRESS_IFACE']['loss'] - (1 - r['small']['$INGRESS_IFACE']['ratio'])) < 0.05"
 result "libpcap with a small buffer: the reported loss is within 0.05 of the real shortfall" "$?"
+check "r['enforced'] and r['enforced']['$INGRESS_IFACE'].get('nic_drop_share', 0) > 0.10 and r['enforced']['$INGRESS_IFACE']['loss'] is not None and r['enforced']['$INGRESS_IFACE']['loss'] < 0.02"
+result "Kernel backend with blocking on: the NIC drop counter took over 10% of the packets (the program's own drops) and the reported ingress loss is under 2%" "$?"
 
 restore
 sleep 8
@@ -189,4 +206,4 @@ refused="$(gw "journalctl -u ddos-stage2 --since '$MARK' --no-pager 2>/dev/null 
 result "Stage 2 accepts the interface reports (refused in its log: ${refused:-0})" "$?"
 
 echo "$PASS passed, $FAIL failed"
-[ "$FAIL" -eq 0 ] && [ "$PASS" -eq 7 ]
+[ "$FAIL" -eq 0 ] && [ "$PASS" -eq 8 ]
