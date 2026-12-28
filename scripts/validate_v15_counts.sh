@@ -51,6 +51,13 @@ PHASE_SECS="${PHASE_SECS:-30}"
 # A small capture buffer makes the kernel drop packets under the flood.
 SMALL_BUFFER_KIB="${SMALL_BUFFER_KIB:-4}"
 
+# These values are placed in remote shell commands, so each is checked first.
+for name in "$INGRESS_IFACE" "$EGRESS1_IFACE" "$EGRESS2_IFACE"; do
+    [[ "$name" =~ ^[A-Za-z0-9_.:-]{1,15}$ ]] || { echo "invalid interface name: '$name'" >&2; exit 2; }
+done
+[[ "$VICTIM_IPS" =~ ^[0-9.]+(,[0-9.]+)*$ ]] || { echo "invalid VICTIM_IPS: '$VICTIM_IPS'" >&2; exit 2; }
+[[ "$PHASE_SECS" =~ ^[0-9]{1,4}$ && "$SMALL_BUFFER_KIB" =~ ^[0-9]{1,6}$ ]] || { echo "PHASE_SECS and SMALL_BUFFER_KIB must be whole numbers" >&2; exit 2; }
+
 SSH_OPTS=(-o BatchMode=yes -o StrictHostKeyChecking=no -o ConnectTimeout=8)
 gw() { ssh -i "$GATEWAY_SSH_KEY" "${SSH_OPTS[@]}" "$GATEWAY_HOST" "$@"; }
 atk() { ssh -i "$ATTACK_SSH_KEY" "${SSH_OPTS[@]}" "$ATTACK_HOST" "$@"; }

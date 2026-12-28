@@ -25,8 +25,10 @@ from locust import HttpUser, task, between
 from requests.adapters import HTTPAdapter
 
 # ---------------------------------------------------------------------------
-# Your 5 targets. Fill these in from /tmp/targets.txt after running
-# setup_targets.sh on the target VM (it prints IP:PORT for each one).
+# Your targets. Fill these in from /tmp/targets.txt after running
+# setup_targets.sh on the target VM (it prints IP:PORT for each one). The last
+# entry is the second victim network's host (lab4), so every protected host
+# sees Normal traffic and calibration has a baseline for each.
 # ---------------------------------------------------------------------------
 TARGETS = [
     ("10.0.0.6", 8342),
@@ -34,6 +36,7 @@ TARGETS = [
     ("10.0.0.3", 9981),
     ("10.0.0.4", 33210),
     ("10.0.0.5", 61200),
+    ("192.168.17.20", 8080),
 ]
 
 # ---------------------------------------------------------------------------

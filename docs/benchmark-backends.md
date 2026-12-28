@@ -412,18 +412,23 @@ and Normal traffic added in the second row of each pair:
 
 No forged flood was blocked in either backend, since no single source reaches the
 per-source bar, and the actions were rate limits only. The single TTL flood alone on
-the kernel backend is the low figure (48%), against 99.1% in the 27 Dec session. It is
-one run, and the kernel calibration did not apply floors in this session (below), so
-this run's kernel floors were the ones already in force. The result is open until a
-repeat shows whether it is noise or a regression.
+the kernel backend is the low figure (48%), against 99.1% in the 27 Dec session. The
+kernel calibration did not apply floors in this session (below), so this run's kernel
+floors were the ones already in force. A clean rerun of the same flood on the kernel
+backend, on a fresh baseline learned from Normal traffic
+(`scripts/validate_single_ttl_spoof.sh`, 28 Dec 15:53 UTC), gave a DDoS verdict on 720
+of 725 flagged windows (99.3%) with no verdict in the Normal only period. The 48%
+did not reproduce, and its cause in the long session is not isolated.
 
 **Calibration.** On libpcap calibration applied (830 s, rate floor 5.0, entropy floor
 0.0963). On the kernel backend it failed after 1,816 s (exit 3): `10.0.0.3` spent 59% of
 its sample flagged, so floors derived from it would be biased, and the second victim saw
-no Normal traffic (the crowd's sources have no route to the second victim network), so it
-had no baseline of its own. The kernel run used the floors already in force. A
-calibration sample needs Normal traffic to every target, and the benchmark should send
-some to the second victim.
+no Normal traffic (the crowd's Normal generator did not list its host), so it had no
+baseline of its own. The kernel run used the floors already in force. The generator now
+lists the second victim (`traffic-gen/attacker/locust.py`): 40 seconds of Normal traffic
+sent 937 packets out of the second egress interface, where none left before. The
+calibration failure on `10.0.0.3` (59% of its sample flagged) is not fixed by that and
+stays open for the next run.
 
 **Resources.** The kernel sensor peaked at 14 MB resident memory against 543 MB for the
 libpcap sensor. Stage 2 peaked at 343 MB (kernel) and 313 MB. The Stage 2 handoff p95

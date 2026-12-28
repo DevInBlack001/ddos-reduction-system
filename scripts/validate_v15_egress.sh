@@ -38,6 +38,13 @@ PHASE_SECS="${PHASE_SECS:-25}"
 # --victim-ips overrides the deployed --victim-subnet, so every protected address is listed.
 VICTIM_IPS="${VICTIM_IPS:-10.0.0.2,10.0.0.3,10.0.0.4,10.0.0.5,10.0.0.6,$VICTIM2_IP}"
 
+# These values are placed in remote shell commands, so each is checked first.
+for name in "$EGRESS1_IFACE" "$EGRESS2_IFACE"; do
+    [[ "$name" =~ ^[A-Za-z0-9_.:-]{1,15}$ ]] || { echo "invalid interface name: '$name'" >&2; exit 2; }
+done
+[[ "$VICTIM2_IP" =~ ^[0-9.]+$ && "$VICTIM_IPS" =~ ^[0-9.]+(,[0-9.]+)*$ ]] || { echo "invalid victim address list" >&2; exit 2; }
+[[ "$VICTIM2_PORT" =~ ^[0-9]{1,5}$ && "$PHASE_SECS" =~ ^[0-9]{1,4}$ ]] || { echo "VICTIM2_PORT and PHASE_SECS must be whole numbers" >&2; exit 2; }
+
 SSH_OPTS=(-o BatchMode=yes -o StrictHostKeyChecking=no -o ConnectTimeout=8)
 gw() { ssh -i "$GATEWAY_SSH_KEY" "${SSH_OPTS[@]}" "$GATEWAY_HOST" "$@"; }
 atk() { ssh -i "$ATTACK_SSH_KEY" "${SSH_OPTS[@]}" "$ATTACK_HOST" "$@"; }

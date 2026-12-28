@@ -39,6 +39,7 @@ ATTACK_SSH_KEY="${ATTACK_SSH_KEY:-$REPO/.lab-ssh/192.168.15.104}"
 CROWD_HOST="${CROWD_HOST:-root@192.168.15.250}"
 CROWD_SSH_KEY="${CROWD_SSH_KEY:-$REPO/.lab-ssh/192.168.15.10}"
 PHASE_SECS="${PHASE_SECS:-25}"
+[[ "$PHASE_SECS" =~ ^[0-9]{1,4}$ ]] || { echo "PHASE_SECS must be a whole number" >&2; exit 2; }
 
 SSH_OPTS=(-o BatchMode=yes -o StrictHostKeyChecking=no -o ConnectTimeout=8)
 gw() { ssh -i "$GATEWAY_SSH_KEY" "${SSH_OPTS[@]}" "$GATEWAY_HOST" "$@"; }
