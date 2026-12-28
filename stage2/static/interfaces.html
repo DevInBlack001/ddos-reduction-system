@@ -82,6 +82,34 @@
 
             <div class="hud-panel">
                 <div class="hud-panel-header">
+                    <div class="hud-panel-title">Uplinks</div>
+                    <div id="uplinkAge" style="font-size: 0.75rem; color: var(--text-secondary);"></div>
+                </div>
+
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Interface</th>
+                            <th>Side</th>
+                            <th>Packets per second</th>
+                            <th>Share of side</th>
+                            <th>Packets seen</th>
+                            <th>Receive loss</th>
+                        </tr>
+                    </thead>
+                    <tbody id="uplinkTableBody">
+                        <tr>
+                            <td colspan="6" class="table-empty">Waiting for the sensor...</td>
+                        </tr>
+                    </tbody>
+                </table>
+                <div style="font-size: 0.78rem; color: var(--text-secondary); margin-top: 10px;">
+                    Detection works on the merged rows. Each uplink row is that interface on its own.
+                </div>
+            </div>
+
+            <div class="hud-panel">
+                <div class="hud-panel-header">
                     <div class="hud-panel-title">Monitoring Architecture</div>
                 </div>
                 <p style="font-size: 0.85rem; line-height: 1.6; color: var(--text-secondary); margin-bottom: 4px;">
@@ -92,7 +120,9 @@
                     <div class="kv-row">
                         <dt>Change the capture interface</dt>
                         <dd>Edit <span class="code-chip">--interface</span> in
-                            <span class="code-chip">/etc/systemd/system/ddos-stage1.service</span>, then restart the daemon.</dd>
+                            <span class="code-chip">/etc/systemd/system/ddos-stage1.service</span>, then restart the daemon.
+                            Repeat the flag, or give a comma list, to capture several uplinks at once.
+                            <span class="code-chip">--egress-interface</span> takes the same form.</dd>
                     </div>
                 </dl>
             </div>
@@ -138,6 +168,47 @@
 
     <script src="/static/theme.js"></script>
     <script>
+        function formatRate(v) {
+            return Number(v).toLocaleString(undefined, { maximumFractionDigits: 1 });
+        }
+
+        function renderUplinks(data) {
+            const body = document.getElementById('uplinkTableBody');
+            const age = document.getElementById('uplinkAge');
+            if (!data || !data.uplinks || data.uplinks.length === 0) {
+                body.innerHTML = '<tr><td colspan="6" class="table-empty">No readings from the sensor yet.</td></tr>';
+                age.textContent = '';
+                return;
+            }
+            let html = '';
+            data.uplinks.forEach(u => {
+                const side = u.direction === 'ingress' ? 'Ingress' : 'Egress';
+                const loss = u.loss === null ? 'Not measured' : (u.loss * 100).toFixed(1) + '%';
+                html += `<tr>
+                    <td style="font-weight: 600;">${FlodSafe.escapeHtml(u.name)}</td>
+                    <td>${side}</td>
+                    <td>${formatRate(u.rate)}</td>
+                    <td>${(u.share * 100).toFixed(0)}%</td>
+                    <td>${Number(u.packets).toLocaleString()}</td>
+                    <td>${loss}</td>
+                </tr>`;
+            });
+            ['ingress', 'egress'].forEach(side => {
+                const m = data.merged[side];
+                if (!m || m.interfaces === 0) return;
+                html += `<tr style="font-weight: 600; border-top: 1px solid var(--border-subtle, #333);">
+                    <td>Merged ${side}</td>
+                    <td>${side === 'ingress' ? 'Ingress' : 'Egress'}</td>
+                    <td>${formatRate(m.rate)}</td>
+                    <td>100%</td>
+                    <td>${Number(m.packets).toLocaleString()}</td>
+                    <td>${m.interfaces} interface${m.interfaces === 1 ? '' : 's'}</td>
+                </tr>`;
+            });
+            body.innerHTML = html;
+            age.textContent = data.stale ? 'Readings are out of date' : 'Updated just now';
+        }
+
         async function fetchInterfaces() {
             try {
                 const res = await fetch('/api/state');
@@ -149,8 +220,18 @@
 
                 const tableBody = document.getElementById('ifaceTableBody');
                 const ifaces = data.interfaces || [];
-                const activeIface = data.active_interface || '';
-                const egressIface = data.egress_interface || '';
+                let ingressList = [data.active_interface].filter(Boolean);
+                let egressList = [data.egress_interface].filter(Boolean);
+                let uplinkData = null;
+                try {
+                    const ur = await fetch('/api/uplinks');
+                    if (ur.ok) {
+                        uplinkData = await ur.json();
+                        if ((uplinkData.configured_ingress || []).length) ingressList = uplinkData.configured_ingress;
+                        if ((uplinkData.configured_egress || []).length) egressList = uplinkData.configured_egress;
+                    }
+                } catch (e) { /* the uplink card stays on its waiting text */ }
+                renderUplinks(uplinkData);
 
                 if (ifaces.length === 0) {
                     tableBody.innerHTML = `<tr><td colspan="6" style="text-align: center; color: var(--status-danger);">No network interfaces found.</td></tr>`;
@@ -160,9 +241,9 @@
                 let html = '';
                 ifaces.forEach(i => {
                     let statusLabel;
-                    if (i.name === activeIface) {
+                    if (ingressList.includes(i.name)) {
                         statusLabel = '<span class="badge badge-accent">Ingress Sniffer</span>';
-                    } else if (egressIface && i.name === egressIface) {
+                    } else if (egressList.includes(i.name)) {
                         statusLabel = '<span class="badge badge-victim">Egress Sniffer</span>';
                     } else {
                         statusLabel = '<span class="badge badge-neutral">Idle</span>';

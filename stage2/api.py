@@ -142,6 +142,7 @@ def get_state(target: Optional[str] = None):
     # only --interface left the egress NIC showing as idle on the
     # interfaces page even while it was actively being captured.
     active_interface, egress_interface = config.get_sniffer_interfaces()
+    active_interfaces, egress_interfaces = config.get_sniffer_interface_lists()
 
     # Select which target's metrics to return
     metrics = state.last_metrics
@@ -194,6 +195,8 @@ def get_state(target: Optional[str] = None):
         "interfaces": interfaces,
         "active_interface": active_interface,
         "egress_interface": egress_interface,
+        "active_interfaces": active_interfaces,
+        "egress_interfaces": egress_interfaces,
         "latest_logs": latest_logs,
         "last_metrics_by_target": state.last_metrics_by_target
     }
