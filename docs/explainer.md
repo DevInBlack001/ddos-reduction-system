@@ -62,6 +62,17 @@ that an attacker slowly ramping traffic up cannot drag the baseline up along
 with them, because a ramping window is exactly the kind that stops updating
 the baseline.
 
+That protection has a cost. A server whose traffic really does grow for good,
+say a site that gets popular, would look like a permanent attack, because the
+baseline refuses to follow it. So each server also keeps a second, much slower
+average that updates on every window, even while the first one is frozen. An
+attack moves the fast average at once and barely moves the slow one, so the gap
+between them stays wide. A lasting change in ordinary traffic closes the gap
+over time. When the fast average has stayed close to the slow one for a hundred
+windows in a row, the system accepts the new level as normal and the baseline
+starts following again, much sooner than the general time limit on a freeze
+would allow. Reporting never pauses during any of this, only the learning does.
+
 ## The Boundary: How Far From Normal Counts as Suspicious
 
 Once the system knows a server's average and its normal wobble, it draws a
@@ -113,6 +124,19 @@ all. They are explained in [Measurements That Do Not Depend On The Sender's
 Claimed Address](#measurements-that-do-not-depend-on-the-senders-claimed-address)
 below.
 
+A flood of forged addresses also attacks the counting itself. Measuring sender
+diversity means keeping a tally per sender, and the sender is whatever the
+attacker chooses to write on the packet, so enough fake addresses would fill any
+table of a fixed size. Up to a set limit the sensor counts every sender exactly.
+Past it, the senders it has not counted individually go into a compact estimator
+that can say roughly how many packets each one sent without storing it, and any
+sender that turns out to be sending a lot is moved back into the exact tally.
+The remainder is treated as perfectly spread out, which gives it the highest
+diversity it could possibly have. The reading therefore degrades gradually under
+a very wide flood and never meets a hard limit, and in the simulated lab
+environment it stayed within 0.01 of the exact answer on a deliberately small
+table. The details are in [Detection](detection.md#source-counting-under-a-wide-flood).
+
 ## Warm Up
 
 A brand new baseline built from a handful of windows is not trustworthy yet,
@@ -133,6 +157,20 @@ of windows afterward, it stays easier to trip again, on the reasoning that
 an attacker who backs off and restarts shortly after is common enough to
 plan for. This period is called cooldown, and it counts down window by
 window until it reaches zero.
+
+## When the Sensor Misses Packets
+
+A sensor under heavy load can fall behind and fail to count some packets, and a
+window that missed packets reads lower than the traffic really was. The sensor
+measures how large a share of each window it lost, and uses the figure in two
+ways. First, it scales the window's rate back up to compensate, by up to four
+times by default. Second, a window that lost more than a tenth of its packets
+skips the sender diversity check and does not teach the baseline anything, since
+a thinned sample gives an unreliable diversity reading and would pull the
+baseline off. The share lost is carried along as `loss_ratio`, shown on the
+dashboard as Receive Loss, and is not an input to either model. Both limits are
+starting points, not measured optima. The technical description is in
+[Detection](detection.md#receive-path-loss).
 
 ## Measurements That Do Not Depend On The Sender's Claimed Address
 
@@ -205,6 +243,20 @@ appear. A window with no such packet in it reads 0.0 for this value, the
 same way sender entropy reads 0.0 for an empty window: not itself
 suspicious, just "nothing to measure here."
 
+These three measurements are what let the system recognise a forged flood that
+looks calm on every sender based measure. An attack tool that forges a new
+sender address on each packet but sends every one with the same TTL and the same
+TCP window size leaves almost no variety in either, which reads as a scripted
+flood. In the simulated lab environment such a flood drew a DDoS verdict on 99.2%
+of 738 flagged windows on the kernel capture backend and 99.9% of 1,196 on the
+libpcap backend, one run each. An earlier benchmark had drawn a verdict on only
+33.6% and 7.0% of the flagged windows of this kind of flood, and the models were
+then retrained on more of it. A clean test of the same flood had already scored
+about 99% on the older models, so what moved the figure (the retraining, the
+calibration, or the run itself) is not separated. The senders are also easy to
+see by eye: the Traffic page draws a heat map of the busiest senders against the
+protected servers they reached.
+
 ## Protocols
 
 Every packet is carried by one underlying network protocol. TCP is what most
@@ -232,6 +284,54 @@ it through to the server, it can also measure whether a block or throttle
 worked, rather than assuming it did because the order was given. What
 fraction of a window's traffic never made it through is a direct measurement
 of that.
+
+### How Fast Is Too Fast for One Sender
+
+A single sender is blocked when it sends far more than any person would, and
+"far more" needs a bar. A bar that simply followed the server's learned average
+would climb along with an attack, and a benchmark in the simulated lab
+environment showed where that ends: the bar sat above every attacker and nothing
+was blocked. So the bar is a multiple of how busy that server is when nothing is
+wrong (its calm rate, built only from windows the sensor had not flagged), it has
+a ceiling, and by default it is not allowed to rise at all while the sensor has
+the server flagged. A second bar follows the calm rate of a single sender, so an
+attacker who paces each address well below the server's total still gets
+caught. All of these multiples are starting points that an operator can change.
+
+### When No Single Sender Can Be Blocked
+
+A flood of forged addresses has nobody to block. Every address is used once, and
+blocking a forged address only blocks whoever really owns it while the attacker
+goes free. When three attack windows in a row pass with no sender blocked, the
+system limits the whole server instead: it caps the traffic reaching that server
+at several times its calm rate (never below a floor) for two minutes, and renews
+the cap for as long as the attack lasts. In the simulated lab environment the cap
+was in place within two seconds of a forged flood, dropped 982,134 packets and
+cut the traffic forwarded to the server by 92%.
+
+### What Is Never Blocked
+
+The system refuses to block or throttle a protected server, an address of the
+gateway itself, or a loopback, unspecified, multicast or link local address. A
+forged sender address chosen to look like one of those would otherwise turn the
+defence against the thing it protects. An operator's whitelist accepts single
+addresses, whole ranges and IPv6 addresses.
+
+### Which Firewall Does the Work
+
+The decision is the same whichever firewall carries it out. The orders go through
+the firewall the host already runs: nftables, iptables with ipset, the iptables
+compatibility layer, firewalld or ufw. By default the system picks the one the
+host is managed by, or it can use every one it finds, or ask the operator, or use
+a list the operator names. On a host that uses the kernel capture path there is
+also an optional block inside the sensor itself, which drops a blocked sender's
+packets before the network stack sees them. A check every 30 seconds confirms the
+rules are still in place and puts them back after a firewall reload, since a
+reload can wipe rules added by another program. Switching from one firewall to
+another empties the old one first, so no stale block is left behind. In the
+simulated lab environment all six setups cut the traffic forwarded during the
+same forged flood to between 6% and 10% of its normal share. The measured speeds
+of each are in [Enforcement](enforcement.md#firewall-backends).
 
 ## Playbooks: Scripting a Response Over Time
 
@@ -271,6 +371,33 @@ happen automatically, later, instead of only right when a window is
 first judged an attack. See [Playbooks](playbooks.md) for the full
 reference: every trigger and stage in detail, ready-to-use examples, and
 how to build one from the dashboard.
+
+## What the Models Are Shown
+
+A rate of 5,000 packets per second is an emergency for a quiet server and
+ordinary for a busy one, so a model taught on raw rates would only work on the
+network it was taught on. By default the models are therefore shown each
+measurement relative to that server's own baseline, which is what lets models
+trained in one place act as a starting point in another. There are eight inputs:
+
+- How many wobbles above its own average the rate is (`rate_z`), and how many
+  times its own average the rate is (`rate_ratio`).
+- How many wobbles away from its own average the sender diversity is
+  (`entropy_z`).
+- The TCP share of the traffic, and the share from the busiest sender.
+- The three measurements that do not depend on the sender's claimed address:
+  source port diversity, TTL variance and TCP fingerprint diversity.
+
+Both ratios have a floor under their denominators, because a server whose
+learned average is almost zero would otherwise produce numbers in the millions
+from a perfectly ordinary window. The floors are starting points, not measured
+optima. An older set that uses the raw rate and diversity is still available as an
+option. Tested in the simulated lab environment against a public dataset the
+models never saw (CIC-DDoS2019), the Random Forest caught every attack window and
+flagged 0.6% of the benign ones, the second model 1.4%, and the Isolation Forest
+0.5% while catching 30.5% of the attack windows. That dataset has no legitimate
+rush of visitors in it, so it says nothing about that case; see
+[Benchmark Results](benchmark-results.md#cic-ddos2019-zero-shot-portability).
 
 ## The Two Verdicts: What Kind of Traffic Is This, and Have We Seen Anything Like It Before
 
@@ -325,12 +452,74 @@ row can be folded into the next round of training data the same way any
 other labelled traffic can. See
 [Training](training.md#reviewing-anomalous-traffic) for the full process.
 
+## How the Models Stay Trustworthy
+
+Windows that nobody has labelled can still become training data, but only
+through checks that a window cannot talk its way past.
+
+**A second opinion before a window is labelled automatically.** A third model, a
+gradient boosting classifier built a different way from the Random Forest, checks
+the windows saved for review. A window is labelled without a person only when
+both models pick the same class, both are confident in it, and both were trained
+after the window was captured. The last condition matters most: a model that
+already has a blind spot for some traffic would only repeat its own mistake with
+more confidence. Anything that fails a condition waits for a person on the Auto
+Label page. Labelled rows are staged in a separate file, and an operator decides
+when to fold them in. The Auto Label page also shows how the measurements move
+together across the training set, and a trim button drops the most repetitive
+sessions of the attack class first so that it does not dominate.
+
+**New models must earn their place.** Retraining starts when enough new rows have
+piled up (500 by default), not on a timer alone. A new Random Forest or second
+model replaces the running one only if it scores at least 0.90 on sessions it had
+never seen and stays within 0.02 of the running model's own score. The Isolation
+Forest has no accuracy, so it is judged on how often it flags ordinary windows
+(no more than 5% by default) and on how many attack windows it still flags. A
+rejected model is thrown away and the running one stays. Every accepted model
+leaves the previous one beside it for a rollback, and a first install always
+accepts its first model. These limits are starting points, not measured optima.
+
+**Data is checked as it is merged.** Each batch added to the training set is
+recorded with where it came from (a checksum, the sensor version, who or what
+labelled it and who reviewed it). The merge warns when a batch was captured under
+different settings from the rest of the set, or tips the balance between classes,
+and refuses a batch whose labels conflict. Every batch is then archived read only
+as trusted or rejected.
+
+**A new network starts from signed models.** The install downloads published
+starting models, checks their signature and every file against a signed list, and
+refuses a release without a valid signature. Stage 2 also refuses a model that was
+trained on a different set of inputs from the one it is configured for, and
+checks each model's fingerprint when it loads it. The published models were
+trained in the simulated lab environment, so they are a starting point: the
+system then learns the network's own baseline, a calibration derives the floors
+under the baseline from the network's own spread, and retraining replaces the
+starting models once the network has enough data of its own. See
+[Training](training.md#the-first-days-on-a-new-network).
+
+**A model that fails to load says so.** If a model cannot be loaded, for example
+after a library upgrade, the dashboard shows it as not loaded with the reason,
+the log says Stage 2 is running on its safety rules alone, and the update script
+warns. Those safety rules need no model. When a window's rate is above the
+learned boundary, an extreme rate from a single sender, or traffic concentrated
+on a few senders, is treated as an attack, and anything else above the boundary
+is treated as a legitimate rush of visitors.
+
 ## Every Field, In Order
 
 Everything above is what the numbers *mean*. This section is what they are
 *called*, in the exact order the sensor sends them, so a raw log line, a CSV
 row, or the wire format documented in full in [IPC](ipc.md) can be read
 field by field against the explanations above.
+
+Each message the sensor sends starts with a small header that carries a fixed
+marker, a protocol version and the length of what follows. The second program
+checks all three before it reads a single measurement, and a message with the
+wrong marker, version or length is refused, with a log line naming the cause. So a
+sensor from another release, or any other program writing to the same socket,
+cannot be mistaken for a valid window. A window that does arrive intact is also
+dropped, with a log line, if any of its numbers is not a finite value or is
+absurdly large, and the program keeps reading the next one.
 
 | Field | What it is | Explained above |
 |-|-|-|
@@ -357,18 +546,25 @@ field by field against the explanations above.
 | `ttl_variance` | How much the TTL / hop count varied this window | [Measurements That Do Not Depend On The Sender's Claimed Address](#measurements-that-do-not-depend-on-the-senders-claimed-address) |
 | `fingerprint_diversity` | Diversity of TCP SYN fingerprints this window | [TCP, SYN Packets, and Fingerprinting](#tcp-syn-packets-and-fingerprinting) |
 | `is_warmup` | Whether this window's baseline is still warm up data, not yet trustworthy | [Warm Up](#warm-up), [`is_warmup`](#is_warmup) |
+| `loss_ratio` | What share of this window's packets the sensor lost before counting them, 0.0 to 1.0. The rate is already scaled up for it | [When the Sensor Misses Packets](#when-the-sensor-misses-packets) |
 | `dominant_ip` | The address of this window's busiest sender | [Diversity of Senders](#diversity-of-senders-and-why-it-matters-more-than-volume) |
 | `victim_ip` | Which protected server this window describes | [The Idea in One Paragraph](#the-idea-in-one-paragraph) |
 
-Three further numbers are not sent over the wire at all, because they are
+Six further numbers are not sent over the wire at all, because they are
 simple arithmetic on fields already listed, and are computed only once they
-reach the second program:
+reach the second program. The first three belong to the older set of model inputs
+that uses raw rates, and `dominant_rate` is also used by the safety rules. The
+last three are the baseline relative inputs the models are shown by default, as
+described in [What the Models Are Shown](#what-the-models-are-shown):
 
 | Field | What it is | Formula |
 |-|-|-|
 | `delta_rate` | How far above or below this server's average rate this window's rate is | `ewma_rate - mean_r` |
 | `delta_entropy` | How far above or below this server's average entropy this window's entropy is | `entropy - mean_h` |
 | `dominant_rate` | Roughly how many packets per second the single busiest sender contributed | `ewma_rate * dominant_ip_ratio` |
+| `rate_z` | How many wobbles above this server's average the rate is, with a floor under the wobble | `(ewma_rate - mean_r) / max(sigma_r, floor * mean_r)` |
+| `rate_ratio` | How many times this server's average the rate is, with a floor under the average | `ewma_rate / mean_r` |
+| `entropy_z` | How many wobbles away from this server's average the sender diversity is | `(entropy - mean_h) / sigma_h` |
 
 ### `is_warmup`
 
