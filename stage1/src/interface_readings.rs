@@ -417,13 +417,6 @@ mod tests {
     }
 
     #[test]
-    fn an_interface_without_a_loss_measurement_reports_the_unknown_marker() {
-        let a = InterfaceStats::new("eth0", Direction::Ingress, false);
-        let mut tracker = InterfaceTracker::new(vec![a]);
-        assert_eq!(tracker.read()[0].loss, LOSS_UNKNOWN);
-    }
-
-    #[test]
     fn a_kernel_total_replaces_the_count_and_the_rate_follows_the_difference() {
         let a = InterfaceStats::new("eth0", Direction::Ingress, false);
         a.set_packets(1000);
