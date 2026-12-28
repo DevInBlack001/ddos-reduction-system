@@ -31,7 +31,7 @@ campaign_gate() {
 
 campaign_pause_exit() {
     local label="$1" n="$2"
-    log "pausing: restoring production state"
+    log "pausing: restoring the normal service state"
     stop_stage1
     teardown_fixtures
     gw 'systemctl start ddos-stage1' || true

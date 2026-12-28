@@ -10,7 +10,7 @@
 # rest of setup_fixtures's state by hand instead (crowd IP aliases, target
 # files, the victim listener), since the session 12 rerun's own
 # teardown_fixtures tore that state down again on its way to restoring
-# production Stage 1. Kept as a recovery
+# the installed Stage 1. Kept as a recovery
 # tool, run from Lab Control, for resuming an interrupted run.
 set -uo pipefail
 
