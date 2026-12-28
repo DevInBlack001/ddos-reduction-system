@@ -374,7 +374,8 @@ pub fn run_analysis_thread(cfg: AnalysisConfig, mut source: PacketSource) {
     let mut current_train_label = cfg.train_label;
     let mut last_label_check = Instant::now();
 
-    let mut uplink_tracker = crate::uplink::UplinkTracker::new(cfg.uplinks.clone());
+    let mut interface_tracker =
+        crate::interface_readings::InterfaceTracker::new(cfg.interface_stats.clone());
 
     // Main loop. Driven by arriving packets, but also ticks on a timeout so
     // window closes keep happening when no traffic is arriving.
@@ -382,13 +383,13 @@ pub fn run_analysis_thread(cfg: AnalysisConfig, mut source: PacketSource) {
         // Per interface readings go out about once a second, ahead of the
         // packet handling below so a stream of packets that all `continue`
         // cannot starve them.
-        if !uplink_tracker.is_empty() && uplink_tracker.due() {
+        if !interface_tracker.is_empty() && interface_tracker.due() {
             if let PacketSource::Kernel(ref mut capture) = source {
-                capture.sync_uplinks();
+                capture.sync_interface_stats();
             }
-            let readings = uplink_tracker.read();
+            let readings = interface_tracker.read();
             log::debug!(
-                "Uplinks: {}",
+                "Interface readings: {}",
                 readings
                     .iter()
                     .map(|r| format!(
@@ -400,7 +401,7 @@ pub fn run_analysis_thread(cfg: AnalysisConfig, mut source: PacketSource) {
                     .collect::<Vec<_>>()
                     .join(" | ")
             );
-            ipc.send_frame(&crate::uplink::encode_report(&readings));
+            ipc.send_frame(&crate::interface_readings::encode_report(&readings));
         }
 
         // Which victims to evaluate for a window close this iteration. A

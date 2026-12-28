@@ -19,7 +19,7 @@ mod loss;
 mod persistence;
 mod sketch;
 mod state;
-mod uplink;
+mod interface_readings;
 mod welford;
 
 use state::AnalysisConfig;
@@ -97,7 +97,7 @@ impl VictimTargets {
 
 /// Parse CLI arguments from `std::env::args()` into a plain struct.
 struct CliArgs {
-    /// Ingress interfaces, one per uplink. Each is captured at the same time
+    /// Ingress interfaces. Each is captured at the same time
     /// and their traffic is merged into one window per protected host.
     interfaces:     Vec<String>,
     /// V5: egress interfaces, the side of the gateway facing the protected
@@ -588,7 +588,7 @@ fn print_usage(bin: &str) {
     );
     eprintln!("Options:");
     eprintln!("  --interface  <IFACE>   Ingress interface to sniff (e.g., br0). Repeat the flag, or");
-    eprintln!("                         give a comma list, to capture several uplinks at once;");
+    eprintln!("                         give a comma list, to capture several interfaces at once;");
     eprintln!("                         their traffic is merged into one window per host");
     eprintln!("  --capture-mode <MODE>  pcap (default) or kernel. 'kernel' uses XDP and TC");
     eprintln!("                         instead of libpcap, and needs the compiled object");
@@ -834,21 +834,21 @@ fn main() {
     // One counter set per interface, ingress first. The pcap threads and the
     // kernel drain update them, and the analysis loop reports them.
     let kernel_backend = args.capture_mode == CaptureMode::Kernel;
-    let ingress_uplinks: Vec<_> = args
+    let ingress_stats: Vec<_> = args
         .interfaces
         .iter()
-        .map(|n| uplink::UplinkStats::new(n, capture::Direction::Ingress, !kernel_backend))
+        .map(|n| interface_readings::InterfaceStats::new(n, capture::Direction::Ingress, !kernel_backend))
         .collect();
-    let egress_uplinks: Vec<_> = args
+    let egress_stats: Vec<_> = args
         .egress_interfaces
         .iter()
-        .map(|n| uplink::UplinkStats::new(n, capture::Direction::Egress, !kernel_backend))
+        .map(|n| interface_readings::InterfaceStats::new(n, capture::Direction::Egress, !kernel_backend))
         .collect();
-    let all_uplinks: Vec<_> = ingress_uplinks.iter().chain(egress_uplinks.iter()).cloned().collect();
+    let all_stats: Vec<_> = ingress_stats.iter().chain(egress_stats.iter()).cloned().collect();
 
     // Every ingress interface uses the same filter as the egress side:
     // what matters is traffic headed to a protected host.
-    let make_cap_cfg = |stats: &std::sync::Arc<uplink::UplinkStats>| {
+    let make_cap_cfg = |stats: &std::sync::Arc<interface_readings::InterfaceStats>| {
         let mut c = match (args.no_filter, args.victim_targets.as_ref()) {
             (false, Some(targets)) => CaptureConfig::for_targets(&stats.name, targets, stats.direction),
             _ => {
@@ -858,11 +858,11 @@ fn main() {
             }
         };
         c.buffer_kib = args.pcap_buffer_kib;
-        c.uplink = Some(stats.clone());
+        c.interface_stats = Some(stats.clone());
         c
     };
-    let ingress_cap_cfgs: Vec<CaptureConfig> = ingress_uplinks.iter().map(&make_cap_cfg).collect();
-    let egress_cap_cfgs: Vec<CaptureConfig> = egress_uplinks.iter().map(&make_cap_cfg).collect();
+    let ingress_cap_cfgs: Vec<CaptureConfig> = ingress_stats.iter().map(&make_cap_cfg).collect();
+    let egress_cap_cfgs: Vec<CaptureConfig> = egress_stats.iter().map(&make_cap_cfg).collect();
 
     let analysis_cfg = AnalysisConfig {
         k:              args.k,
@@ -905,7 +905,7 @@ fn main() {
         loss_max_correction:  args.loss_max_correction,
         loss_quarantine_ratio: args.loss_quarantine_ratio,
         loss_monitor:         std::sync::Arc::new(loss::LossMonitor::new()),
-        uplinks:              all_uplinks.clone(),
+        interface_stats:      all_stats.clone(),
     };
 
     // Before the interface check, so a configuration mistake is reported even
@@ -930,7 +930,7 @@ fn main() {
             &args.bpf_object,
             &args.interfaces,
             &args.egress_interfaces,
-            &all_uplinks,
+            &all_stats,
             targets,
             &args.exclude_ips,
             kernel::MapSizes {
@@ -1023,7 +1023,7 @@ fn main() {
     }
 
     // Every ingress interface gets its own thread feeding the same channel,
-    // which is what merges the uplinks into one stream. All of them add to
+    // which is what merges the interfaces into one stream. All of them add to
     // the one merged loss monitor the windows read. The first interface runs
     // on this thread, the rest on threads of their own.
     let mut ingress_cap_cfgs = ingress_cap_cfgs.into_iter();

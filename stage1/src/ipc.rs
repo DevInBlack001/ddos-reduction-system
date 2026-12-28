@@ -311,7 +311,7 @@ impl IpcSocket {
         }
     }
 
-    /// Send an already framed message, such as an uplink report.
+    /// Send an already framed message, such as an interface report.
     ///
     /// Same connection handling as `send`: a failed write drops the stream so
     /// the next call reconnects.

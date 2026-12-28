@@ -107,11 +107,11 @@ class SnifferInterfaceTests(unittest.TestCase):
         config.STAGE1_UNIT_PATH = self.unit + ".missing"
         self.assertEqual(config.get_sniffer_interface_lists(), ([], []))
 
-    def test_a_repeated_interface_flag_gives_every_uplink(self):
+    def test_a_repeated_interface_flag_gives_every_interface(self):
         self.write_unit("ExecStart=/x --interface enp2s0 --interface enp8s0 --egress-interface enp3s0")
         self.assertEqual(config.get_sniffer_interface_lists(), (["enp2s0", "enp8s0"], ["enp3s0"]))
 
-    def test_a_comma_list_gives_every_uplink(self):
+    def test_a_comma_list_gives_every_interface(self):
         self.write_unit("ExecStart=/x --interface enp2s0,enp8s0 --egress-interface enp3s0,enp4s0")
         self.assertEqual(config.get_sniffer_interface_lists(), (["enp2s0", "enp8s0"], ["enp3s0", "enp4s0"]))
 

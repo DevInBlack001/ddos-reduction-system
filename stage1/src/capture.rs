@@ -146,9 +146,9 @@ pub struct CaptureConfig {
     /// Which side this capture thread is watching. Stamped onto every
     /// `PacketMeta` it emits.
     pub direction: Direction,
-    /// This interface's own counters, for the per uplink readings. `None`
+    /// This interface's own counters, for the per interface readings. `None`
     /// when nothing reads them.
-    pub uplink: Option<std::sync::Arc<crate::uplink::UplinkStats>>,
+    pub interface_stats: Option<std::sync::Arc<crate::interface_readings::InterfaceStats>>,
 }
 
 /// Default capture buffer, large enough to avoid kernel drops under a flood.
@@ -172,7 +172,7 @@ impl CaptureConfig {
             buffer_kib:  DEFAULT_PCAP_BUFFER_KIB,
             promiscuous: true,  // bridge must see all passing frames
             direction:   Direction::Ingress,
-            uplink:      None,
+            interface_stats: None,
         }
     }
 
@@ -186,7 +186,7 @@ impl CaptureConfig {
             buffer_kib:  DEFAULT_PCAP_BUFFER_KIB,
             promiscuous: true,  // Enable promiscuous mode to capture bridged transit traffic
             direction:   Direction::Ingress,
-            uplink:      None,
+            interface_stats: None,
         }
     }
 
@@ -214,7 +214,7 @@ impl CaptureConfig {
             buffer_kib:  DEFAULT_PCAP_BUFFER_KIB,
             promiscuous: true,
             direction,
-            uplink:      None,
+            interface_stats: None,
         }
     }
 }
@@ -308,7 +308,7 @@ pub fn run_capture_thread(
                 let drop = s.dropped as u64 + s.if_dropped as u64;
                 let (new_recv, new_drop) = (recv.saturating_sub(seen_recv), drop.saturating_sub(seen_drop));
                 loss.add(new_recv, new_drop);
-                if let Some(u) = &cfg.uplink {
+                if let Some(u) = &cfg.interface_stats {
                     u.loss.add(new_recv, new_drop);
                 }
                 seen_recv = recv;
@@ -424,7 +424,7 @@ pub fn run_capture_thread(
             info!("Capture: analysis channel closed; capture thread exiting after {packet_count} packets");
             break;
         }
-        if let Some(u) = &cfg.uplink {
+        if let Some(u) = &cfg.interface_stats {
             u.add_packets(1);
         }
 

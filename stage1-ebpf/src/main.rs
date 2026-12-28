@@ -224,7 +224,7 @@ static BLOCK_DROPS: PerCpuArray<u64> = PerCpuArray::with_max_entries(1, 0);
 
 /// Packets for protected hosts seen per interface, keyed by interface index,
 /// one map per side. The key space is the host's own interfaces, so no sender
-/// can grow either map past the cap. User space reads these for the per uplink
+/// can grow either map past the cap. User space reads these for the per interface
 /// readings and never zeroes them, so the counts are cumulative.
 #[map]
 static IFACE_IN: PerCpuHashMap<u32, u64> = PerCpuHashMap::with_max_entries(32, 0);

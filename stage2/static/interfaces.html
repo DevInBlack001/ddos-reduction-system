@@ -82,8 +82,8 @@
 
             <div class="hud-panel">
                 <div class="hud-panel-header">
-                    <div class="hud-panel-title">Uplinks</div>
-                    <div id="uplinkAge" style="font-size: 0.75rem; color: var(--text-secondary);"></div>
+                    <div class="hud-panel-title">Interface readings</div>
+                    <div id="readingsAge" style="font-size: 0.75rem; color: var(--text-secondary);"></div>
                 </div>
 
                 <table>
@@ -97,14 +97,14 @@
                             <th>Receive loss</th>
                         </tr>
                     </thead>
-                    <tbody id="uplinkTableBody">
+                    <tbody id="readingsTableBody">
                         <tr>
                             <td colspan="6" class="table-empty">Waiting for the sensor...</td>
                         </tr>
                     </tbody>
                 </table>
                 <div style="font-size: 0.78rem; color: var(--text-secondary); margin-top: 10px;">
-                    Detection works on the merged rows. Each uplink row is that interface on its own.
+                    Detection works on the merged rows. Each interface row is that interface on its own.
                 </div>
             </div>
 
@@ -121,7 +121,7 @@
                         <dt>Change the capture interface</dt>
                         <dd>Edit <span class="code-chip">--interface</span> in
                             <span class="code-chip">/etc/systemd/system/ddos-stage1.service</span>, then restart the daemon.
-                            Repeat the flag, or give a comma list, to capture several uplinks at once.
+                            Repeat the flag, or give a comma list, to capture several interfaces at once.
                             <span class="code-chip">--egress-interface</span> takes the same form.</dd>
                     </div>
                 </dl>
@@ -172,16 +172,16 @@
             return Number(v).toLocaleString(undefined, { maximumFractionDigits: 1 });
         }
 
-        function renderUplinks(data) {
-            const body = document.getElementById('uplinkTableBody');
-            const age = document.getElementById('uplinkAge');
-            if (!data || !data.uplinks || data.uplinks.length === 0) {
+        function renderReadings(data) {
+            const body = document.getElementById('readingsTableBody');
+            const age = document.getElementById('readingsAge');
+            if (!data || !data.interfaces || data.interfaces.length === 0) {
                 body.innerHTML = '<tr><td colspan="6" class="table-empty">No readings from the sensor yet.</td></tr>';
                 age.textContent = '';
                 return;
             }
             let html = '';
-            data.uplinks.forEach(u => {
+            data.interfaces.forEach(u => {
                 const side = u.direction === 'ingress' ? 'Ingress' : 'Egress';
                 const loss = u.loss === null ? 'Not measured' : (u.loss * 100).toFixed(1) + '%';
                 html += `<tr>
@@ -222,16 +222,16 @@
                 const ifaces = data.interfaces || [];
                 let ingressList = [data.active_interface].filter(Boolean);
                 let egressList = [data.egress_interface].filter(Boolean);
-                let uplinkData = null;
+                let readingsData = null;
                 try {
-                    const ur = await fetch('/api/uplinks');
+                    const ur = await fetch('/api/interface-readings');
                     if (ur.ok) {
-                        uplinkData = await ur.json();
-                        if ((uplinkData.configured_ingress || []).length) ingressList = uplinkData.configured_ingress;
-                        if ((uplinkData.configured_egress || []).length) egressList = uplinkData.configured_egress;
+                        readingsData = await ur.json();
+                        if ((readingsData.configured_ingress || []).length) ingressList = readingsData.configured_ingress;
+                        if ((readingsData.configured_egress || []).length) egressList = readingsData.configured_egress;
                     }
-                } catch (e) { /* the uplink card stays on its waiting text */ }
-                renderUplinks(uplinkData);
+                } catch (e) { /* the readings card stays on its waiting text */ }
+                renderReadings(readingsData);
 
                 if (ifaces.length === 0) {
                     tableBody.innerHTML = `<tr><td colspan="6" style="text-align: center; color: var(--status-danger);">No network interfaces found.</td></tr>`;

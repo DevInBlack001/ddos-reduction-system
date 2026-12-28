@@ -99,13 +99,13 @@ WIRE_VERSION = 3
 # apart by their own magic. One record per interface: name, direction
 # (0 ingress, 1 egress), cumulative packets, packets per second, loss ratio
 # (-1.0 when the sensor does not measure loss per interface).
-UPLINK_MAGIC = b"FLOU"
-UPLINK_VERSION = 1
-UPLINK_RECORD_FORMAT = "<16sB7xQdd"
-UPLINK_RECORD_SIZE = struct.calcsize(UPLINK_RECORD_FORMAT)
-UPLINK_MAX_RECORDS = 64
+READINGS_MAGIC = b"FLOU"
+READINGS_VERSION = 1
+READINGS_RECORD_FORMAT = "<16sB7xQdd"
+READINGS_RECORD_SIZE = struct.calcsize(READINGS_RECORD_FORMAT)
+READINGS_MAX_RECORDS = 64
 # A reading older than this many seconds is shown as stale.
-UPLINK_STALE_SECS = 5.0
+READINGS_STALE_SECS = 5.0
 
 # V7: every window the Isolation Forest flags Anomalous gets appended here,
 # in the same column order training.csv uses, plus context columns for a
@@ -222,7 +222,7 @@ def get_sniffer_interface_lists():
     """(ingress list, egress list) read from the Stage 1 unit file.
 
     A flag may repeat or carry a comma separated list, so a gateway with
-    several uplinks reports all of them. Both lists are empty when the unit
+    several interfaces reports all of them. Both lists are empty when the unit
     isn't installed."""
     ingress = []
     egress = []

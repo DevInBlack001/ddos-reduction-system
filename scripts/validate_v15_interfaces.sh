@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-# validate_v15_uplinks.sh: check that the sensor captures two ingress
+# validate_v15_interfaces.sh: check that the sensor captures two ingress
 # interfaces at once, keeps each interface's own reading, and merges them (V15).
 # =============================================================================
 #
@@ -26,7 +26,7 @@
 #
 # The service is started again when the script ends.
 #
-# Usage: bash scripts/validate_v15_uplinks.sh
+# Usage: bash scripts/validate_v15_interfaces.sh
 # Environment (optional): GATEWAY_HOST, GATEWAY_SSH_KEY, ATTACK_HOST,
 #   ATTACK_SSH_KEY, CROWD_HOST, CROWD_SSH_KEY, PHASE_SECS
 set -uo pipefail
@@ -71,7 +71,7 @@ crowd_traffic() {
     crowd "cd /root && SOURCE_IPS_FILE=/root/source_lab3.txt timeout $((PHASE_SECS + 5)) locust -f locust.py --headless -u 100 -r 10 --run-time ${PHASE_SECS}s >/root/v15_crowd.log 2>&1; pkill -f '[l]ocust' 2>/dev/null; true"
 }
 
-# run BACKEND PHASE: start the sensor on both uplinks, send the phase's
+# run BACKEND PHASE: start the sensor on both ingress interfaces, send the phase's
 # traffic, stop the sensor. The log is $WORK/BACKEND_PHASE.log.
 run() {
     local backend="$1" phase="$2" name="${1}_${2}"
@@ -100,11 +100,11 @@ done
 
 ANALYSIS=$(cat <<'EOF'
 import re, sys, json, statistics
-UP = re.compile(r"Uplinks: (.*)")
+UP = re.compile(r"Interface readings: (.*)")
 ITEM = re.compile(r"(\S+) (ingress|egress) ([0-9.]+) pps")
 WIN = re.compile(r"^\[(\S{19})\S* .*Window #\d+\[victim=[^\]]+\]: r=([0-9.]+) pps")
 
-def uplink_medians(path):
+def interface_medians(path):
     rows = []
     for line in open(path, errors="replace"):
         m = UP.search(line)
@@ -133,7 +133,7 @@ res = {}
 for backend in ("kernel", "pcap"):
     for phase in "ABC":
         name = backend + "_" + phase
-        res[name] = uplink_medians(d + "/" + name + ".log")
+        res[name] = interface_medians(d + "/" + name + ".log")
         res[name + "_merged"] = merged_median(d + "/" + name + ".log")
 ktext = open(d + "/kernel_A.log", errors="replace").read()
 ptext = open(d + "/pcap_A.log", errors="replace").read()

@@ -35,7 +35,7 @@ VICTIM_KEY="${VICTIM_KEY:-$KEY_DIR/10.0.0.20}"
 GATEWAY_KEY="${GATEWAY_KEY:-$KEY_DIR/192.168.15.3}"
 RESPONDER="$REPO/lab/campaign/http_response.sh"
 SERVICE="$REPO/lab/vm/flod-lab-aliases"
-UPLINK_SOURCES="$REPO/lab/vm/source_lab3.txt"
+LAB3_SOURCES="$REPO/lab/vm/source_lab3.txt"
 
 SSH_OPTS=(-o BatchMode=yes -o StrictHostKeyChecking=no -o ConnectTimeout=10)
 PASS=0
@@ -53,7 +53,7 @@ victim() {
         "$VICTIM_HOST" "$@"
 }
 
-for f in "$RESPONDER" "$SERVICE" "$UPLINK_SOURCES"; do
+for f in "$RESPONDER" "$SERVICE" "$LAB3_SOURCES"; do
     if [ ! -f "$f" ]; then
         echo "Missing $f" >&2
         exit 2
@@ -81,13 +81,13 @@ victim 'cat > /root/http_response.sh && chmod +x /root/http_response.sh' < "$RES
 install_service victim "ALIASES=\"$addrs\"
 LISTEN_PORTS=\"$ports\"
 RESPONDER=/root/http_response.sh"
-crowd 'cat > /root/source_lab3.txt' < "$UPLINK_SOURCES"
+crowd 'cat > /root/source_lab3.txt' < "$LAB3_SOURCES"
 install_service crowd 'SOURCE_FILE=/root/source.txt
-UPLINK_DEVICE=eth1
-UPLINK_SUBNET=192.168.16.0/24
-UPLINK_GATEWAY=192.168.16.3
-UPLINK_DEST=10.0.0.0/24
-UPLINK_SOURCE_FILE=/root/source_lab3.txt'
+EXTRA_DEVICE=eth1
+EXTRA_SUBNET=192.168.16.0/24
+EXTRA_GATEWAY=192.168.16.3
+EXTRA_DEST=10.0.0.0/24
+EXTRA_SOURCE_FILE=/root/source_lab3.txt'
 install_service attacker 'SOURCE_FILE=/root/source.txt'
 
 # Alias counts on the generator hosts.
@@ -108,7 +108,7 @@ have3=$(crowd 'ip -4 -o addr show eth1 | grep -c "192\.168\.16\."')
 result "The crowd host holds its 96 lab3 source addresses and its own" \
     "$([ "${have3:-0}" -ge 97 ] && echo 0 || echo 1)"
 lab3_path=$(crowd 'ip route get 10.0.0.20 from 192.168.16.4 2>&1')
-result "A lab3 source reaches the victim through the lab3 uplink" \
+result "A lab3 source reaches the victim through the lab3 interface" \
     "$(echo "$lab3_path" | grep -q 'dev eth1' && echo 0 || echo 1)"
 lab1_path=$(crowd 'ip route get 10.0.0.20 from 192.168.15.4 2>&1')
 result "A lab1 source keeps the default route" \

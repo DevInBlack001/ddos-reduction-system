@@ -232,7 +232,7 @@ pub struct KernelCapture {
     ingress: Vec<String>,
     /// Per interface counters filled from IFACE_IN and IFACE_OUT, with the
     /// interface index each one is keyed by.
-    uplinks: Vec<(std::sync::Arc<crate::uplink::UplinkStats>, u32)>,
+    interface_stats: Vec<(std::sync::Arc<crate::interface_readings::InterfaceStats>, u32)>,
     /// The sizes the maps were created with, for reporting how full they are.
     sizes: MapSizes,
     stats: DrainStats,
@@ -283,7 +283,7 @@ impl KernelCapture {
         object_path: &str,
         ingress: &[String],
         egress: &[String],
-        uplinks: &[std::sync::Arc<crate::uplink::UplinkStats>],
+        interface_stats: &[std::sync::Arc<crate::interface_readings::InterfaceStats>],
         targets: &VictimTargets,
         exclude_ips: &[IpAddr],
         sizes: MapSizes,
@@ -398,8 +398,8 @@ impl KernelCapture {
         }
 
         let mut tracked = Vec::new();
-        for stats in uplinks {
-            match crate::uplink::ifindex(&stats.name) {
+        for stats in interface_stats {
+            match crate::interface_readings::ifindex(&stats.name) {
                 Some(index) => tracked.push((stats.clone(), index)),
                 None => warn!("Kernel: no interface index for '{}', its readings stay at zero", stats.name),
             }
@@ -408,7 +408,7 @@ impl KernelCapture {
         Ok(Self {
             ebpf,
             egress_interfaces,
-            uplinks: tracked,
+            interface_stats: tracked,
             ingress: ingress.to_vec(),
             sizes,
             stats: DrainStats::default(),
@@ -599,8 +599,8 @@ impl KernelCapture {
 
     /// Copy the per interface totals out of IFACE_IN and IFACE_OUT. The maps
     /// are cumulative and per CPU, so each read sums across CPUs.
-    pub fn sync_uplinks(&mut self) {
-        if self.uplinks.is_empty() {
+    pub fn sync_interface_stats(&mut self) {
+        if self.interface_stats.is_empty() {
             return;
         }
         for (name, ingress_side) in [("IFACE_IN", true), ("IFACE_OUT", false)] {
@@ -612,7 +612,7 @@ impl KernelCapture {
                 Ok(m) => m,
                 Err(_) => continue,
             };
-            for (stats, index) in &self.uplinks {
+            for (stats, index) in &self.interface_stats {
                 let wanted = if ingress_side {
                     stats.direction == crate::capture::Direction::Ingress
                 } else {

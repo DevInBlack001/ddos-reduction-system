@@ -36,9 +36,9 @@ last_metrics = {
 last_metrics_by_target = {}
 
 # V15: the sensor's latest per interface report, keyed by (direction, name),
-# and when it arrived (0.0 before the first). See uplinks.py.
-uplinks = {}
-uplinks_updated = 0.0
+# and when it arrived (0.0 before the first). See interface_readings.py.
+interface_readings = {}
+interface_readings_updated = 0.0
 
 # victim_ip -> count of consecutive class-2 (DDoS) windows, gating hard
 # blocks (config.DEFAULT_ENFORCEMENT_CONFIG["block_hysteresis_windows"]).

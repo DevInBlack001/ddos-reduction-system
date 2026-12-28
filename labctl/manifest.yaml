@@ -251,12 +251,12 @@ entries:
     command: scripts/validate_firewall_backends.sh
     needs: [gateway, attacker, crowd]
     dangerous: true
-  - id: validate-v15-uplinks
+  - id: validate-v15-interfaces
     title: Validate capture on two ingress interfaces
     description: Start the sensor on both ingress interfaces, send the attacker flood alone, the crowd traffic alone and both together, and check that each interface keeps its own reading and the merged windows read the sum.
     group: validate
     kind: script
-    command: scripts/validate_v15_uplinks.sh
+    command: scripts/validate_v15_interfaces.sh
     needs: [gateway, attacker, crowd]
     dangerous: true
   - id: validate-single-ttl-spoof

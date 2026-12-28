@@ -1,10 +1,10 @@
-//! Per interface readings for the gateway's uplinks.
+//! Per interface readings for the gateway's capture interfaces.
 //!
 //! Detection works on the merged traffic of every interface. These counters
 //! keep each interface's own figures so the dashboard can show where traffic
 //! arrived and left, next to the merged reading.
 //!
-//! Every interface gets one `UplinkStats`. The capture threads (pcap) or the
+//! Every interface gets one `InterfaceStats`. The capture threads (pcap) or the
 //! kernel drain update it, and the analysis loop turns the totals into a
 //! report about once a second.
 
@@ -15,7 +15,7 @@ use std::sync::{
 };
 use std::time::{Duration, Instant};
 
-/// Magic of an uplink report frame. A report shares the socket with the
+/// Magic of an interface report frame. A report shares the socket with the
 /// feature vector frames and is told apart by this marker.
 pub const REPORT_MAGIC: [u8; 4] = *b"FLOU";
 
@@ -38,7 +38,7 @@ pub const REPORT_INTERVAL: Duration = Duration::from_secs(1);
 
 /// Cumulative counters for one interface.
 #[derive(Debug)]
-pub struct UplinkStats {
+pub struct InterfaceStats {
     pub name: String,
     pub direction: Direction,
     packets: AtomicU64,
@@ -47,7 +47,7 @@ pub struct UplinkStats {
     pub loss: LossMonitor,
 }
 
-impl UplinkStats {
+impl InterfaceStats {
     pub fn new(name: &str, direction: Direction, measures_loss: bool) -> Arc<Self> {
         Arc::new(Self {
             name: name.to_string(),
@@ -75,7 +75,7 @@ impl UplinkStats {
 
 /// One interface's reading for the last report interval.
 #[derive(Debug, Clone, PartialEq)]
-pub struct UplinkReading {
+pub struct InterfaceReading {
     pub name: String,
     pub direction: Direction,
     pub packets: u64,
@@ -84,14 +84,14 @@ pub struct UplinkReading {
 }
 
 /// Turns the cumulative counters into per interval readings.
-pub struct UplinkTracker {
-    stats: Vec<Arc<UplinkStats>>,
+pub struct InterfaceTracker {
+    stats: Vec<Arc<InterfaceStats>>,
     previous: Vec<(u64, (u64, u64))>,
     last: Instant,
 }
 
-impl UplinkTracker {
-    pub fn new(stats: Vec<Arc<UplinkStats>>) -> Self {
+impl InterfaceTracker {
+    pub fn new(stats: Vec<Arc<InterfaceStats>>) -> Self {
         let previous = stats.iter().map(|s| (s.packets(), s.loss.snapshot())).collect();
         Self { stats, previous, last: Instant::now() }
     }
@@ -105,7 +105,7 @@ impl UplinkTracker {
     }
 
     /// Readings since the previous call.
-    pub fn read(&mut self) -> Vec<UplinkReading> {
+    pub fn read(&mut self) -> Vec<InterfaceReading> {
         let elapsed = self.last.elapsed().as_secs_f64();
         self.last = Instant::now();
         let mut out = Vec::with_capacity(self.stats.len());
@@ -124,7 +124,7 @@ impl UplinkTracker {
                 LOSS_UNKNOWN
             };
             self.previous[i] = (packets, loss_now);
-            out.push(UplinkReading {
+            out.push(InterfaceReading {
                 name: s.name.clone(),
                 direction: s.direction,
                 packets,
@@ -138,7 +138,7 @@ impl UplinkTracker {
 
 /// Serialise readings as one report frame: the 8 byte header (magic, version,
 /// payload length) then one 48 byte record per interface, little endian.
-pub fn encode_report(readings: &[UplinkReading]) -> Vec<u8> {
+pub fn encode_report(readings: &[InterfaceReading]) -> Vec<u8> {
     let payload = readings.len() * RECORD_BYTES;
     let mut frame = Vec::with_capacity(8 + payload);
     frame.extend_from_slice(&REPORT_MAGIC);
@@ -179,8 +179,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_report_frame_starts_with_the_uplink_magic_and_the_payload_length() {
-        let frame = encode_report(&[UplinkReading {
+    fn a_report_frame_starts_with_the_report_magic_and_the_payload_length() {
+        let frame = encode_report(&[InterfaceReading {
             name: "eth0".into(),
             direction: Direction::Ingress,
             packets: 10,
@@ -195,7 +195,7 @@ mod tests {
 
     #[test]
     fn a_record_carries_name_direction_packets_rate_and_loss_in_order() {
-        let frame = encode_report(&[UplinkReading {
+        let frame = encode_report(&[InterfaceReading {
             name: "enp8s0".into(),
             direction: Direction::Egress,
             packets: 123_456,
@@ -213,7 +213,7 @@ mod tests {
 
     #[test]
     fn a_long_interface_name_is_cut_to_sixteen_bytes() {
-        let frame = encode_report(&[UplinkReading {
+        let frame = encode_report(&[InterfaceReading {
             name: "a_name_much_longer_than_sixteen".into(),
             direction: Direction::Ingress,
             packets: 0,
@@ -225,8 +225,8 @@ mod tests {
 
     #[test]
     fn the_tracker_reports_the_rate_of_the_packets_added_since_the_last_read() {
-        let a = UplinkStats::new("eth0", Direction::Ingress, true);
-        let mut tracker = UplinkTracker::new(vec![a.clone()]);
+        let a = InterfaceStats::new("eth0", Direction::Ingress, true);
+        let mut tracker = InterfaceTracker::new(vec![a.clone()]);
         a.add_packets(500);
         std::thread::sleep(Duration::from_millis(100));
         let first = tracker.read();
@@ -239,9 +239,9 @@ mod tests {
 
     #[test]
     fn loss_is_the_dropped_share_of_one_interface_and_not_of_the_others() {
-        let a = UplinkStats::new("eth0", Direction::Ingress, true);
-        let b = UplinkStats::new("eth1", Direction::Ingress, true);
-        let mut tracker = UplinkTracker::new(vec![a.clone(), b.clone()]);
+        let a = InterfaceStats::new("eth0", Direction::Ingress, true);
+        let b = InterfaceStats::new("eth1", Direction::Ingress, true);
+        let mut tracker = InterfaceTracker::new(vec![a.clone(), b.clone()]);
         a.loss.add(900, 100);
         b.loss.add(1000, 0);
         let readings = tracker.read();
@@ -251,16 +251,16 @@ mod tests {
 
     #[test]
     fn an_interface_without_a_loss_measurement_reports_the_unknown_marker() {
-        let a = UplinkStats::new("eth0", Direction::Ingress, false);
-        let mut tracker = UplinkTracker::new(vec![a]);
+        let a = InterfaceStats::new("eth0", Direction::Ingress, false);
+        let mut tracker = InterfaceTracker::new(vec![a]);
         assert_eq!(tracker.read()[0].loss, LOSS_UNKNOWN);
     }
 
     #[test]
     fn a_kernel_total_replaces_the_count_and_the_rate_follows_the_difference() {
-        let a = UplinkStats::new("eth0", Direction::Ingress, false);
+        let a = InterfaceStats::new("eth0", Direction::Ingress, false);
         a.set_packets(1000);
-        let mut tracker = UplinkTracker::new(vec![a.clone()]);
+        let mut tracker = InterfaceTracker::new(vec![a.clone()]);
         a.set_packets(1600);
         std::thread::sleep(Duration::from_millis(100));
         let r = tracker.read();

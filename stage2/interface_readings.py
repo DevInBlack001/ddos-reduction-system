@@ -1,5 +1,5 @@
 """
-uplinks.py: per interface readings from the sensor.
+interface_readings.py: per interface readings from the sensor.
 
 Detection runs on the merged traffic of every interface. The sensor also
 reports each interface's own figures once a second, so the dashboard can show
@@ -18,28 +18,28 @@ import state
 def header_problem(header):
     """A short description of what is wrong with a report header, or None."""
     magic, version, length = struct.unpack(config.FRAME_HEADER_FORMAT, header)
-    if magic != config.UPLINK_MAGIC:
+    if magic != config.READINGS_MAGIC:
         return "not an interface report"
-    if version != config.UPLINK_VERSION:
+    if version != config.READINGS_VERSION:
         return (f"the sensor sends interface report version {version} and this service reads "
-                f"version {config.UPLINK_VERSION}. Update both to the same release.")
-    if length % config.UPLINK_RECORD_SIZE != 0:
-        return f"the report length {length} is not a whole number of {config.UPLINK_RECORD_SIZE} byte records."
-    if length // config.UPLINK_RECORD_SIZE > config.UPLINK_MAX_RECORDS:
-        return f"the report lists more than {config.UPLINK_MAX_RECORDS} interfaces."
+                f"version {config.READINGS_VERSION}. Update both to the same release.")
+    if length % config.READINGS_RECORD_SIZE != 0:
+        return f"the report length {length} is not a whole number of {config.READINGS_RECORD_SIZE} byte records."
+    if length // config.READINGS_RECORD_SIZE > config.READINGS_MAX_RECORDS:
+        return f"the report lists more than {config.READINGS_MAX_RECORDS} interfaces."
     return None
 
 
 def parse_report(payload):
     """The readings in one report payload, as a list of dicts. Raises
     ValueError for a payload of the wrong size or a bad value."""
-    size = config.UPLINK_RECORD_SIZE
+    size = config.READINGS_RECORD_SIZE
     if len(payload) % size != 0:
         raise ValueError("the report is not a whole number of records")
     readings = []
     for offset in range(0, len(payload), size):
         raw_name, direction, packets, rate, loss = struct.unpack(
-            config.UPLINK_RECORD_FORMAT, payload[offset:offset + size])
+            config.READINGS_RECORD_FORMAT, payload[offset:offset + size])
         if direction not in (0, 1):
             raise ValueError(f"unknown direction {direction}")
         if not (math.isfinite(rate) and math.isfinite(loss)) or rate < 0:
@@ -59,17 +59,17 @@ def parse_report(payload):
 def store(readings, now=None):
     """Replace the stored readings. The interface set can change when the
     sensor restarts, so nothing from an earlier report is kept."""
-    state.uplinks = {(r["direction"], r["name"]): r for r in readings}
-    state.uplinks_updated = time.time() if now is None else now
+    state.interface_readings = {(r["direction"], r["name"]): r for r in readings}
+    state.interface_readings_updated = time.time() if now is None else now
 
 
 def snapshot(now=None):
     """The stored readings with each interface's share of its side's rate,
     and the merged totals the detection works from."""
     now = time.time() if now is None else now
-    readings = [dict(r) for r in state.uplinks.values()]
-    age = now - state.uplinks_updated if state.uplinks_updated else None
-    stale = age is None or age > config.UPLINK_STALE_SECS
+    readings = [dict(r) for r in state.interface_readings.values()]
+    age = now - state.interface_readings_updated if state.interface_readings_updated else None
+    stale = age is None or age > config.READINGS_STALE_SECS
 
     merged = {}
     for side in ("ingress", "egress"):
@@ -85,7 +85,7 @@ def snapshot(now=None):
         }
     readings.sort(key=lambda r: (r["direction"] != "ingress", r["name"]))
     return {
-        "uplinks": readings,
+        "interfaces": readings,
         "merged": merged,
         "age_seconds": age,
         "stale": stale,

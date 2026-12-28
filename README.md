@@ -50,6 +50,11 @@ serves the web dashboard.
 
 The two are connected by a Unix domain socket.
 
+A gateway with several ingress interfaces, for example two network cards on two networks, can
+capture all of them at once. Their traffic is merged into one window per
+protected host, so detection sees the whole gateway, and each interface also
+keeps its own reading, shown beside the merged one on the dashboard.
+
 
 ## Learning From Its Own Traffic
 
@@ -99,6 +104,9 @@ sudo systemctl enable --now ddos-stage2
 sudo systemctl enable --now ddos-stage1
 ```
 
+For several ingress interfaces, give a comma list: `--interface <IFACE1>,<IFACE2>`.
+The egress option takes the same form.
+
 The installer builds Stage 1, then copies Stage 2's code and virtual
 environment into `/opt/flod/stage2` (root owned) and sets up the
 administrative account there, since Stage 2 runs as root and must not
@@ -109,7 +117,7 @@ on; re-running `scripts/install.sh` or `scripts/update.sh` refreshes the
 installed copy from it. See [Security](docs/security.md) for why.
 
 The installer also downloads the published portable starting models from the
-latest [`models-*` release](https://github.com/DevInBlack001/ddos-reduction-system/releases/tag/models-2.4.0)
+latest [`models-*` release](https://github.com/DevInBlack001/ddos-reduction-system/releases/tag/models-2.10.0)
 into `/var/lib/flod` (signed and checksummed, and only when none exist). They
 were trained in the simulated lab environment, so they are a starting point: the
 retrain timer replaces them with models trained on your own traffic.
@@ -177,10 +185,10 @@ results. See [docs/labctl.md](docs/labctl.md).
 
 | Document | Covers |
 |-|-|
-| [Architecture](docs/architecture.md) | The pipeline, threading, capture tuning, egress measurement |
+| [Architecture](docs/architecture.md) | The pipeline, threading, capture tuning, egress measurement, capture on several interfaces |
 | [Detection](docs/detection.md) | Welford, EWMA, entropy, anomaly boundaries, baseline persistence |
 | [Explainer](docs/explainer.md) | Every term and every wire format field, explained for a non-technical reader |
-| [IPC](docs/ipc.md) | The feature vector wire format |
+| [IPC](docs/ipc.md) | The feature vector wire format and the per interface report |
 | [Enforcement](docs/enforcement.md) | Classification, the four mitigation tiers, NAT handling, firewall backends |
 | [Playbooks](docs/playbooks.md) | Operator-defined trigger/stage sequences layered on top of the four tiers |
 | [Alerts](docs/alerts.md) | Discord, email, Telegram, and a generic webhook for anything else |
@@ -192,6 +200,9 @@ results. See [docs/labctl.md](docs/labctl.md).
 | [Live Benchmark](docs/benchmark-live-v1.3.0.md) | The seven phase traffic campaign against the deployed gateway |
 | [Backend Benchmark](docs/benchmark-backends.md) | Kernel and libpcap compared on throughput, bandwidth, packet latency, CPU, switching, and the gateway's limits |
 | [Lab Control](docs/labctl.md) | The local web console that runs the lab scripts and drives the lab VMs |
+| [Scripts](scripts/README.md) | What each script in `scripts/` does: install, build, models, training data, benchmarks, validation |
+| [Lab automation](lab/README.md) | The capture campaigns, lab network and datasets |
+| [Traffic generators](traffic-gen/README.md) | The attacker, crowd and scenario generators and which script runs each |
 | [Presentation](docs/presentation.md) | A terminal walkthrough of the pipeline, stage by stage |
 | [Lessons Learned](docs/lessons-learned.md) | Real bugs found during development, kept for what they generalize to |
 
