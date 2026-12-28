@@ -97,6 +97,11 @@ python3 score_cic_v2.py ./output <attack-csv> <benign-csv> \
     <portmap-replay-start-iso> <portmap-replay-end-iso> <syn-replay-start-iso>
 ```
 
+`score_cic.py` is the earlier scorer. It loads two models (RandomForest and
+GradientBoosting, no Isolation Forest) and takes an output directory and four
+replay timestamps. The result below comes from `score_cic_v2.py`, which
+scores all three models.
+
 ## Benign traffic
 
 CIC-DDoS2019's flow CSVs (`Portmap.csv`, `Syn.csv`) give ground truth
