@@ -500,7 +500,7 @@ def build_context(hours: float) -> dict:
         "interface_merged": interface_merged,
         "report_id": f"FLOD-{uuid.uuid4().hex[:12].upper()}",
         "generated_at": time.strftime("%Y-%m-%d %H:%M:%S UTC", time.gmtime()),
-        "window_label": f"{_fmt_time(window_start)} → {_fmt_time(window_end)} UTC" if cols else "no traffic in the selected window",
+        "window_label": f"{_fmt_time(window_start)} to {_fmt_time(window_end)} UTC" if cols else "no traffic in the selected window",
         "hours": hours,
         "version": config.VERSION,
         "ingress_iface": ingress_iface or "not configured",

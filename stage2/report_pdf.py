@@ -139,7 +139,7 @@ _TEMPLATE_SOURCE = r"""
     <div class="meta">
       <span>REPORT ID</span><span>{{ ctx.report_id }}</span>
       <span>GENERATED</span><span>{{ ctx.generated_at }}</span>
-      <span>MODE</span><span>Routed gateway &middot; {{ ctx.ingress_iface }} &rarr; {{ ctx.egress_iface }}</span>
+      <span>MODE</span><span>Routed gateway &middot; {{ ctx.ingress_iface }} to {{ ctx.egress_iface }}</span>
       <span>VERSION</span><span>{{ ctx.version }}</span>
     </div>
   </div>
@@ -211,7 +211,7 @@ _TEMPLATE_SOURCE = r"""
 
   <div class="block">
     <h2>Peak packet rate</h2>
-    <div class="mono dim" style="font-size:7.5pt; margin-top:4pt;">LOG SCALE &middot; 0 &rarr; {{ ctx.axis_rate_top }} PPS</div>
+    <div class="mono dim" style="font-size:7.5pt; margin-top:4pt;">LOG SCALE &middot; 0 to {{ ctx.axis_rate_top }} PPS</div>
     <p class="desc">Highest single record's rate in each {{ ctx.bucket_label }}, against the usual ceiling for this network ({{ "%.1f"|format(ctx.rate_threshold_val) }} pps, dashed line). Bars above it are unusual; well above it is a flood.</p>
     <div class="chart-wrap">
       <div class="axis"><span>{{ ctx.axis_rate_top }}</span><span></span><span></span><span>0</span></div>
