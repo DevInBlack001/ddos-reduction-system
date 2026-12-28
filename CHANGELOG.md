@@ -117,10 +117,11 @@ minor bump adds a feature, milestones are numbered separately from tags.
   combined rate.
 - `uninstall.sh` removes the empty `ddos-stage1.service.d` folder and an empty `/opt/flod`
   it leaves behind.
-- The PDF report writes its time window, mode line and chart scale with the word "to"
-  and no arrow character. WeasyPrint crashed with a segmentation fault while laying out
-  text that held the arrow on Ubuntu 26.04 (Pango 1.57), which stopped the Stage 2 test
-  run in CI. The report is otherwise unchanged.
+- The PDF report names its fonts in `font-family` lists instead of aliasing them with
+  `@font-face` and `local()`. With DejaVu Sans installed, WeasyPrint crashed with a
+  segmentation fault on Ubuntu 26.04 (Pango 1.57) while laying out the first wrapped
+  line, which stopped the Stage 2 test run in CI. The time window, mode line and chart
+  scale also use the word "to" and no arrow character. The report looks the same.
 - The Interfaces page and the PDF report header no longer call the deployment a
   transparent bridge. FLOD only sees traffic routed through the gateway, and both now say so.
 - Six Stage 2 tests no longer depend on the machine they run on (an installed `ipset`,
