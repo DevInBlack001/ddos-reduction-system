@@ -125,6 +125,7 @@ sensor for a few seconds.
 | `validate_firewall_backends.sh` | The same flood against each firewall backend in turn, comparing how fast each enforces, whether forwarded traffic is cut, and what is left after expiry. |
 | `validate_v15_interfaces.sh` | The sensor on two ingress interfaces at once: each interface keeps its own reading, and the merged windows read the sum. |
 | `validate_v15_egress.sh` | The sensor on two egress interfaces at once, on the lab4 second victim: each egress interface carries its own traffic, on both backends. |
+| `validate_v15_counts.sh` | The sensor's per interface packet counts and receive loss against the gateway's own NIC counters, on both backends, with a small libpcap buffer that forces real drops and a kernel run with XDP blocking on (deliberate drops must not read as loss). |
 
 ## Lab setup
 
