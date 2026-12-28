@@ -27,6 +27,7 @@ import db
 import enforcement
 import alerts
 import playbooks
+import uplinks
 from latency import LatencyStats
 from portable_features import (PORTABLE_COLS, portable_values, rate_floor_pps_from_env,
                                rate_z_floor_fraction_from_env)
@@ -600,6 +601,23 @@ def run_ipc_receiver():
                 header = read_exact(conn, config.FRAME_HEADER_SIZE)
                 if header is None:
                     break
+                if header[:4] == config.UPLINK_MAGIC:
+                    # An interface report, not a window. A bad one is skipped
+                    # when its length is trustworthy, and closes the
+                    # connection when it is not, since the stream would be
+                    # out of step.
+                    report_problem = uplinks.header_problem(header)
+                    if report_problem:
+                        logging.error(f"[!] Closing the sensor connection: {report_problem}")
+                        break
+                    body = read_exact(conn, struct.unpack(config.FRAME_HEADER_FORMAT, header)[2])
+                    if body is None:
+                        break
+                    try:
+                        uplinks.store(uplinks.parse_report(body))
+                    except ValueError as e:
+                        logging.warning(f"[!] Ignored an interface report: {e}")
+                    continue
                 problem = frame_header_problem(header)
                 if problem:
                     logging.error(f"[!] Closing the sensor connection: {problem}")

@@ -60,6 +60,14 @@ def get_version():
     return {"version": config.VERSION}
 
 
+@router.get("/api/uplinks")
+def get_uplinks():
+    """Each interface's own readings and the merged totals detection uses."""
+    import uplinks
+    ingress, egress = config.get_sniffer_interface_lists()
+    return {**uplinks.snapshot(), "configured_ingress": ingress, "configured_egress": egress}
+
+
 @router.get("/api/state")
 def get_state(target: Optional[str] = None):
     # Load flows

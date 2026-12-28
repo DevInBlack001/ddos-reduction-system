@@ -1,0 +1,129 @@
+"""Tests for uplinks.py: the sensor's per interface reports."""
+
+import struct
+import unittest
+
+import _support  # noqa: F401
+
+import config
+import state
+import uplinks
+
+
+def record(name, direction, packets, rate, loss):
+    return struct.pack(config.UPLINK_RECORD_FORMAT, name.encode(), direction, packets, rate, loss)
+
+
+def header(length, version=None, magic=None):
+    return struct.pack(
+        config.FRAME_HEADER_FORMAT,
+        magic or config.UPLINK_MAGIC,
+        config.UPLINK_VERSION if version is None else version,
+        length,
+    )
+
+
+class ParseReportTests(unittest.TestCase):
+    def test_a_record_is_forty_eight_bytes(self):
+        self.assertEqual(config.UPLINK_RECORD_SIZE, 48)
+
+    def test_one_record_gives_one_reading_with_its_fields_in_order(self):
+        readings = uplinks.parse_report(record("enp8s0", 0, 1234, 55.5, 0.25))
+        self.assertEqual(readings, [{
+            "name": "enp8s0", "direction": "ingress", "packets": 1234, "rate": 55.5, "loss": 0.25,
+        }])
+
+    def test_direction_one_is_egress(self):
+        self.assertEqual(uplinks.parse_report(record("enp3s0", 1, 1, 1.0, 0.0))[0]["direction"], "egress")
+
+    def test_the_unknown_loss_marker_becomes_none(self):
+        self.assertIsNone(uplinks.parse_report(record("enp2s0", 0, 1, 1.0, -1.0))[0]["loss"])
+
+    def test_two_records_give_two_readings(self):
+        payload = record("a", 0, 1, 1.0, 0.0) + record("b", 1, 2, 2.0, 0.0)
+        self.assertEqual([r["name"] for r in uplinks.parse_report(payload)], ["a", "b"])
+
+    def test_a_payload_that_is_not_whole_records_is_refused(self):
+        with self.assertRaises(ValueError):
+            uplinks.parse_report(record("a", 0, 1, 1.0, 0.0)[:-1])
+
+    def test_an_unknown_direction_is_refused(self):
+        with self.assertRaises(ValueError):
+            uplinks.parse_report(record("a", 7, 1, 1.0, 0.0))
+
+    def test_a_rate_that_is_not_a_number_is_refused(self):
+        with self.assertRaises(ValueError):
+            uplinks.parse_report(record("a", 0, 1, float("nan"), 0.0))
+
+    def test_a_negative_rate_is_refused(self):
+        with self.assertRaises(ValueError):
+            uplinks.parse_report(record("a", 0, 1, -5.0, 0.0))
+
+
+class HeaderProblemTests(unittest.TestCase):
+    def test_a_well_formed_header_has_no_problem(self):
+        self.assertIsNone(uplinks.header_problem(header(48)))
+
+    def test_an_empty_report_is_accepted(self):
+        self.assertIsNone(uplinks.header_problem(header(0)))
+
+    def test_another_report_version_is_named_in_the_problem(self):
+        self.assertIn("version 9", uplinks.header_problem(header(48, version=9)))
+
+    def test_a_length_that_is_not_whole_records_is_a_problem(self):
+        self.assertIn("whole number", uplinks.header_problem(header(50)))
+
+    def test_too_many_interfaces_is_a_problem(self):
+        too_many = (config.UPLINK_MAX_RECORDS + 1) * config.UPLINK_RECORD_SIZE
+        self.assertIn("more than", uplinks.header_problem(header(too_many)))
+
+
+class SnapshotTests(unittest.TestCase):
+    def setUp(self):
+        state.uplinks = {}
+        state.uplinks_updated = 0.0
+
+    def test_before_any_report_the_snapshot_is_empty_and_stale(self):
+        snap = uplinks.snapshot(now=100.0)
+        self.assertEqual(snap["uplinks"], [])
+        self.assertTrue(snap["stale"])
+
+    def test_each_uplinks_share_is_its_part_of_its_own_sides_rate(self):
+        uplinks.store(uplinks.parse_report(
+            record("enp2s0", 0, 100, 300.0, 0.0) + record("enp8s0", 0, 100, 100.0, 0.0)
+            + record("enp3s0", 1, 100, 200.0, 0.0)), now=100.0)
+        snap = uplinks.snapshot(now=101.0)
+        shares = {r["name"]: r["share"] for r in snap["uplinks"]}
+        self.assertAlmostEqual(shares["enp2s0"], 0.75)
+        self.assertAlmostEqual(shares["enp8s0"], 0.25)
+        self.assertAlmostEqual(shares["enp3s0"], 1.0)
+
+    def test_the_merged_reading_adds_up_every_interface_on_a_side(self):
+        uplinks.store(uplinks.parse_report(
+            record("enp2s0", 0, 100, 300.0, 0.0) + record("enp8s0", 0, 50, 100.0, 0.0)), now=100.0)
+        merged = uplinks.snapshot(now=100.5)["merged"]
+        self.assertEqual(merged["ingress"], {"interfaces": 2, "rate": 400.0, "packets": 150})
+        self.assertEqual(merged["egress"], {"interfaces": 0, "rate": 0.0, "packets": 0})
+
+    def test_a_side_with_no_traffic_gives_every_interface_a_zero_share(self):
+        uplinks.store(uplinks.parse_report(record("enp2s0", 0, 0, 0.0, 0.0)), now=100.0)
+        self.assertEqual(uplinks.snapshot(now=100.5)["uplinks"][0]["share"], 0.0)
+
+    def test_a_report_older_than_the_limit_is_stale(self):
+        uplinks.store(uplinks.parse_report(record("a", 0, 1, 1.0, 0.0)), now=100.0)
+        self.assertFalse(uplinks.snapshot(now=102.0)["stale"])
+        self.assertTrue(uplinks.snapshot(now=100.0 + config.UPLINK_STALE_SECS + 1)["stale"])
+
+    def test_a_new_report_replaces_every_interface_of_the_old_one(self):
+        uplinks.store(uplinks.parse_report(record("old0", 0, 1, 1.0, 0.0)), now=100.0)
+        uplinks.store(uplinks.parse_report(record("new0", 0, 1, 1.0, 0.0)), now=101.0)
+        self.assertEqual([r["name"] for r in uplinks.snapshot(now=101.0)["uplinks"]], ["new0"])
+
+    def test_ingress_interfaces_are_listed_before_egress_ones(self):
+        uplinks.store(uplinks.parse_report(
+            record("enp3s0", 1, 1, 1.0, 0.0) + record("enp2s0", 0, 1, 1.0, 0.0)), now=100.0)
+        self.assertEqual([r["name"] for r in uplinks.snapshot(now=100.0)["uplinks"]], ["enp2s0", "enp3s0"])
+
+
+if __name__ == "__main__":
+    unittest.main()

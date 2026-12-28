@@ -95,6 +95,18 @@ FRAME_HEADER_SIZE = struct.calcsize(FRAME_HEADER_FORMAT)
 FRAME_MAGIC = b"FLOD"
 WIRE_VERSION = 3
 
+# V15: per interface readings share the socket with the windows above, told
+# apart by their own magic. One record per interface: name, direction
+# (0 ingress, 1 egress), cumulative packets, packets per second, loss ratio
+# (-1.0 when the sensor does not measure loss per interface).
+UPLINK_MAGIC = b"FLOU"
+UPLINK_VERSION = 1
+UPLINK_RECORD_FORMAT = "<16sB7xQdd"
+UPLINK_RECORD_SIZE = struct.calcsize(UPLINK_RECORD_FORMAT)
+UPLINK_MAX_RECORDS = 64
+# A reading older than this many seconds is shown as stale.
+UPLINK_STALE_SECS = 5.0
+
 # V7: every window the Isolation Forest flags Anomalous gets appended here,
 # in the same column order training.csv uses, plus context columns for a
 # human to go investigate with. label is left blank; nothing fills it in
@@ -201,6 +213,32 @@ def get_sniffer_interfaces():
                 ingress = parts[i + 1]
             elif part == "--egress-interface":
                 egress = parts[i + 1]
+    except Exception:
+        pass
+    return ingress, egress
+
+
+def get_sniffer_interface_lists():
+    """(ingress list, egress list) read from the Stage 1 unit file.
+
+    A flag may repeat or carry a comma separated list, so a gateway with
+    several uplinks reports all of them. Both lists are empty when the unit
+    isn't installed."""
+    ingress = []
+    egress = []
+    try:
+        with open(STAGE1_UNIT_PATH, "r") as f:
+            parts = f.read().split()
+        for i, part in enumerate(parts):
+            if i + 1 >= len(parts):
+                break
+            if part not in ("--interface", "--egress-interface"):
+                continue
+            names = [n.strip() for n in parts[i + 1].split(",") if n.strip()]
+            target = ingress if part == "--interface" else egress
+            for name in names:
+                if name not in target:
+                    target.append(name)
     except Exception:
         pass
     return ingress, egress
