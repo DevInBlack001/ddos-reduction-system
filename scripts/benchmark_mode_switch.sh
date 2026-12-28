@@ -186,7 +186,17 @@ cmd_switch() {
         require extra-interface "$extra" "$IFACE_RE"
         extra_flags="$extra_flags --interface $extra"
     done
+    for extra in ${FLOD_EXTRA_EGRESS_IFACES:-}; do
+        require extra-egress-interface "$extra" "$IFACE_RE"
+        extra_flags="$extra_flags --egress-interface $extra"
+    done
+    # --victim-ips overrides the deployed --victim-subnet, so it lists every target.
+    if [ -n "${FLOD_VICTIM_IPS:-}" ]; then
+        require victim-ips "$FLOD_VICTIM_IPS" '^[0-9A-Fa-f:.,]+$'
+        extra_flags="$extra_flags --victim-ips $FLOD_VICTIM_IPS"
+    fi
     echo "extra_interfaces=${FLOD_EXTRA_IFACES:-}" >> "$out"
+    echo "extra_egress_interfaces=${FLOD_EXTRA_EGRESS_IFACES:-}" >> "$out"
 
     reset_enforcement "$unit2" "$blocklist" "$ratelimit"
     t_issue=$(now)

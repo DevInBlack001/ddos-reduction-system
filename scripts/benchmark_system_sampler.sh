@@ -22,10 +22,14 @@ OUT="${4:?output csv path required}"
 INGRESS_IFACE="${5:-}"
 EGRESS_IFACE="${6:-}"
 EXTRA_IFACES="${7:-}"
+EXTRA_EGRESS="${8:-}"
 
 printf '%s' 'timestamp,stage1_pid,stage1_cpu_ticks,stage1_rss_kb,stage2_pid,stage2_cpu_ticks,stage2_rss_kb,stage1_vol_ctxt,stage1_nonvol_ctxt,stage2_vol_ctxt,stage2_nonvol_ctxt,sys_user,sys_nice,sys_system,sys_idle,sys_iowait,sys_irq,sys_softirq,sys_steal,sys_ctxt,ingress_rx_packets,ingress_rx_bytes,ingress_rx_dropped,ingress_rx_errors,egress_tx_packets,egress_tx_bytes,egress_tx_dropped' > "$OUT"
 for extra in $EXTRA_IFACES; do
     printf ',%s_rx_packets,%s_rx_bytes,%s_rx_dropped,%s_rx_errors' "$extra" "$extra" "$extra" "$extra" >> "$OUT"
+done
+for extra in $EXTRA_EGRESS; do
+    printf ',%s_tx_packets,%s_tx_bytes,%s_tx_dropped' "$extra" "$extra" "$extra" >> "$OUT"
 done
 echo >> "$OUT"
 
@@ -105,6 +109,11 @@ while true; do
             printf ',%s,%s,%s,%s' \
                 "$(iface_stat "$extra" rx_packets)" "$(iface_stat "$extra" rx_bytes)" \
                 "$(iface_stat "$extra" rx_dropped)" "$(iface_stat "$extra" rx_errors)"
+        done
+        for extra in $EXTRA_EGRESS; do
+            printf ',%s,%s,%s' \
+                "$(iface_stat "$extra" tx_packets)" "$(iface_stat "$extra" tx_bytes)" \
+                "$(iface_stat "$extra" tx_dropped)"
         done
     )
     echo "$line" >> "$OUT"

@@ -50,6 +50,7 @@ comparison:
 | `LIMIT_STEPS_PPS`, `LIMIT_PROFILES`, `LIMIT_PAYLOAD_<profile>`, `LIMIT_STEP_SECS`, `LIMIT_GAP_SECS`, `LIMIT_START_CMD`, `LIMIT_STOP_CMD`, `LIMIT_HOST`, `LIMIT_HOST_2` | empty, `small large`, `0` and `1400`, `30`, `20` | Turns on the gateway limit ladder. See [Gateway limit ladder](#gateway-limit-ladder). |
 | `REMOTE_DIR` | `/root/.flod_benchmark` | Root only directory on the gateway for the helper scripts and their output. |
 | `INGRESS_IFACE`, `EGRESS_IFACE` | empty | Interfaces whose kernel counters the sampler reads. Empty skips the interface figures. |
+| `EXTRA_EGRESS_IFACES` | empty | Space separated interfaces the sensor must measure on egress in addition to `EGRESS_IFACE`. Each run adds one `--egress-interface` flag per name, and the sensor's victim list is set to `TARGET_IPS` (a victim list overrides the deployed victim subnet, so `TARGET_IPS` must name every target, including any behind the extra egress interface). The sampler adds `<name>_tx_*` columns and `run_info.txt` records `extra_egress_ifaces`. |
 | `EXTRA_INGRESS_IFACES` | empty | Space separated interfaces the sensor must capture in addition to `INGRESS_IFACE`. Each run adds one `--interface` flag per name to the sensor's tuning line and restores it afterwards. The idle check and the counter sampling cover them too, and `run_info.txt` records `extra_ingress_ifaces`. |
 | `BASELINE_DIR` | `/var/lib/ddos_stage1` | Where each run's own baseline file lives. |
 

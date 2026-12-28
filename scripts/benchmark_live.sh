@@ -99,6 +99,7 @@ source "$CONFIG"
 : "${RUNS_PER_MODE:=1}"
 : "${INGRESS_IFACE:=}"
 : "${EXTRA_INGRESS_IFACES:=}"
+: "${EXTRA_EGRESS_IFACES:=}"
 : "${EGRESS_IFACE:=}"
 : "${BASELINE_DIR:=/var/lib/ddos_stage1}"
 : "${REMOTE_DIR:=/root/.flod_benchmark}"
@@ -172,6 +173,11 @@ validate_config() {
     for extra in $EXTRA_INGRESS_IFACES; do
         check_value EXTRA_INGRESS_IFACES "$extra" "$iface_re"
         [ "$extra" != "$INGRESS_IFACE" ] || config_error "EXTRA_INGRESS_IFACES repeats INGRESS_IFACE ($extra)"
+    done
+    for extra in $EXTRA_EGRESS_IFACES; do
+        check_value EXTRA_EGRESS_IFACES "$extra" "$iface_re"
+        [ "$extra" != "$EGRESS_IFACE" ] || config_error "EXTRA_EGRESS_IFACES repeats EGRESS_IFACE ($extra)"
+        case " $INGRESS_IFACE $EXTRA_INGRESS_IFACES " in *" $extra "*) config_error "EXTRA_EGRESS_IFACES lists an ingress interface ($extra)";; esac
     done
     for name in BASELINE_DIR REMOTE_DIR; do
         check_value "$name" "${!name}" "$path_re"
@@ -488,7 +494,7 @@ start_system_sampling() {
         log "WARNING: could not copy $SAMPLER_LOCAL to the gateway, system-health sampling will be skipped"
         return
     fi
-    $GW_SSH "chmod +x $SAMPLER_REMOTE; nohup $SAMPLER_REMOTE $SYSTEM_SAMPLE_INTERVAL_SECS $STAGE1_UNIT $STAGE2_UNIT $SAMPLER_OUT_REMOTE '$INGRESS_IFACE' '$EGRESS_IFACE' '$EXTRA_INGRESS_IFACES' >$SAMPLER_LOG_REMOTE 2>&1 & echo \$! > $SAMPLER_PIDFILE" >/dev/null 2>&1
+    $GW_SSH "chmod +x $SAMPLER_REMOTE; nohup $SAMPLER_REMOTE $SYSTEM_SAMPLE_INTERVAL_SECS $STAGE1_UNIT $STAGE2_UNIT $SAMPLER_OUT_REMOTE '$INGRESS_IFACE' '$EGRESS_IFACE' '$EXTRA_INGRESS_IFACES' '$EXTRA_EGRESS_IFACES' >$SAMPLER_LOG_REMOTE 2>&1 & echo \$! > $SAMPLER_PIDFILE" >/dev/null 2>&1
     log "system-health sampler started (interval ${SYSTEM_SAMPLE_INTERVAL_SECS}s)"
 }
 stop_system_sampling() {
@@ -754,7 +760,7 @@ switch_mode() {
     fi
     log "Switching Stage 1 to the $mode backend (fresh baseline file $baseline)..."
     SWITCHED=1
-    $GW_SSH "FLOD_EXTRA_IFACES='$EXTRA_INGRESS_IFACES' $HELPER_REMOTE switch $mode $baseline $STAGE1_UNIT $REMOTE_DIR/mode_switch.txt $STAGE2_UNIT $BLOCKLIST_SET $RATELIMIT_SET"
+    $GW_SSH "FLOD_EXTRA_IFACES='$EXTRA_INGRESS_IFACES' FLOD_EXTRA_EGRESS_IFACES='$EXTRA_EGRESS_IFACES' FLOD_VICTIM_IPS='$([ -n "$EXTRA_EGRESS_IFACES" ] && echo "$TARGET_IPS")' $HELPER_REMOTE switch $mode $baseline $STAGE1_UNIT $REMOTE_DIR/mode_switch.txt $STAGE2_UNIT $BLOCKLIST_SET $RATELIMIT_SET"
     $GW_SCP "$GATEWAY_HOST:$REMOTE_DIR/mode_switch.txt" "$dir/mode_switch.txt" >/dev/null 2>&1
     verify_gateway "$mode" "$dir/mode_verify.txt"
     log "Switch to $mode: $(grep -E '^downtime_to_first_status_secs=' "$dir/mode_switch.txt" | tr '\n' ' ')"
@@ -1067,6 +1073,7 @@ run_session() {
         echo "targets=$TARGET_IPS"
         echo "ingress_iface=$INGRESS_IFACE"
         echo "extra_ingress_ifaces=$EXTRA_INGRESS_IFACES"
+        echo "extra_egress_ifaces=$EXTRA_EGRESS_IFACES"
         echo "egress_iface=$EGRESS_IFACE"
         echo "original_mode=$ORIGINAL_MODE"
         echo "attack_sources=$ATTACK_SOURCES"

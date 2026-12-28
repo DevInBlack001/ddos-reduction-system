@@ -39,6 +39,9 @@ minor bump adds a feature, milestones are numbered separately from tags.
   adds one `--interface` flag per extra interface for each run, the idle check
   and system sampler cover them, and the analyzer reports a Per interface
   readings section (median pps and share per interface and phase).
+- Live benchmark support for several egress interfaces: `EXTRA_EGRESS_IFACES`
+  adds one `--egress-interface` flag per name and sets the sensor's victim list
+  from `TARGET_IPS`; the sampler records the extra transmit counters.
 - The sensor logs `Interface readings` at info level, every 5th report.
 - `scripts/README.md`, a description of every script.
 
