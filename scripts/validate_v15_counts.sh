@@ -11,7 +11,7 @@
 # line) are compared with the NIC counters over the same time span.
 #
 # Runs: kernel backend, libpcap backend, libpcap backend with a small capture
-# buffer (SMALL_BUFFER_KIB, 8 by default) that forces real drops.
+# buffer (SMALL_BUFFER_KIB, 4 by default) that forces real drops.
 #
 # Checks, each PASS or FAIL:
 #   1. Kernel backend: ingress and each egress interface count within 10% of the NIC.
@@ -24,7 +24,7 @@
 #   6. libpcap with the small buffer: the reported loss is within 0.05 of the
 #      shortfall between the NIC count and the sensor count.
 #   7. Stage 2 accepts the interface reports.
-#   8. Kernel backend with Stage 2 running and blocking the flood in XDP: the NIC's
+#   8. Kernel backend with the attacker's sources in the XDP block map: the NIC's
 #      drop counter takes over 10% of the packets (the program's own drops), and
 #      the reported ingress loss stays under 2%, because those drops are not loss.
 #
@@ -49,7 +49,7 @@ EGRESS2_IFACE="${EGRESS2_IFACE:-enp9s0}"
 VICTIM_IPS="${VICTIM_IPS:-10.0.0.2,10.0.0.3,10.0.0.4,10.0.0.5,10.0.0.6,192.168.17.20}"
 PHASE_SECS="${PHASE_SECS:-30}"
 # A small capture buffer makes the kernel drop packets under the flood.
-SMALL_BUFFER_KIB="${SMALL_BUFFER_KIB:-8}"
+SMALL_BUFFER_KIB="${SMALL_BUFFER_KIB:-4}"
 
 SSH_OPTS=(-o BatchMode=yes -o StrictHostKeyChecking=no -o ConnectTimeout=8)
 gw() { ssh -i "$GATEWAY_SSH_KEY" "${SSH_OPTS[@]}" "$GATEWAY_HOST" "$@"; }
@@ -74,11 +74,20 @@ gw "rm -rf $WORK; mkdir -p $WORK; systemctl stop ddos-stage1 ddos-stage2; sleep 
 
 # run NAME BACKEND EXTRA_SENSOR_FLAGS: start the sensor, flood, stop the sensor.
 # The NIC counters are sampled in $WORK/NAME.nic as: epoch rx tx1 tx2 rx_dropped.
-# A fourth argument "stage2" keeps Stage 2 running for the run, so it blocks the
-# flood and the XDP program drops packets on purpose.
+# A fourth argument "block" writes the attacker's source addresses into the XDP
+# block map once the sensor has loaded, so the XDP program drops packets on purpose.
+BLOCK_PY=$'import sys, firewall_env\nfirewall_env.apply("/opt/flod/stage2/firewall_cli.py")\nimport firewall\nfrom firewall_base import KIND_BLOCK\nfirewall.manager.adopt()\nprint("blocked", firewall.manager.add(KIND_BLOCK, sys.argv[1:], 300))\n'
+block_sources() {
+    local ips
+    ips="$(atk 'cat /root/source.txt' | grep -E '^[0-9]{1,3}(\.[0-9]{1,3}){3}$' | tr '\n' ' ')"
+    [ -n "$ips" ] || { echo "no source addresses on the attacker" >&2; return 1; }
+    # The service unit pins the sensor's block map after it starts; a sensor started by hand needs the same step.
+    gw "/usr/local/lib/ddos_stage1/pin-block-map.sh" || { echo "could not pin the block map" >&2; return 1; }
+    gw "cat > $WORK/block.py" <<<"$BLOCK_PY"
+    gw "cd /opt/flod/stage2 && PYTHONPATH=/opt/flod/stage2 venv/bin/python $WORK/block.py $ips"
+}
 run() {
-    local name="$1" backend="$2" extra="$3" with_stage2="${4:-}"
-    [ -n "$with_stage2" ] && gw "systemctl start ddos-stage2; sleep 4"
+    local name="$1" backend="$2" extra="$3" block="${4:-}"
     gw "DEPLOY=\$(sed -n 's/^FLOD_DEPLOY_FLAGS=//p' /etc/ddos_stage1/deploy.env)
         TUNING=\$(sed -n 's/^FLOD_TUNING=//p' /etc/ddos_stage1/tuning.env)
         cp $WORK/baseline.json $WORK/baseline_$name.json
@@ -92,16 +101,17 @@ run() {
             > $WORK/$name.nic 2>/dev/null &
         echo \$! > $WORK/$name.nic.pid"
     stop_traffic
+    [ -n "$block" ] && block_sources
     atk "timeout $((PHASE_SECS + 5)) /root/attack_mp /root/targets.txt /root/source.txt $PHASE_SECS >/dev/null 2>&1; pkill hping3 2>/dev/null; true"
     gw "sleep 3; kill \$(cat $WORK/$name.nic.pid) 2>/dev/null; pkill -x ddos_stage1; sleep 2"
-    [ -n "$with_stage2" ] && gw "systemctl stop ddos-stage2; $FLUSH" >/dev/null 2>&1
+    [ -n "$block" ] && gw "$FLUSH" >/dev/null 2>&1
     return 0
 }
 
 run kernel kernel ""
 run pcap pcap ""
 run small pcap "--pcap-buffer-kib $SMALL_BUFFER_KIB"
-run enforced kernel "" stage2
+run enforced kernel "" block
 
 ANALYSIS=$(cat <<'EOF'
 import re, sys, json, datetime
