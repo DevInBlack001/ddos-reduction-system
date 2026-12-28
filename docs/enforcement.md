@@ -257,6 +257,9 @@ stale rule left by an interrupted run was cleared):
 | `nftables` with `xdp` | 2 s | 0.10 |
 | `ufw` | 5 s | 0.09 |
 
+The `firewalld` row is the 2.10.0 run. Rerun on 2.10.1 (28 Dec 2026, firewalld alone,
+7 of 7 checks): first entry after 2 s, peak 68 entries, lowest egress share 0.06.
+
 Each run checked that only the selected backend enforced, that the firewall's
 own listing held entries, that forwarded traffic fell below half, that every
 victim limit expired and removed its rule, and that a flush left nothing.
