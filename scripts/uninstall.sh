@@ -189,6 +189,7 @@ if command -v firewall-cmd &>/dev/null && firewall-cmd --state &>/dev/null; then
 fi
 rm -rf /sys/fs/bpf/flod
 rm -rf "/etc/systemd/system/ddos-stage1.service.d/flod-block-map.conf"
+rmdir --ignore-fail-on-non-empty "/etc/systemd/system/ddos-stage1.service.d" 2>/dev/null || true
 success "Firewall rules, sets and tables cleaned."
 
 # =============================================================================
@@ -303,6 +304,7 @@ fi
 if [[ -d "$STAGE2_INSTALL_DIR" ]]; then
     info "Removing $STAGE2_INSTALL_DIR..."
     rm -rf "$STAGE2_INSTALL_DIR"
+    rmdir --ignore-fail-on-non-empty "$(dirname "$STAGE2_INSTALL_DIR")" 2>/dev/null || true
     success "Stage 2 install directory removed."
 fi
 # Older installs built the venv inside the checkout directly; remove that
