@@ -6,6 +6,25 @@ Notable changes to the FLOD System, starting from this file's introduction at
 in this repository's own contribution conventions: a patch bump is a fix, a
 minor bump adds a feature, milestones are numbered separately from tags.
 
+## 2.10.1, 2026-12-28
+
+### Fixed
+
+- The firewalld backend reads and changes its ipset through firewalld's D-Bus
+  interface with `busctl`. A block took 454 ms and 400 blocks 485 ms because each
+  block started `firewall-cmd` twice; they now take 37 ms and 55 ms on the gateway.
+  `firewall-cmd` is still used when a D-Bus call fails or the set holds more than
+  20,000 entries, and a block is still checked against the set's own listing.
+- Blocks left in the firewalld ipset by an earlier Stage 2 process never expired,
+  because the ipset has no timeout and lifetimes are kept in memory. The backend now
+  takes over existing entries at start up with the default 3600 second lifetime.
+
+### Changed
+
+- `docs/training.md` documents the cleaning rule for forged source captures, and
+  `docs/lessons-learned.md` the 28 Dec capture and retrain (the v11 training set,
+  135,309 rows, in the `lab-datasets-20261228` release).
+
 ## 2.10.0, 2026-12-28
 
 ### Added

@@ -228,11 +228,20 @@ call, on the gateway):
 | `nftables` | 4 ms | 6 ms |
 | `iptables-nft` | 1 ms | 5 ms |
 | `ipset` | 1 ms | 5 ms |
-| `firewalld` | 454 ms | 485 ms |
+| `firewalld` | 37 ms | 55 ms |
 | `xdp` | 10 ms | 17 ms |
 
-firewalld pays a fixed cost per `firewall-cmd` call, so a burst of single
-blocks is the slowest case for it.
+The firewalld figures are from 2.10.1. In 2.10.0 every block started
+`firewall-cmd` twice (about 0.3 s each, mostly Python start up) and measured
+454 ms and 485 ms. Entries are now read and changed through firewalld's D-Bus
+interface with `busctl` (`getEntries`, `setEntries`, `removeEntry`, about 8 ms a
+call), and `firewall-cmd` runs only when a D-Bus call fails or the set holds more
+than 20,000 entries. A block is still checked against the set's own listing before
+it counts as enforced.
+
+firewalld's ipset has no timeout of its own, so block lifetimes are tracked in
+memory. At start up the backend takes over any entry already in the set and gives it
+the default 3600 second lifetime, so a block left by an earlier process expires.
 
 `scripts/validate_firewall_backends.sh` runs the same flood against each
 backend and compares them. On 27 and 28 Dec 2026 in the simulated lab environment all

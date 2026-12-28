@@ -14,6 +14,7 @@ from _support import temp_path, unlink
 import config
 import firewall
 import firewall_base
+import firewall_firewalld
 from firewall_base import Detection, KIND_BLOCK, KIND_RATELIMIT
 from firewall_ipset import IpsetBackend, IptablesNftBackend, UfwBackend
 from firewall_nft import NftBackend
@@ -393,15 +394,98 @@ class NftBackendTests(unittest.TestCase):
         self.assertNotIn("add table", script)
 
 
+def entries_json(*ips):
+    return json.dumps({"type": "as", "data": [list(ips)]})
+
+
 class FirewalldBackendTests(unittest.TestCase):
-    def test_blocks_go_into_the_firewalld_ipset(self):
-        fake = Fake(answers={"--get-ipsets": (0, "ddos_blocklist"),
-                             "--get-entries": (0, "198.51.100.7"),
-                             "--list-sources": (0, "ipset:ddos_blocklist")})
+    def test_a_block_goes_into_the_firewalld_ipset_through_dbus_without_starting_firewall_cmd(self):
+        fake = Fake(answers={"getEntries": (0, entries_json("198.51.100.7"))})
         with patched(fake):
-            backend = FirewalldBackend()
-            self.assertTrue(backend.add(KIND_BLOCK, ["198.51.100.7"], 600))
+            self.assertTrue(FirewalldBackend().add(KIND_BLOCK, ["198.51.100.7"], 600))
+        self.assertTrue(fake.ran("setEntries sas ddos_blocklist 1 198.51.100.7"))
+        self.assertFalse(fake.ran("firewall-cmd"))
+
+    def test_a_block_is_added_to_the_entries_already_in_the_set(self):
+        fake = Fake(answers={"getEntries": (0, entries_json("198.51.100.7"))})
+        with patched(fake):
+            FirewalldBackend().add(KIND_BLOCK, ["198.51.100.9"], 600)
+        self.assertTrue(fake.ran("setEntries sas ddos_blocklist 2 198.51.100.7 198.51.100.9"))
+
+    def test_a_block_falls_back_to_firewall_cmd_when_busctl_fails(self):
+        fake = Fake(answers={"busctl": (1, ""), "--get-entries": (0, "198.51.100.7")})
+        with patched(fake):
+            self.assertTrue(FirewalldBackend().add(KIND_BLOCK, ["198.51.100.7"], 600))
         self.assertTrue(fake.ran("firewall-cmd --ipset=ddos_blocklist --add-entries-from-file="))
+
+    def test_a_block_dbus_accepted_but_the_set_does_not_list_is_a_failure(self):
+        fake = Fake(answers={"getEntries": (0, entries_json())})
+        with patched(fake):
+            self.assertFalse(FirewalldBackend().add(KIND_BLOCK, ["198.51.100.7"], 600))
+
+    def test_removing_a_block_calls_remove_entry_over_dbus(self):
+        fake = Fake()
+        with patched(fake):
+            self.assertTrue(FirewalldBackend().remove("198.51.100.7"))
+        self.assertTrue(fake.ran("removeEntry ss ddos_blocklist 198.51.100.7"))
+        self.assertFalse(fake.ran("firewall-cmd --ipset"))
+
+    def test_expired_blocks_leave_the_set_in_one_call(self):
+        fake = Fake(answers={"--zone=drop --list-sources": (0, "ipset:ddos_blocklist"),
+                             "getEntries": (0, entries_json("198.51.100.7", "198.51.100.8", "198.51.100.9"))})
+        backend = FirewalldBackend()
+        backend._expiry = {"198.51.100.7": time.time() - 5, "198.51.100.8": time.time() - 1,
+                           "198.51.100.9": time.time() + 600}
+        with patched(fake), mock.patch.object(backend._limits, "_hooks_ok", return_value=True):
+            backend.reconcile()
+        self.assertEqual(sum(1 for c in fake.calls if "setEntries" in c), 1)
+        self.assertTrue(fake.ran("setEntries sas ddos_blocklist 1 198.51.100.9"))
+        self.assertEqual(sorted(backend._expiry), ["198.51.100.9"])
+
+    def test_setup_gives_entries_left_by_an_earlier_process_an_expiry(self):
+        fake = Fake(answers={"--permanent --get-ipsets": (0, "ddos_blocklist"),
+                             "--zone=drop --list-sources": (0, "ipset:ddos_blocklist"),
+                             "getEntries": (0, entries_json("198.51.100.7"))})
+        backend = FirewalldBackend()
+        before = time.time()
+        with patched(fake):
+            self.assertTrue(backend.setup(50))
+        self.assertAlmostEqual(backend._expiry["198.51.100.7"], before + firewall_firewalld.DEFAULT_TIMEOUT, delta=5)
+
+    def test_setup_keeps_the_expiry_of_an_entry_this_process_already_holds(self):
+        fake = Fake(answers={"--permanent --get-ipsets": (0, "ddos_blocklist"),
+                             "--zone=drop --list-sources": (0, "ipset:ddos_blocklist"),
+                             "getEntries": (0, entries_json("198.51.100.7"))})
+        backend = FirewalldBackend()
+        soon = time.time() + 30
+        backend._expiry["198.51.100.7"] = soon
+        with patched(fake):
+            backend.setup(50)
+        self.assertEqual(backend._expiry["198.51.100.7"], soon)
+
+    def test_a_flush_sets_an_empty_list_and_clears_the_ledger(self):
+        fake = Fake(answers={"getEntries": (0, entries_json("198.51.100.7"))})
+        backend = FirewalldBackend()
+        backend._expiry = {"198.51.100.7": time.time() + 600}
+        with patched(fake):
+            backend._flush()
+        self.assertTrue(fake.ran("setEntries sas ddos_blocklist 0"))
+        self.assertEqual(backend._expiry, {})
+
+    def test_the_listing_reads_the_set_over_dbus(self):
+        fake = Fake(answers={"getEntries": (0, entries_json("198.51.100.7"))})
+        with patched(fake):
+            members = FirewalldBackend()._members(KIND_BLOCK)
+        self.assertEqual([m["ip"] for m in members], ["198.51.100.7"])
+        self.assertFalse(fake.ran("firewall-cmd"))
+
+    def test_a_dbus_call_with_no_answer_succeeds_and_garbage_fails(self):
+        with patched(Fake()):
+            self.assertEqual(firewall_firewalld._dbus("removeEntry", "ss", "s", "1.2.3.4"), [])
+        with patched(Fake(answers={"busctl": (0, "not json")})):
+            self.assertIsNone(firewall_firewalld._dbus("getEntries", "s", "s"))
+        with patched(Fake(answers={"busctl": (1, "")})):
+            self.assertIsNone(firewall_firewalld._dbus("getEntries", "s", "s"))
 
     def test_a_reload_that_empties_the_ipset_counts_as_a_lost_hook(self):
         fake = Fake(answers={"--zone=drop --list-sources": (0, "ipset:ddos_blocklist"),
