@@ -195,7 +195,10 @@ the report's existing content. From V15 the report also has a **Capture
 interfaces** section listing every interface the sensor captures on, with
 its side, rate, share, packets seen and receive loss, then the merged
 ingress and egress rows. These are the latest readings at the time the
-report is generated.
+report is generated. The report also opens with a **Summary** and has
+**System performance** and **Receive loss** sections (averages and peaks over
+the report window, from samples Stage 2 stores every 30 seconds), so a NOC or
+SOC team can read the incident and the gateway's health in one document.
 
 ## API reference
 
