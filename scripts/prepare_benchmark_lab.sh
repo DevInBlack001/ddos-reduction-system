@@ -35,6 +35,7 @@ VICTIM_KEY="${VICTIM_KEY:-$KEY_DIR/10.0.0.20}"
 GATEWAY_KEY="${GATEWAY_KEY:-$KEY_DIR/192.168.15.3}"
 RESPONDER="$REPO/lab/campaign/http_response.sh"
 SERVICE="$REPO/lab/vm/flod-lab-aliases"
+UPLINK_SOURCES="$REPO/lab/vm/source_lab3.txt"
 
 SSH_OPTS=(-o BatchMode=yes -o StrictHostKeyChecking=no -o ConnectTimeout=10)
 PASS=0
@@ -52,7 +53,7 @@ victim() {
         "$VICTIM_HOST" "$@"
 }
 
-for f in "$RESPONDER" "$SERVICE"; do
+for f in "$RESPONDER" "$SERVICE" "$UPLINK_SOURCES"; do
     if [ ! -f "$f" ]; then
         echo "Missing $f" >&2
         exit 2
@@ -80,7 +81,13 @@ victim 'cat > /root/http_response.sh && chmod +x /root/http_response.sh' < "$RES
 install_service victim "ALIASES=\"$addrs\"
 LISTEN_PORTS=\"$ports\"
 RESPONDER=/root/http_response.sh"
-install_service crowd 'SOURCE_FILE=/root/source.txt'
+crowd 'cat > /root/source_lab3.txt' < "$UPLINK_SOURCES"
+install_service crowd 'SOURCE_FILE=/root/source.txt
+UPLINK_DEVICE=eth1
+UPLINK_SUBNET=192.168.16.0/24
+UPLINK_GATEWAY=192.168.16.3
+UPLINK_DEST=10.0.0.0/24
+UPLINK_SOURCE_FILE=/root/source_lab3.txt'
 install_service attacker 'SOURCE_FILE=/root/source.txt'
 
 # Alias counts on the generator hosts.
@@ -96,6 +103,16 @@ for host in crowd attacker; do
     result "The $host host holds its ${want:-?} source addresses" \
         "$([ -n "${want:-}" ] && [ "${have:-0}" -ge "${want:-1}" ] && echo 0 || echo 1)"
 done
+
+have3=$(crowd 'ip -4 -o addr show eth1 | grep -c "192\.168\.16\."')
+result "The crowd host holds its 96 lab3 source addresses and its own" \
+    "$([ "${have3:-0}" -ge 97 ] && echo 0 || echo 1)"
+lab3_path=$(crowd 'ip route get 10.0.0.20 from 192.168.16.4 2>&1')
+result "A lab3 source reaches the victim through the lab3 uplink" \
+    "$(echo "$lab3_path" | grep -q 'dev eth1' && echo 0 || echo 1)"
+lab1_path=$(crowd 'ip route get 10.0.0.20 from 192.168.15.4 2>&1')
+result "A lab1 source keeps the default route" \
+    "$(echo "$lab1_path" | grep -q 'dev eth0' && echo 0 || echo 1)"
 
 enabled=1
 victim 'rc-update show default | grep -q flod-lab-aliases' && crowd 'rc-update show default | grep -q flod-lab-aliases' \

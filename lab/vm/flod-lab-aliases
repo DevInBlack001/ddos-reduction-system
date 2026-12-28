@@ -6,6 +6,10 @@
 #   ALIASES       addresses to add as /32 aliases
 #   SOURCE_FILE   a file of addresses, only those in this host's own subnet are added
 #   LISTEN_PORTS  ports to serve with RESPONDER (victim only)
+#   UPLINK_DEVICE, UPLINK_SUBNET, UPLINK_GATEWAY, UPLINK_DEST, UPLINK_SOURCE_FILE
+#                 optional second uplink (crowd): aliases from UPLINK_SOURCE_FILE
+#                 on UPLINK_DEVICE, and traffic from UPLINK_SUBNET to UPLINK_DEST
+#                 routed through UPLINK_GATEWAY (routing table 16)
 #   RESPONDER     program run per connection, /root/http_response.sh
 
 description="Adds the lab alias addresses and listeners at boot"
@@ -30,6 +34,40 @@ lab_addresses() {
     fi
 }
 
+uplink_addresses() {
+    ulist=""
+    if [ -n "$UPLINK_SOURCE_FILE" ] && [ -r "$UPLINK_SOURCE_FILE" ]; then
+        ubase=$(ip -4 addr show "$UPLINK_DEVICE" | awk '/inet /{print $2; exit}' | cut -d/ -f1 | cut -d. -f1-3)
+        for a in $(cat "$UPLINK_SOURCE_FILE"); do
+            case "$a" in "$ubase".*) ulist="$ulist $a" ;; esac
+        done
+    fi
+}
+
+# A second uplink: its sources leave through UPLINK_GATEWAY on UPLINK_DEVICE,
+# every other source keeps the default route.
+uplink_start() {
+    [ -n "$UPLINK_DEVICE" ] || return 0
+    uplink_addresses
+    ebegin "Adding the uplink addresses and route on $UPLINK_DEVICE"
+    for a in $ulist; do
+        ip addr add "$a/32" dev "$UPLINK_DEVICE" 2>/dev/null
+    done
+    ip rule add from "$UPLINK_SUBNET" table 16 2>/dev/null
+    ip route replace "$UPLINK_DEST" via "$UPLINK_GATEWAY" dev "$UPLINK_DEVICE" table 16
+    eend 0
+}
+
+uplink_stop() {
+    [ -n "$UPLINK_DEVICE" ] || return 0
+    uplink_addresses
+    for a in $ulist; do
+        ip addr del "$a/32" dev "$UPLINK_DEVICE" 2>/dev/null
+    done
+    ip rule del from "$UPLINK_SUBNET" table 16 2>/dev/null
+    ip route flush table 16 2>/dev/null
+}
+
 start() {
     if [ ! -r "$CONF" ]; then
         eerror "$CONF is missing"
@@ -43,6 +81,7 @@ start() {
         ip addr add "$a/32" dev "$dev" 2>/dev/null
     done
     eend 0
+    uplink_start
     for p in $LISTEN_PORTS; do
         ebegin "Starting the listener on port $p"
         start-stop-daemon --start --background --quiet --make-pidfile \
@@ -64,4 +103,5 @@ stop() {
         ip addr del "$a/32" dev "$dev" 2>/dev/null
     done
     eend 0
+    uplink_stop
 }
