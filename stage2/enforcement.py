@@ -1,6 +1,6 @@
 """
-enforcement.py: ipset/iptables control, block/ratelimit/unblock actions,
-and victim-IP resolution.
+enforcement.py: block, rate limit and unblock actions, which it hands to the
+firewall backends in firewall.py, and victim-IP resolution.
 """
 
 import os

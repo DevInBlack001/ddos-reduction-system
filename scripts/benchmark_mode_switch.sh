@@ -139,8 +139,8 @@ start_and_time() {
     } >> "$out"
 }
 
-# reset_enforcement <stage2-unit> <blocklist-set> <ratelimit-set>: empties both
-# ipsets and restarts Stage 2, so every run starts with no blocks left over
+# reset_enforcement <stage2-unit> <blocklist-set> <ratelimit-set>: empties every
+# enforcement backend and restarts Stage 2, so every run starts with no blocks left over
 # from an earlier one (a block lasts an hour) and no in-memory enforcement
 # state. Runs before the sensor swap, so the swap's own timing excludes it.
 reset_enforcement() {
@@ -315,7 +315,7 @@ cmd_snapshot() {
 }
 
 # unprotect: puts the gateway into the unprotected control state. Stage 2 and
-# Stage 1 are stopped and both ipsets emptied, so nothing is detected,
+# Stage 1 are stopped and enforcement emptied, so nothing is detected,
 # blocked, or rate limited, while the kernel keeps forwarding packets as a
 # plain router. The tuning file is backed up the same way switch does, so
 # rollback restores the original configuration and restarts both services.

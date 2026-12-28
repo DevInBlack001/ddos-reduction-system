@@ -421,7 +421,10 @@ stage1/src/
 stage2/
   stage2.py        entrypoint and app assembly
   ipc_receiver.py  socket listener, classification, tier dispatch
-  enforcement.py   ipset and iptables control
+  enforcement.py   block, rate limit and unblock actions, victim resolution
+  firewall.py      backend detection, selection and fan out to the backends
+  firewall_*.py    one backend each (nft, ipset and iptables, firewalld, xdp), the
+                   shared base, the CLI and the live self test
   api.py           dashboard state and history routes
   auth.py          login, sessions, request gating
   users.py         account management

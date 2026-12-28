@@ -287,8 +287,8 @@
             return { x, y };
         }
 
-        // A blocked source's packets are dropped at the gateway (unconditional
-        // iptables DROP, see enforcement.py), their pulses stop at this
+        // A blocked source's packets are dropped at the gateway (an unconditional
+        // drop in the firewall, see firewall.py), their pulses stop at this
         // fraction of the curve instead of reaching the victim.
         const BLOCKED_DROP_T = 0.65;
 

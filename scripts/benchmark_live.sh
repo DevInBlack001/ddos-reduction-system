@@ -17,7 +17,7 @@
 # backends the script switches Stage 1's capture mode through
 # /etc/ddos_stage1/tuning.env, times the downtime, and at the end restores the
 # original configuration and times that rollback too. Each run starts from a
-# clean enforcement state (both ipsets emptied, Stage 2 restarted), so blocks
+# clean enforcement state (every backend emptied, Stage 2 restarted), so blocks
 # from an earlier run cannot change a later run's results. If the script is
 # interrupted, an exit trap performs the same rollback.
 #
@@ -48,7 +48,7 @@
 # mixed phase keeps running without a restart.
 #
 # The gateway's Stage 1 sensor and Stage 2 service restart once per run, and
-# the two ipsets are emptied each time. Do not run this while the gateway
+# enforcement is emptied each time. Do not run this while the gateway
 # protects live traffic.
 #
 # Usage:
@@ -529,7 +529,7 @@ stop_latency_probe() {
 # steps through LIMIT_STEPS_PPS for every profile in LIMIT_PROFILES, one step
 # of LIMIT_STEP_SECS each. A profile is a payload size, so "small" finds the
 # packets per second limit and "large" the bandwidth limit. Before each step
-# both ipsets are emptied and Stage 2 restarts, so blocks from the step before
+# enforcement is emptied and Stage 2 restarts, so blocks from the step before
 # do not change what the next one measures. @PPS@ (this host's share of the
 # step's rate, or max), @PAYLOAD@ and @SECS@ in the commands are replaced by
 # validated numbers. ---
@@ -721,7 +721,7 @@ switch_mode() {
     local mode="$1" run="$2" dir="$3"
     local baseline="$BASELINE_DIR/flod_benchmark_${mode}_run${run}.json"
     if [ "$mode" = off ]; then
-        log "Putting the gateway into the unprotected state (Stage 1 and Stage 2 stopped, both ipsets emptied, forwarding kept)..."
+        log "Putting the gateway into the unprotected state (Stage 1 and Stage 2 stopped, enforcement emptied, forwarding kept)..."
         SWITCHED=1
         $GW_SSH "$HELPER_REMOTE unprotect $STAGE1_UNIT $STAGE2_UNIT $BLOCKLIST_SET $RATELIMIT_SET $REMOTE_DIR/mode_switch.txt"
         $GW_SCP "$GATEWAY_HOST:$REMOTE_DIR/mode_switch.txt" "$dir/mode_switch.txt" >/dev/null 2>&1
@@ -889,7 +889,7 @@ run_path_shift() {
 # One pair of phases per attack type, so every type is measured on every run
 # regardless of where the rotation above happens to land: the attack alone,
 # then with Normal traffic (where the spread of source addresses shows up in
-# entropy). Between types all traffic stops, both ipsets are emptied and
+# entropy). Between types all traffic stops, enforcement is emptied and
 # Stage 2 restarts, so a block from one type cannot shorten the next.
 run_attack_sweep() {
     local t

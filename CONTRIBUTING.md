@@ -29,17 +29,17 @@ In rough order of value:
 2. **Fixes for the known gaps.** The README roadmap and the open issues list
    what is already known to be missing. Detection tuning on networks beyond the
    simulated lab environment is the area with the most room.
-3. **Portability.** The project is developed on Linux with systemd, iptables,
-   and ipset. Reports from other distributions, kernels, or init systems are
-   welcome.
+3. **Portability.** The project is developed on Linux with systemd and a host
+   firewall (nftables, iptables, ipset, firewalld or ufw). Reports from other
+   distributions, kernels, firewalls, or init systems are welcome.
 4. **Documentation.** If something in the README or wiki was wrong or unclear
    when you followed it, that is worth fixing.
 
 ## Development Environment
 
 You need a Linux host. Stage 1 uses libpcap and needs raw capture rights;
-Stage 2 shells out to iptables and ipset. Neither works meaningfully on macOS
-or Windows.
+Stage 2 shells out to the host firewall tools (`nft`, `iptables`, `ipset`,
+`firewall-cmd`, `ufw`). None of them works meaningfully on macOS or Windows.
 
 ### Stage 1 (Rust)
 
@@ -125,8 +125,8 @@ A few conventions the Stage 2 suite relies on, described in
 `stage2/tests/_support.py`:
 
 - **Never touch the host.** Enforcement tests replace `subprocess.run` with
-  `RecordingRun` and assert on the `ipset` and `iptables` arguments that would
-  have been executed. A test that actually edits the firewall will be rejected.
+  `RecordingRun` and assert on the firewall command arguments (`nft`, `iptables`,
+  `ipset`, `firewall-cmd`, `busctl`) that would have been executed. A test that actually edits the firewall will be rejected.
 - **Redirect every path.** Stage 2 modules read paths from module level
   attributes on `config`. Tests point those at temporary files and restore them
   in `tearDown`, so tests stay order independent.
@@ -167,7 +167,7 @@ in the way `MAX_TRACKED_FLOWS` bounds the flow map.
 
 Follow the surrounding code. Type hints where the existing module uses them.
 Anything reachable from a request needs a Pydantic model that validates it, and
-any value that reaches `ipset` or `iptables` must pass through the IP
+any value that reaches a firewall command must pass through the IP
 validator in `models.py` first.
 
 ### Commits
@@ -208,7 +208,7 @@ Some things need a running gateway and a human. If your change touches any of
 them, say in the pull request what you tested and how:
 
 - Packet capture against a live interface
-- ipset and iptables rules actually taking effect
+- Firewall rules actually taking effect on each backend (`stage2/firewall_selftest.py`)
 - The dashboard rendering generated traffic
 - Alert delivery to Discord or email
 - Model training and classification accuracy
@@ -228,7 +228,8 @@ stage1/src/          Rust sensor
 
 stage2/              Python classifier, enforcement, and dashboard
   ipc_receiver.py    reads feature vectors, runs the tiered enforcement
-  enforcement.py     ipset and iptables control
+  enforcement.py     block, rate limit and unblock actions
+  firewall.py        backend detection and selection (firewall_*.py hold one backend each)
   api.py             dashboard REST endpoints
   auth.py            sessions, login, request gating
   db.py              SQLite audit writers

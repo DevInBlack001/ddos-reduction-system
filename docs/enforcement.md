@@ -165,9 +165,10 @@ Each setting is validated on save against a lower and an upper bound (see
 durations accept 1 second to 7 days, the floors up to 10 million packets per
 second, and the hashlimit cap up to 1 million.
 
-Changing `ratelimit_hashlimit_pps` rewrites the live iptables rule. The cap is
-part of the rule itself and cannot be edited in place, so the old rule is
-removed and a new one inserted.
+Changing `ratelimit_hashlimit_pps` rewrites the live cap in every active
+backend. In the iptables based backends the cap is part of the rule itself and
+cannot be edited in place, so the old rule is removed and a new one inserted;
+the nftables based backends rewrite their rate chain.
 
 ## Firewall Backends
 

@@ -9,8 +9,9 @@ tracker.
 ## Threat Model
 
 Stage 1 runs as a dedicated unprivileged account with only the capability
-needed for raw capture. Stage 2 runs as root because it drives ipset and
-iptables.
+needed for raw capture. Stage 2 runs as root because it drives the host
+firewall (nftables, iptables, ipset, firewalld or ufw) and pins the sensor's XDP
+block map.
 
 Files holding credentials or secrets are owner only. That protects against
 other local accounts, not against root. Since Stage 2 already runs as root,
@@ -133,9 +134,9 @@ server side session is still current.
 ## Input Validation and Output Encoding
 
 Every address shaped field accepted from the dashboard is validated with
-Python's `ipaddress` module before it can reach ipset or be stored. Without
-this a CIDR string would be silently expanded by ipset into every host in the
-range rather than the single address intended.
+Python's `ipaddress` module before it can reach a firewall backend or be stored.
+Without this a CIDR string would be silently expanded by ipset into every host in
+the range rather than the single address intended.
 
 Dashboard pages that render server supplied strings escape them through shared
 helpers. These were previously interpolated raw, a stored scripting path that
@@ -164,7 +165,7 @@ rate limited log line before any classifier sees it. Stage 1 pins no BPF maps,
 so they are reachable only through the sensor process and accounts holding
 `CAP_BPF`.
 
-The Stage 2 unit runs as root to manage ipsets and firewall rules, and is
+The Stage 2 unit runs as root to manage the host firewall's sets and rules, and is
 sandboxed: no new privileges, a private `/tmp`, `/usr`, `/boot` and `/etc`
 read only, no kernel module loading, and only the UNIX, IP and netlink address
 families. Its capabilities are limited to `CAP_NET_ADMIN`, `CAP_NET_RAW`,
@@ -253,10 +254,11 @@ an operator's workstation and reaches the gateway over SSH as root, using the
 key named in its config file. It copies `benchmark_mode_switch.sh` and
 `benchmark_system_sampler.sh` to a root only directory on the gateway and runs
 them there. The mode switch rewrites `/etc/ddos_stage1/tuning.env` (keeping a
-byte for byte backup beside it and restoring it at the end), flushes the two
-ddos ipsets, restarts both services, and deletes the run's own baseline file,
-named in a validated path under `BASELINE_DIR`. The driver holds a lock so a
-second copy cannot run against the same gateway. It reads iptables counters and `/proc`
+byte for byte backup beside it and restoring it at the end), empties every
+enforcement backend's blocks and caps through `firewall_cli.py` (the two ddos
+ipsets when that is not installed), restarts both services, and deletes the run's
+own baseline file, named in a validated path under `BASELINE_DIR`. The driver
+holds a lock so a second copy cannot run against the same gateway. It reads firewall counters and `/proc`
 and `/sys` files. The generator commands in the config file run as root on the
 generator machines. Do not point the script at a gateway that protects traffic
 you care about, and keep the config file (and its key paths) out of the

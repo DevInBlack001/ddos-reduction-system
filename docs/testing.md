@@ -152,8 +152,8 @@ Treat a successful build as necessary, not sufficient.
 Described in `stage2/tests/_support.py`, and enforced by review.
 
 **Never touch the host.** Enforcement tests replace `subprocess.run` with a
-recorder and assert on the `ipset` and `iptables` arguments that would have
-been executed. A test that edits the real firewall is a bug in the test.
+recorder and assert on the firewall command arguments (`nft`, `iptables`,
+`ipset`, `firewall-cmd`, `busctl`) that would have been executed. A test that edits the real firewall is a bug in the test.
 
 **Redirect every path.** Stage 2 modules read paths from module level
 attributes on `config`. Tests point those at temporary files and restore them

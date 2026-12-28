@@ -181,7 +181,7 @@ results. See [docs/labctl.md](docs/labctl.md).
 | [Detection](docs/detection.md) | Welford, EWMA, entropy, anomaly boundaries, baseline persistence |
 | [Explainer](docs/explainer.md) | Every term and every wire format field, explained for a non-technical reader |
 | [IPC](docs/ipc.md) | The feature vector wire format |
-| [Enforcement](docs/enforcement.md) | Classification, the four mitigation tiers, NAT handling |
+| [Enforcement](docs/enforcement.md) | Classification, the four mitigation tiers, NAT handling, firewall backends |
 | [Playbooks](docs/playbooks.md) | Operator-defined trigger/stage sequences layered on top of the four tiers |
 | [Alerts](docs/alerts.md) | Discord, email, Telegram, and a generic webhook for anything else |
 | [Training](docs/training.md) | Capturing labelled data and training the model |
