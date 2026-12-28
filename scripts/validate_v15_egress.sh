@@ -14,7 +14,10 @@
 #   2. The libpcap backend opens both egress interfaces.
 #   3. First victim alone, per backend: enp3s0 carries the traffic, enp9s0 stays quiet.
 #   4. Second victim alone, per backend: enp9s0 carries the traffic, enp3s0 stays quiet.
-#   5. Both together, per backend: each egress interface keeps its own share.
+#   5. Both together, per backend: each egress interface keeps its own share, at
+#      least 100 pps and at least a quarter of the two interfaces' combined rate.
+#      The attacker's total output is shared between the two victims, so the
+#      check does not compare with the rates measured alone.
 #   6. Stage 2 accepts every interface report the sensor sent.
 #
 # The service is started again when the script ends.
@@ -159,7 +162,7 @@ for backend in kernel pcap; do
     result "Second victim alone, $backend: $EGRESS2_IFACE carries the traffic, $EGRESS1_IFACE stays quiet ($(show "r['${backend}_E']"))" "$?"
 done
 for backend in kernel pcap; do
-    check "r['${backend}_F']['$EGRESS1_IFACE'] >= 0.5 * r['${backend}_D']['$EGRESS1_IFACE'] and r['${backend}_F']['$EGRESS2_IFACE'] >= 0.5 * r['${backend}_E']['$EGRESS2_IFACE']"
+    check "min(r['${backend}_F']['$EGRESS1_IFACE'], r['${backend}_F']['$EGRESS2_IFACE']) >= 100 and min(r['${backend}_F']['$EGRESS1_IFACE'], r['${backend}_F']['$EGRESS2_IFACE']) >= 0.25 * (r['${backend}_F']['$EGRESS1_IFACE'] + r['${backend}_F']['$EGRESS2_IFACE'])"
     result "Both victims together, $backend: each egress interface keeps its own share ($(show "r['${backend}_F']"))" "$?"
 done
 
