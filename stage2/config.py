@@ -173,6 +173,10 @@ SLOW_WINDOW_LOG_SECS = float(os.environ.get("FLOD_SLOW_WINDOW_LOG_SECS", "1.0"))
 # waits on the lock and memory stays bounded. A starting point.
 CAPTURE_PENDING_MAX_ROWS = int(os.environ.get("FLOD_CAPTURE_PENDING_MAX_ROWS", "5000"))
 ENFORCEMENT_CONFIG_PATH = os.environ.get("ENFORCEMENT_CONFIG_PATH", os.path.join(_STATE_DIR, "enforcement_config.json"))
+
+# Which firewall backends enforce: mode (auto, all, ask or list) and names.
+# FLOD_FIREWALL overrides it. See firewall.py.
+FIREWALL_CONFIG_PATH = os.environ.get("FIREWALL_CONFIG_PATH", os.path.join(_STATE_DIR, "firewall_config.json"))
 ALERTS_CONFIG_PATH = os.environ.get("ALERTS_CONFIG_PATH", os.path.join(_STATE_DIR, "alerts_config.json"))
 
 STAGE1_UNIT_PATH = "/etc/systemd/system/ddos-stage1.service"

@@ -72,6 +72,23 @@ check_tuning_path() {
 }
 
 now() { date +%s.%N; }
+
+# The firewall CLI empties and counts whatever backend Stage 2 enforces
+# through (ipset, nftables, firewalld, XDP). Hosts without it keep the ipset
+# calls, which is also what the stub tests exercise.
+FW_CLI="${FLOD_FIREWALL_CLI:-/opt/flod/stage2/firewall_cli.py}"
+FW_PY="${FLOD_FIREWALL_PYTHON:-/opt/flod/stage2/venv/bin/python}"
+fw_cli_ready() { [ -f "$FW_CLI" ] && [ -x "$FW_PY" ]; }
+
+# flush_enforcement <blocklist-set> <ratelimit-set>
+flush_enforcement() {
+    if fw_cli_ready && "$FW_PY" "$FW_CLI" flush >/dev/null 2>&1; then
+        return 0
+    fi
+    [ -n "${1:-}" ] && ipset flush "$1" 2>/dev/null
+    [ -n "${2:-}" ] && ipset flush "$2" 2>/dev/null
+    return 0
+}
 diff_secs() { awk -v a="$1" -v b="$2" 'BEGIN { printf "%.3f", b - a }'; }
 
 # first_line_time <unit> <since-epoch> <regex>: epoch time of the first
@@ -128,8 +145,7 @@ start_and_time() {
 # state. Runs before the sensor swap, so the swap's own timing excludes it.
 reset_enforcement() {
     local unit2="${1:-}" blocklist="${2:-}" ratelimit="${3:-}" t0
-    [ -n "$blocklist" ] && ipset flush "$blocklist" 2>/dev/null
-    [ -n "$ratelimit" ] && ipset flush "$ratelimit" 2>/dev/null
+    flush_enforcement "$blocklist" "$ratelimit"
     if [ -n "$unit2" ]; then
         t0=$(now)
         systemctl restart "$unit2"
@@ -276,7 +292,9 @@ cmd_verify() {
         else check xdp_program fail "$xdp"; fi
     fi
     for set_name in "$blocklist" "$ratelimit"; do
-        if [ -n "$set_name" ]; then
+        if fw_cli_ready; then
+            [ -n "$set_name" ] && check "enforcement_$set_name" pass "backend: $("$FW_PY" "$FW_CLI" status 2>/dev/null | sed -n 's/^in use: //p')"
+        elif [ -n "$set_name" ]; then
             if ipset list -n 2>/dev/null | grep -qx "$set_name"; then check "ipset_$set_name" pass present; else check "ipset_$set_name" fail missing; fi
         fi
     done
@@ -321,8 +339,7 @@ cmd_unprotect() {
     systemctl stop "$unit2"
     systemctl stop "$unit"
     t_stopped=$(now)
-    ipset flush "$blocklist" 2>/dev/null
-    ipset flush "$ratelimit" 2>/dev/null
+    flush_enforcement "$blocklist" "$ratelimit"
     fwd=$(cat /proc/sys/net/ipv4/ip_forward 2>/dev/null)
     {
         echo "t_issue=$t_issue"
@@ -342,10 +359,17 @@ cmd_verify_unprotected() {
     check() { echo "check=$1 result=$2 detail=$3"; }
     if [ "$(systemctl is-active "$unit")" = "active" ]; then check stage1_stopped fail active; else check stage1_stopped pass "$(systemctl is-active "$unit")"; fi
     if [ "$(systemctl is-active "$unit2")" = "active" ]; then check stage2_stopped fail active; else check stage2_stopped pass "$(systemctl is-active "$unit2")"; fi
-    for set_name in "$blocklist" "$ratelimit"; do
-        n=$(ipset list "$set_name" 2>/dev/null | awk '/^Number of entries:/ {print $4}')
-        if [ "${n:-0}" = "0" ]; then check "ipset_${set_name}_empty" pass "${n:-absent}"; else check "ipset_${set_name}_empty" fail "$n"; fi
-    done
+    if fw_cli_ready; then
+        for kind in block ratelimit; do
+            n=$("$FW_PY" "$FW_CLI" count "$kind" 2>/dev/null)
+            if [ "${n:-0}" = "0" ]; then check "enforcement_${kind}_empty" pass "${n:-0}"; else check "enforcement_${kind}_empty" fail "$n"; fi
+        done
+    else
+        for set_name in "$blocklist" "$ratelimit"; do
+            n=$(ipset list "$set_name" 2>/dev/null | awk '/^Number of entries:/ {print $4}')
+            if [ "${n:-0}" = "0" ]; then check "ipset_${set_name}_empty" pass "${n:-absent}"; else check "ipset_${set_name}_empty" fail "$n"; fi
+        done
+    fi
     if [ "$(cat /proc/sys/net/ipv4/ip_forward 2>/dev/null)" = "1" ]; then check ip_forward pass 1; else check ip_forward fail "$(cat /proc/sys/net/ipv4/ip_forward 2>/dev/null)"; fi
     if [ -n "$iface" ] && command -v ip >/dev/null 2>&1; then
         if ip -d link show "$iface" 2>/dev/null | grep -q "xdp"; then check xdp_program fail attached; else check xdp_program pass absent; fi

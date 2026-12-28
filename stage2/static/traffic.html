@@ -197,8 +197,8 @@
                 const data = await res.json();
                 const flows = data.active_flows || [];
                 const victims = new Set((data.victim_targets || []).map(v => v.ip));
-                // ddos_blocklist is an unconditional DROP on both INPUT and
-                // FORWARD (see enforcement.py:setup_ipset), a blocked
+                // The block list is an unconditional DROP on both INPUT and
+                // FORWARD in every firewall backend, a blocked
                 // source's packets genuinely never reach the victim, unlike
                 // ddos_ratelimit (a pps cap, traffic under the cap still
                 // gets through), so only blocked sources get the "stops

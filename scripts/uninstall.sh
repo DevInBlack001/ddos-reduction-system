@@ -159,25 +159,37 @@ fi
 # =============================================================================
 # Clean up Netfilter ipset / iptables rules
 # =============================================================================
-info "Cleaning up Netfilter rules and ipset list..."
-if command -v iptables &>/dev/null; then
-    iptables -D INPUT -m set --match-set ddos_blocklist src -j DROP 2>/dev/null || true
-    iptables -D FORWARD -m set --match-set ddos_blocklist src -j DROP 2>/dev/null || true
-    # The rate limit rules carry an operator configurable packets per second
-    # value, so they are found by listing the chains rather than rebuilt.
-    for chain in INPUT FORWARD; do
+info "Cleaning up firewall rules, sets and tables..."
+# Every backend's rules are removed, whichever one was in use. The rate limit
+# and victim limit rules carry operator configurable values, so they are found
+# by listing the chains rather than rebuilt.
+for ipt in iptables iptables-nft iptables-legacy; do
+    command -v "$ipt" &>/dev/null || continue
+    for chain in INPUT FORWARD ufw-before-input ufw-before-forward; do
+        "$ipt" -S "$chain" &>/dev/null || continue
         while read -ra rule; do
             [[ "${rule[0]:-}" == "-A" ]] || continue
             rule[0]="-D"
-            iptables "${rule[@]}" 2>/dev/null || true
-        done < <(iptables -S "$chain" 2>/dev/null | grep -F -- "--match-set ddos_ratelimit")
+            "$ipt" "${rule[@]}" 2>/dev/null || true
+        done < <("$ipt" -S "$chain" 2>/dev/null | grep -F -e "--match-set ddos_blocklist" -e "--match-set ddos_ratelimit" -e "flod-victim-limit")
     done
-fi
+done
 if command -v ipset &>/dev/null; then
     ipset destroy ddos_blocklist 2>/dev/null || true
     ipset destroy ddos_ratelimit 2>/dev/null || true
 fi
-success "Firewall rules and ipsets cleaned."
+if command -v nft &>/dev/null; then
+    nft delete table inet flod 2>/dev/null || true
+fi
+if command -v firewall-cmd &>/dev/null && firewall-cmd --state &>/dev/null; then
+    firewall-cmd --permanent --zone=drop --remove-source=ipset:ddos_blocklist &>/dev/null || true
+    firewall-cmd --zone=drop --remove-source=ipset:ddos_blocklist &>/dev/null || true
+    firewall-cmd --permanent --delete-ipset=ddos_blocklist &>/dev/null || true
+    firewall-cmd --reload &>/dev/null || true
+fi
+rm -rf /sys/fs/bpf/flod
+rm -rf "/etc/systemd/system/ddos-stage1.service.d/flod-block-map.conf"
+success "Firewall rules, sets and tables cleaned."
 
 # =============================================================================
 # Clean up databases and configuration policies

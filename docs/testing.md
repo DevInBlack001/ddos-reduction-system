@@ -212,7 +212,12 @@ Some things need a running gateway. A change touching any of them should say in
 the pull request what was verified and how:
 
 - Packet capture against a live interface
-- ipset and iptables rules actually taking effect
+- Firewall rules, sets and the XDP map actually taking effect, for each backend.
+  `stage2/firewall_selftest.py` checks one backend end to end on the gateway
+  (block, rate cap, recovery after a lost hook, release, victim limit), plus
+  latency, switching, the loss of one backend and several backends together.
+  `scripts/validate_firewall_backends.sh` runs the same flood against each
+  backend and compares them
 - The dashboard rendering generated traffic
 - Alert delivery to Discord or email
 - Classification accuracy on networks beyond the simulated lab environment

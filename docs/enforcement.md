@@ -169,18 +169,91 @@ Changing `ratelimit_hashlimit_pps` rewrites the live iptables rule. The cap is
 part of the rule itself and cannot be edited in place, so the old rule is
 removed and a new one inserted.
 
-## Kernel Mechanics
+## Firewall Backends
 
-Two ipsets, both matched on **source** address, both attached to the `INPUT`
-and `FORWARD` chains:
+Enforcement goes through a firewall backend. Two lists, both matched on
+**source** address and attached to the `INPUT` and `FORWARD` chains:
 
-| Set | Action |
+| List | Action |
 |-|-|
-| `ddos_blocklist` | Unconditional drop |
-| `ddos_ratelimit` | `hashlimit` with one bucket per source address |
+| Block list (`ddos_blocklist`) | Unconditional drop |
+| Rate list (`ddos_ratelimit`) | One bucket per source address, capped in packets per second |
 
-A background thread polls the blocklist every 30 seconds and warns when it
-passes 80 percent of capacity.
+Every backend offers the same operations: block, rate cap, release, victim
+limit, flush and a health check. Detection runs at start.
+
+| Backend | How it enforces | Used when |
+|-|-|-|
+| `nftables` | Own table `inet flod`, timeout sets, per source meter | nft is present |
+| `iptables-nft` | ipset plus the `iptables-nft` binary | iptables is the nf_tables flavour |
+| `ipset` | ipset plus legacy iptables (`iptables-legacy` when the system one is nf_tables) | legacy tables exist |
+| `firewalld` | Block list is a firewalld ipset bound to the `drop` zone, rate caps and victim limits go to the `inet flod` table | firewalld is running |
+| `ufw` | ipset hooked into `ufw-before-input` and `ufw-before-forward` | ufw is active |
+| `xdp` | Blocks drop in the sensor's XDP program through a BPF map | the kernel capture backend is running |
+
+`xdp` only blocks and always runs beside another backend that handles rate caps
+and victim limits. A block through it never reaches the network stack.
+
+**Choosing.** `firewall_cli.py select auto|all|ask|name,name` (or the Firewalls
+card on the dashboard, or `FLOD_FIREWALL`). `auto` picks firewalld when it runs,
+then ufw when active, then nftables, iptables-nft and ipset, and adds XDP when
+its map exists. `all` uses every usable backend. `ask` prompts the operator and
+falls back to `auto` without a terminal, leaving the dashboard to show the
+pending choice. An unusable name in a list is dropped with a note.
+
+**Keeping enforcement alive.** A 30 second monitor checks each backend and
+rebuilds its hook and entries after a firewall reload, a deleted table, or a
+sensor restart that replaced the XDP map. It also warns when a list passes 80
+percent of capacity. Each backend keeps a ledger of what it holds and when each
+entry expires.
+
+**Switching.** Selecting another backend empties and removes the old one's
+entries and hooks before the new one starts.
+
+**Several at once.** One request fans out to every selected backend, and each
+address is listed once whatever the number of backends.
+
+**XDP map.** The sensor loads the `BLOCK_V4` map and root pins it at
+`/sys/fs/bpf/flod/block_v4` after each sensor start
+(`scripts/pin-block-map.sh`, run by the unit's `ExecStartPost`), because the
+sensor account cannot reach bpffs. Stage 2 opens the pin with no extra
+capability. Each entry holds an expiry in CLOCK_MONOTONIC nanoseconds, and an
+expired entry is ignored by the program and cleaned by the monitor.
+
+**Measured in the simulated lab environment** (one block, then 400 blocks in one
+call, on the gateway):
+
+| Backend | One block | 400 blocks |
+|-|-|-|
+| `nftables` | 4 ms | 6 ms |
+| `iptables-nft` | 1 ms | 5 ms |
+| `ipset` | 1 ms | 5 ms |
+| `firewalld` | 454 ms | 485 ms |
+| `xdp` | 10 ms | 17 ms |
+
+firewalld pays a fixed cost per `firewall-cmd` call, so a burst of single
+blocks is the slowest case for it.
+
+`scripts/validate_firewall_backends.sh` runs the same flood against each
+backend and compares them. On 27 and 28 Dec 2026 in the simulated lab environment all
+six setups passed every check (nftables and iptables-nft were re-run after a
+stale rule left by an interrupted run was cleared):
+
+| Backend | First entry after flood start | Lowest egress share at full flood |
+|-|-|-|
+| `nftables` | 1 s | 0.10 |
+| `iptables-nft` | 2 s | 0.09 |
+| `ipset` | 1 s | 0.10 |
+| `firewalld` | 2 s | 0.10 |
+| `nftables` with `xdp` | 2 s | 0.10 |
+| `ufw` | 5 s | 0.09 |
+
+Each run checked that only the selected backend enforced, that the firewall's
+own listing held entries, that forwarded traffic fell below half, that every
+victim limit expired and removed its rule, and that a flush left nothing.
+`ufw` runs only when ufw is active on the gateway, so enable it first. `firewall_selftest.py` (run on the gateway) checks
+each backend end to end, including recovery from a lost hook, switching, the
+loss of one backend while another stays active, and several backends at once.
 
 ## Whitelist
 

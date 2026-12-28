@@ -544,6 +544,15 @@ if [[ -f "$BPF_OBJECT_DIR/ddos-stage1.o" ]]; then
     if [[ -f "$EBPF_OBJ" ]]; then
         install -o root -g root -m 644 "$EBPF_OBJ" "$BPF_OBJECT_DIR/ddos-stage1.o"
         success "eBPF object updated."
+        # Root pins the XDP block map after each sensor start, because the
+        # sensor account cannot reach /sys/fs/bpf. Stage 2 opens the pin.
+        install -o root -g root -m 755 "$SCRIPT_DIR/pin-block-map.sh" "$BPF_OBJECT_DIR/pin-block-map.sh"
+        mkdir -p "$SERVICE_DIR/$SERVICE_NAME.service.d"
+        cat > "$SERVICE_DIR/$SERVICE_NAME.service.d/flod-block-map.conf" << EOF
+[Service]
+ExecStartPost=-+$BPF_OBJECT_DIR/pin-block-map.sh
+EOF
+        systemctl daemon-reload
     else
         # A new binary against the old object can refuse to start (it expects
         # maps the old object lacks), so the previous binary goes back and
