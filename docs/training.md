@@ -789,7 +789,7 @@ sessions, a RandomForest retrain took 6h26m for the full 11 depth sweep and
 sweep and 13 minutes with a cached leaf count of 7. The Isolation Forest
 sweep took seconds both ways.
 
-Since 1.14.0 that scoring uses a sample of the held out sessions, which
+Since 1.13.0 that scoring uses a sample of the held out sessions, which
 brought the RandomForest run to 6 minutes 30 seconds on the same 771
 sessions with a 100 session cap. The sample is now a share of each label's
 sessions, `FLOD_LOSO_FOLD_FRACTION` (default 0.5, 1 for all, or
@@ -1041,7 +1041,7 @@ after step 5 or a real event, and the published models carry the site until then
 
 ## Portable features
 
-The portable set is the default since 1.15.0, and every model is trained on it.
+The portable set is the default since 1.14.0, and every model is trained on it.
 Raw rate and entropy values make a model learn the scale of the network it was
 captured on, so `train.py`, `train_isolation_forest.py` and `train_second_model.py`
 train on baseline-relative features. `FLOD_FEATURE_SET=local` selects the raw set

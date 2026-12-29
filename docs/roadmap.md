@@ -39,15 +39,15 @@ in [Beyond Layer 4](roadmap-beyond-l4.md).
   unsupervised Isolation Forest, runs alongside the RandomForest and
   surfaces an `Anomalous` state. See [detection.md](detection.md) and
   [training.md](training.md#the-isolation-forest).
-- **V8, confidence gated automatic labeling (1.3.0-1.7.0).** Passively
+- **V8, confidence gated automatic labeling (1.3.0-1.6.1).** Passively
   captured traffic is auto-labeled after a configurable delay once a
   RandomForest and a second, structurally different model agree and clear
   a confidence threshold; anything ambiguous still goes to a human-reviewed
   queue. See [training.md](training.md#confidence-gated-automatic-labeling).
-- **V9, relative sigma floors (1.8.0).** The rate sigma floor scales
+- **V9, relative sigma floors (1.7.0).** The rate sigma floor scales
   against each target's own mean, backstopped by an absolute floor during
   warm-up.
-- **V10, operator playbooks, incident reporting, web redesign (1.9.0).**
+- **V10, operator playbooks, incident reporting, web redesign (1.8.0).**
   Playbooks sequence staged responses on a trigger; incident reports gained
   a timeline and per-source breakdown; the whole web interface was
   redesigned; Telegram and webhook alerting added. See
@@ -110,7 +110,7 @@ in [Beyond Layer 4](roadmap-beyond-l4.md).
   [architecture.md](architecture.md) and
   [detection.md](detection.md#source-counting-under-a-wide-flood). Validated live
   on the gateway on 27 Dec 2026 (`scripts/validate_v13_sketch.sh`, 8 of 8, and a
-  full kernel and libpcap benchmark) and released in 2.7.0.
+  full kernel and libpcap benchmark) and released in 2.5.0.
 - **Aggregate mitigation for forged source floods.** A per host victim limit
   (`victim_limit_*`) caps a protected host after three DDoS windows with no source
   blocked, and the per source block bar follows a calm source rate as well as the
@@ -118,14 +118,14 @@ in [Beyond Layer 4](roadmap-beyond-l4.md).
   blocked. Validated live on 27 Dec 2026: the limit was in place within 2 seconds of a
   forged flood, dropped 982,134 packets and cut forwarded traffic by 92%, and a
   paced attack had 33 sources blocked where the earlier gap drew none.
-  Released in 2.7.0.
+  Released in 2.5.0.
 - **Single TTL forged flood detection, heat map and correlation view.** The models
   were retrained with 12 more forged source sessions (one TTL and window, and a
   second attack tool); a source by protected host heat map is on the Traffic page and
   a feature correlation view on the Auto Label page; the DDoS trim drops the most
   redundant sessions first, previews and backs up. The single TTL flood drew a verdict
   on 99.1% (kernel) and 73.3% (libpcap) of flagged windows alone, up from 33.6% and
-  7.0%, one run per backend. Released in 2.9.0.
+  7.0%, one run per backend. Released in 2.6.0.
 - **Lab Control.** A local web console (`labctl/`) that orchestrates the lab
   scripts and VMs. See [labctl.md](labctl.md).
 
@@ -179,7 +179,7 @@ poisoning happens before the hash. Each milestone adds its own
 - **Model integrity.** A signed manifest for published and deployed models,
   verified at load, and research into a serialization that cannot execute code
   on load (the models are joblib files today). Builds on the `models-*` release
-  assets and the promotion gate. Started: released models are signed (1.16.0),
+  assets and the promotion gate. Started: released models are signed (1.15.0),
   and every promoted model records a SHA-256 that Stage 2 checks at load (see
   [security.md](security.md)), and a `models.manifest.json` covers the
   deployed set, checked at load and by `verify_models.sh --manifest`. Still to
@@ -309,7 +309,7 @@ poisoning happens before the hash. Each milestone adds its own
 
   The hyperparameter cache was validated for all three scripts in the
   simulated lab environment: a second run reused the cached value and was
-  promoted. Released as 1.13.0 and deployed to the sensor VM, where
+  promoted. Released as 1.12.0 and deployed to the sensor VM, where
   `scripts/validate_model_lifecycle.sh` passed 16 of 16 checks.
   No new hardware needed, so it can be built ahead of V12.
 - **V19, out-of-band mirror-port deployment.** A second deployment mode:

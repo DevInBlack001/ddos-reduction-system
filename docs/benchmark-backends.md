@@ -915,12 +915,12 @@ and Normal traffic with TTL diversity (`baseline_ttl`), the first run's uses the
 positive that the retrain did not introduce. The cause is not yet established
 (see [Known Gaps](known-gaps.md)).
 
-### 20 Dec 2026: release 1.14.0 with retrained models
+### 20 Dec 2026: release 1.13.0 with retrained models
 
 Session `session_20261220T104036Z`, kernel then libpcap backend, one run
 each, with the same phases, generators and calibration as the 19 Dec session.
 The difference is the models: the gateway's three models were retrained on the
-lab training set (120,975 rows, 771 sessions) before this run, using the 1.14.0
+lab training set (120,975 rows, 771 sessions) before this run, using the 1.13.0
 capped evaluation at depth 10, 7 leaf nodes and contamination 0.1. The 19 Dec
 session ran the gateway's earlier models, dated 15 Dec. Both runs finished
 cleanly and the rollback restored `tuning.env` unchanged. There was no pcap
@@ -928,7 +928,7 @@ recording this time.
 
 The retrain scored the RandomForest at 0.888 and the second model at 0.886 on
 a 100 session sample. The RandomForest figure is under the 0.90 gate floor and
-passed only through the sample margin added in 1.14.0.
+passed only through the sample margin added in 1.13.0.
 
 Calibration:
 
@@ -974,14 +974,14 @@ Each backend has one run, so the differences between the sessions and between
 the backends are not established beyond this lab setup, and flood rates differ
 between runs because the generator does not repeat exactly.
 
-### 19 Dec 2026: release 1.13.0 on the gateway, with pcap recording
+### 19 Dec 2026: release 1.12.0 on the gateway, with pcap recording
 
-This session ran the 1.13.0 code with the gateway's earlier models (dated 15
+This session ran the 1.12.0 code with the gateway's earlier models (dated 15
 Dec, before the model registry existed), so it is not a post-retrain run. The
 20 Dec session above is.
 
 Session `session_20261219T210704Z`, kernel then libpcap backend, one run
-each, on 1.13.0 freshly deployed to the gateway VM. Every phase ran for both
+each, on 1.12.0 freshly deployed to the gateway VM. Every phase ran for both
 backends: the seven base phases, then the six attack variants (`mixed`,
 `shapeb`, `syn_flood`, `mp_flood`, `single_mp`, `overlap`) each alone and
 with Normal traffic added. Both runs finished without error and the
@@ -1092,7 +1092,7 @@ the 19 Sep and 20 Sep sessions below describe), and the two combined-attack
 phases (`flashcrowd_attacker`, `all_three`) stay quiet on verdict while
 still enforcing via rate limit, the same hysteresis-gated pattern. This
 run used the same phase set the 25 Sep session reached 17 of 17 verdict
-agreement on (see `CHANGELOG.md`'s 1.9.0 entry and the Live Benchmark
+agreement on (see `CHANGELOG.md`'s 1.8.0 entry and the Live Benchmark
 artifact; that session's own write-up never landed in this doc). Read
 this 15 Dec figure as the current benchmark for detection agreement too,
 not just for the gateway-matters question this session was run to
