@@ -180,8 +180,8 @@ in a test.
 
 Interfaces are `eth0`, `eth1`, and `br0`.
 
-**Name tests as sentences** describing the behaviour, not the function under
-test. `test_a_whitelisted_ip_is_never_blocked`, not `test_block_ip_2`.
+**Name tests as sentences** describing the behaviour.
+`test_a_whitelisted_ip_is_never_blocked` is the model.
 
 ## Running It By Hand
 

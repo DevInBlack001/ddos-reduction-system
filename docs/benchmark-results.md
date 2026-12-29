@@ -23,7 +23,7 @@ runner. The numbers are only meaningful relative to this specific machine.
 A 4 vCPU, 3.8 GiB VM is a modest machine by design: FLOD's stated job is
 running on the gateway alongside the traffic it inspects, not on
 dedicated training hardware. The performance numbers below describe what
-that machine can do, not a best case.
+that machine can do.
 
 ## Dataset
 

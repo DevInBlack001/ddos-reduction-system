@@ -23,7 +23,7 @@ Soft rate-limits (Tier 3) don't alert on their own. A source already
 alerted stays suppressed for the configured block duration, so a
 sustained attack doesn't spam every enabled channel. A playbook's
 `notify` stage (`docs/playbooks.md`) is a second, separately timed
-alert on top of this baseline one, not a replacement for it.
+alert on top of this baseline one.
 
 ## Discord
 

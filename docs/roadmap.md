@@ -151,8 +151,8 @@ or needs hardware the lab does not have; the gaps tied to a milestone (V16) wait
 ## Planned
 
 V12 through V17 below are ordered by difficulty, easiest first; the number
-is a build-order estimate, not a ranking of importance. V18 and V19 sit
-last, not because they are the hardest, but because neither has a path to
+is a build-order estimate. V18 and V19 sit
+last because neither has a path to
 validate against yet: V18 needs a second gateway to test federation with,
 V19 needs mirror/SPAN-capable hardware.
 

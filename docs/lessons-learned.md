@@ -1,7 +1,7 @@
 # Lessons Learned
 
 A record of real bugs found during development, kept because most of them
-generalize past this specific project. Grouped by shape, not by date. Every
+generalize past this specific project. Grouped by shape. Every
 entry here ends in a fix or a rule adopted afterward. What is still open is
 in [Known Gaps](known-gaps.md).
 
@@ -103,7 +103,7 @@ turned out to be wrong for their traffic, without needing a rebuild.
 
 Three occurrences of the identical mistake is a pattern worth naming on its
 own: "should this be configurable" is a question worth asking by default
-for any threshold, not just once it's caused a visible problem.
+for any threshold, before it has caused a visible problem.
 
 ## Trusting a metric without checking what it measures
 

@@ -29,8 +29,8 @@ What a playbook adds that the tiers alone cannot do:
   of waiting for an operator to pull one later from the Incident
   Response page.
 
-A playbook belongs to an operator, not to this codebase: it is
-configured data, not code, and different deployments are expected to
+A playbook belongs to an operator: it is
+configured data, and different deployments are expected to
 want different sequences.
 
 **Non-goals**, deliberately out of scope: branching (stages are a
