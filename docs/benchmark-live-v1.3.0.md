@@ -31,7 +31,7 @@ combination, then all three together. Session ran 06:53:33 to 07:27:37
 UTC, roughly 34 minutes, warm-up included.
 
 | Phase | Stage 1 flags | DDoS verdicts | Enforcement actions | Result |
-|---|---:|---:|---:|---|
+|-|-:|-:|-:|-|
 | Normal | 0 | 0 | 0 | Clean |
 | Flash Crowd | 2,313 | 0 | 0 | 0.0% false positive |
 | Attacker | 2,220 | 115 | 2,459 | Mitigated |
@@ -157,7 +157,7 @@ the learned baseline, so this run started from a freshly relearned,
 less mature baseline than the seven-phase run above had.
 
 | Phase | Stage 1 flags | DDoS verdicts | Enforcement actions | Result |
-|---|---:|---:|---:|---|
+|-|-:|-:|-:|-|
 | Normal (shape B) | 0 | 0 | 0 | Clean |
 | Flash Crowd (unchanged) | 2,065 | 2 | 92 | ~0.1% escalated, not 0% |
 | Attacker (shape B) | 1,983 | 0 | 2,147 | Mitigation held |
@@ -195,7 +195,7 @@ against an independent sum of the raw log.
 with `python3 scripts/analyze_live_benchmark.py <output-dir>`:
 
 | Service | Avg CPU (whole session) | Peak RSS | Restarts |
-|---|---:|---:|---:|
+|-|-:|-:|-:|
 | Stage 1 | ~2.3% | 7.2 MB | 0 |
 | Stage 2 | ~28% | 306.4 MB | 0 |
 
@@ -216,7 +216,7 @@ against (17:10 to 17:28 UTC, "run 4"), and the first rerun (14:14 to 14:32,
 "run 1") was checked before its files were overwritten.
 
 | Phase | Run 1 flags / verdicts | Run 4 flags / verdicts |
-|---|---:|---:|
+|-|-:|-:|
 | Normal | 0 / 0 | 0 / 0 |
 | Flash Crowd | 0 / 0 | 0 / 0 |
 | Attacker | 1,689 / 28 | 1,670 / 600 |

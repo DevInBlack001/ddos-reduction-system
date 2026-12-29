@@ -20,8 +20,6 @@
 - Every commit message ends without a trailer of any kind (no `Co-Authored-By`, no `Claude-Session`), per this project's standing preference.
 - Run `cd stage2 && python3 -m pytest tests/ -x -q` (from a venv with the project's dependencies, see `stage2/requirements.txt`) after each Python test-bearing task. If pytest is unavailable in this environment, note that explicitly rather than claiming a run that did not happen.
 
----
-
 ## Task 1: Config constants for the new capture files and the second model
 
 **Files:**
@@ -110,8 +108,6 @@ Expected: PASS, every prior test still passing.
 git add stage2/config.py stage2/tests/test_config.py
 git commit -m "feat: add config paths for V8's cold-start capture, staging, and second model"
 ```
-
----
 
 ## Task 2: Share the CSV-append helper and add the cold-start row writer
 
@@ -266,8 +262,6 @@ git add stage2/ipc_receiver.py stage2/tests/test_ipc_receiver.py
 git commit -m "refactor: share the capture CSV append helper, add the cold-start row writer"
 ```
 
----
-
 ## Task 3: Capture cold-start windows in the receive loop
 
 **Files:**
@@ -346,8 +340,6 @@ Expected: PASS, every test in the file.
 git add stage2/ipc_receiver.py stage2/tests/test_ipc_receiver.py
 git commit -m "feat: capture cold-start windows for later confidence-gated labeling"
 ```
-
----
 
 ## Task 4: The second model's training script
 
@@ -633,8 +625,6 @@ git add stage2/train_second_model.py
 git commit -m "feat: add train_second_model.py, V8's independent second opinion"
 ```
 
----
-
 ## Task 5: Extend `scripts/train.sh` to train the second model
 
 **Files:**
@@ -747,8 +737,6 @@ Expected: runs `train_second_model.py` against the synthetic CSV (from a checkou
 git add scripts/train.sh
 git commit -m "feat: teach scripts/train.sh to train the second model"
 ```
-
----
 
 ## Task 6: The labeling job's decision logic
 
@@ -1168,8 +1156,6 @@ git add stage2/auto_label.py stage2/tests/test_auto_label.py
 git commit -m "feat: add auto_label.py, V8's confidence-gated labeling job"
 ```
 
----
-
 ## Task 7: Systemd timer for the labeling job
 
 **Files:**
@@ -1270,8 +1256,6 @@ Expected: real unit file content with `$STAGE2_INSTALL_DIR`, `$STAGE2_STATE_DIR`
 git add scripts/install.sh scripts/update.sh
 git commit -m "feat: add a systemd timer for the confidence-gated labeling job"
 ```
-
----
 
 ## Final Verification
 

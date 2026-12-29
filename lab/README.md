@@ -1,7 +1,7 @@
 # Lab automation
 
 Capture campaigns, datasets, and configuration for the simulated lab
-environment: four VMs (gateway, attacker, crowd, victim) and a second victim on
+environment: a gateway, an attacker, a crowd host, a victim and a second victim on
 the networks described below, driven from the hypervisor. Each session restarts the sensor,
 runs a generator from `traffic-gen/` on the attacker or crowd host, switches
 the training label at the right moments, and copies back a labelled CSV.

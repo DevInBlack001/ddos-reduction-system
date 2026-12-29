@@ -30,8 +30,6 @@
 - A CSV with a malformed row, an enormous field or a thousand columns: the results view shows what it can and reports the skipped rows.
 - Cancel pressed during a job whose script spawned children: the whole process group ends.
 
----
-
 ### Task 1: App skeleton, token auth and `lab.conf` parsing
 
 **Files:**
