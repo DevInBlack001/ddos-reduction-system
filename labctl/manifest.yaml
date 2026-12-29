@@ -160,7 +160,7 @@ entries:
     group: benchmark
     kind: script
     command: scripts/benchmark_live.sh
-    description: Drives the seven phase set against each capture backend and collects the session.
+    description: Drives the seven phase set, the attack sweep and the coverage sweep (every traffic type the capture campaigns generate) against each capture backend and collects the session. Reports each interface that ran above its own normal.
     needs: [gateway, attacker, crowd, victim]
     dangerous: true
     params:

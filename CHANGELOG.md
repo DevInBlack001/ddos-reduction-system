@@ -6,6 +6,21 @@ Notable changes to the FLOD System, starting from this file's introduction at
 in this repository's own contribution conventions: a patch bump is a fix, a
 minor bump adds a feature, milestones are numbered separately from tags.
 
+## 2.9.0, 2026-12-29
+
+### Added
+
+- Benchmark coverage sweep. With `COVERAGE_SECS` above 0, `scripts/benchmark_live.sh` runs
+  every Normal and Flash Crowd type the capture campaigns generate (four Normal profiles,
+  plain NAT, dense NAT and wide surge crowds, each crowd alone and with Normal traffic) as
+  its own phase on both backends, and eight more campaign attack types join the attack
+  sweep (low and slow, pulse, protocol shift, fixed port, fingerprint chaos, concentrated
+  flood, concentrated low rate, slowloris). The report counts the coverage phases that drew
+  a DDoS verdict, each of which is a false positive.
+- The benchmark report lists every ingress interface the sensor reported above its own
+  normal in each phase.
+- Lab Control, documentation, wiki and explainer describe the coverage sweep.
+
 ## 2.8.2, 2026-12-29
 
 ### Fixed

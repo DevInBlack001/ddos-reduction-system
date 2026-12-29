@@ -552,6 +552,44 @@ class LimitRunTests(unittest.TestCase):
         self.assertEqual(small["first_loss_phase"], "limit_small_max")
 
 
+class InterfaceAboveNormalTests(unittest.TestCase):
+    def events(self, *lines):
+        return [("2026-12-29 10:00:00", line) for line in lines]
+
+    def test_each_crossing_is_counted_for_its_interface(self):
+        events = self.events(
+            "Interface eth0 is carrying 900.0 pps, above its own boundary of 300.0 pps (mean 100.0)",
+            "Interface eth0 is back within its own boundary",
+            "Interface eth0 is carrying 950.0 pps, above its own boundary of 300.0 pps (mean 100.0)",
+            "Interface eth1 is carrying 800.0 pps, above its own boundary of 250.0 pps (mean 90.0)",
+        )
+        self.assertEqual(bench.interface_above_counts(events), {"eth0": 2, "eth1": 1})
+
+    def test_a_log_without_crossings_gives_an_empty_count(self):
+        events = self.events("Interface readings: eth0 ingress 10.0 pps")
+        self.assertEqual(bench.interface_above_counts(events), {})
+
+
+class CoveragePhaseTests(unittest.TestCase):
+    def test_coverage_phases_are_known_legitimate_phases(self):
+        for name in ("covnormal_mix_sparse", "covcrowd_wide_surge", "covmixed_nat_crowd"):
+            known, is_attack, fresh, attack_type = bench.phase_info(name)
+            self.assertTrue(known, name)
+            self.assertFalse(is_attack, name)
+            self.assertIsNone(attack_type, name)
+
+    def test_coverage_phases_group_by_traffic_kind_in_order_seen(self):
+        phases = ["normal", "covnormal_mix_sparse", "covcrowd_nat_crowd", "covmixed_nat_crowd",
+                  "covnormal_mix_bursty"]
+        groups = bench.coverage_types(phases)
+        self.assertEqual(groups[0][2], ["mix_sparse", "mix_bursty"])
+        self.assertEqual(groups[1][2], ["nat_crowd"])
+        self.assertEqual(groups[2][2], ["nat_crowd"])
+
+    def test_a_run_without_coverage_phases_has_no_groups(self):
+        self.assertEqual(bench.coverage_types(["normal", "attacker"]), [])
+
+
 if __name__ == "__main__":
     unittest.main()
 

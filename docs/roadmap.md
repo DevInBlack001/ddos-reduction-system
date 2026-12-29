@@ -256,12 +256,13 @@ poisoning happens before the hash. Each milestone adds its own
   (per interface baselines and anomaly flags) shipped in 2.8.1 after the
   cross-interface isolation run showed merged detection holds but could not say
   which interface carried an attack.
-- **Benchmark coverage mode, planned for the release after 2.8.1 (a feature, so 2.9.0).** Extends
+- **Benchmark coverage mode, released as 2.9.0.** Extends
   `scripts/benchmark_live.sh` so one session covers every scenario the capture
   campaigns generate (the spoof modes, TTL diverse crowds, wide crowd surges, mixed
   Normal plus Flash Crowd and the attack variants), each as its own short phase
   on both capture backends, with the benchmark's own measurements: verdicts,
-  enforcement, latency, loss and client availability. The campaigns keep their job of
+  enforcement, latency, loss and client availability, plus the interfaces that ran
+  above their own normal. The campaigns keep their job of
   capturing labelled training data.
 - **V16, connection and flow state pressure detection.** Tracks flow state
   and duration to catch low-rate, distributed connection/flow exhaustion

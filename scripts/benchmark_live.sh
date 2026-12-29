@@ -104,6 +104,7 @@ source "$CONFIG"
 : "${BASELINE_DIR:=/var/lib/ddos_stage1}"
 : "${REMOTE_DIR:=/root/.flod_benchmark}"
 : "${ATTACK_SWEEP_SECS:=0}"
+: "${COVERAGE_SECS:=0}"
 : "${TYPE_GAP_SECS:=30}"
 : "${TTL_REPEATS:=0}"
 : "${TTL_REPEAT_SECS:=150}"
@@ -203,7 +204,7 @@ validate_config() {
     check_value PATH_SHIFT_SECS "$PATH_SHIFT_SECS" '^[0-9]{1,6}$'
     check_value PATH_SHIFT_NETEM "$PATH_SHIFT_NETEM" '^[a-z0-9 .%]{1,80}$'
     check_value PATH_SHIFT_IFACE "$PATH_SHIFT_IFACE" '^[a-z0-9]{1,15}$'
-    for name in ATTACK_SWEEP_SECS TYPE_GAP_SECS ATTACK_SOURCES_MIN ATTACK_SOURCES_MAX; do
+    for name in ATTACK_SWEEP_SECS COVERAGE_SECS TYPE_GAP_SECS ATTACK_SOURCES_MIN ATTACK_SOURCES_MAX; do
         check_value "$name" "${!name}" '^[0-9]{1,6}$'
     done
     for name in ATTACK_SOURCE_FILE NORMAL_SOURCE_FILE FLASHCROWD_SOURCE_FILE; do
@@ -936,6 +937,44 @@ run_attack_sweep() {
     done
 }
 
+# One phase per legitimate traffic type the capture campaigns generate, so the
+# benchmark covers the same scenarios: every Normal type alone (covnormal_<type>),
+# and every Flash Crowd type alone (covcrowd_<type>) and with Normal traffic added
+# (covmixed_<type>). Every verdict in these phases is a false positive. Between
+# types all traffic stops, enforcement is emptied and Stage 2 restarts.
+coverage_gap() {
+    stop_all_generators
+    mark_phase "gap_$1"
+    $GW_SSH "$HELPER_REMOTE reset-enforcement $STAGE2_UNIT $BLOCKLIST_SET $RATELIMIT_SET" >/dev/null 2>&1
+    sleep "$TYPE_GAP_SECS"
+}
+
+run_coverage_sweep() {
+    local t
+    for t in $(get_var NORMAL_COVERAGE_VARIANTS ""); do
+        log "--- Coverage sweep, Normal type: $t ---"
+        coverage_gap "covnormal_$t"
+        FORCE_NORMAL_VARIANT="$t"
+        goto_phase "covnormal_$t" 1 0 0
+        log "Observing Normal type $t for ${COVERAGE_SECS}s..."
+        sleep "$COVERAGE_SECS"
+        FORCE_NORMAL_VARIANT=""
+    done
+    for t in $(get_var FLASHCROWD_COVERAGE_VARIANTS ""); do
+        log "--- Coverage sweep, Flash Crowd type: $t ---"
+        coverage_gap "covcrowd_$t"
+        FORCE_FLASHCROWD_VARIANT="$t"
+        goto_phase "covcrowd_$t" 0 1 0
+        log "Observing Flash Crowd type $t alone for ${COVERAGE_SECS}s..."
+        sleep "$COVERAGE_SECS"
+        goto_phase "covmixed_$t" 1 1 0
+        log "Observing Flash Crowd type $t with Normal traffic for ${COVERAGE_SECS}s..."
+        sleep "$COVERAGE_SECS"
+        FORCE_FLASHCROWD_VARIANT=""
+    done
+    stop_all_generators
+}
+
 # wait_for_warmup <journal since>: waits until Stage 1 reports a finished
 # warm-up or a restored baseline since the given time. Sets WARM_OK and
 # WARM_SECS.
@@ -1120,6 +1159,7 @@ run_session() {
         echo "flashcrowd_variants=$(get_var FLASHCROWD_VARIANTS default)"
         echo "attack_variants=$(get_var ATTACK_VARIANTS default)"
         echo "attack_sweep_secs=$ATTACK_SWEEP_SECS"
+        echo "coverage_secs=$COVERAGE_SECS"
         echo "ttl_repeats=$TTL_REPEATS"
         echo "path_shift_secs=$PATH_SHIFT_SECS"
         echo "path_shift_netem=$PATH_SHIFT_NETEM"
@@ -1170,6 +1210,10 @@ run_session() {
 
     if [ "$ATTACK_SWEEP_SECS" -gt 0 ] && [ -n "$(get_var ATTACK_SWEEP_VARIANTS "$(get_var ATTACK_VARIANTS)")" ]; then
         run_attack_sweep
+    fi
+
+    if [ "$COVERAGE_SECS" -gt 0 ]; then
+        run_coverage_sweep
     fi
 
     if [ "$TTL_REPEATS" -gt 0 ]; then

@@ -45,6 +45,7 @@ ATTACK_PHASES = ("attacker", "normal_attacker", "flashcrowd_attacker", "all_thre
 # already running from the previous phase.
 FRESH_ATTACK_PHASES = ("attacker", "normal_attacker")
 SWEEP_RE = re.compile(r"^(attacker|normal_attacker)_([a-z0-9_]{1,20})$")
+COVERAGE_RE = re.compile(r"^(covnormal|covcrowd|covmixed)_([a-z0-9_]{1,20})$")
 LIMIT_RE = re.compile(r"^limit_([a-z0-9]{1,10})_(\d{1,9}|max)$")
 # Defaults for what counts as loss-free in a limit step. Starting points, set
 # with --zero-loss-capture-pct and --zero-loss-probe-pct.
@@ -77,6 +78,8 @@ def phase_info(name):
     if name in PHASE_ORDER:
         return True, name in ATTACK_PHASES, name in FRESH_ATTACK_PHASES, None
     if re.match(r"^ttlcrowd_\d{1,3}$", name):
+        return True, False, False, None
+    if COVERAGE_RE.match(name):
         return True, False, False, None
     if name == "pathshift_normal_flashcrowd":
         return True, False, False, None
@@ -181,6 +184,17 @@ KERNEL_STATUS_RE = re.compile(
 
 INTERFACE_READINGS_RE = re.compile(r"Interface readings: (.*)")
 INTERFACE_ITEM_RE = re.compile(r"(\S+) (ingress|egress) ([0-9.]+) pps")
+INTERFACE_ABOVE_RE = re.compile(r"Interface (\S+) is carrying [0-9.]+ pps, above its own boundary")
+
+
+def interface_above_counts(stage1_events):
+    """Interface name -> times the sensor reported it above its own boundary."""
+    counts = {}
+    for _, line in stage1_events:
+        m = INTERFACE_ABOVE_RE.search(line)
+        if m:
+            counts[m.group(1)] = counts.get(m.group(1), 0) + 1
+    return counts
 
 
 def interface_reading_metrics(stage1_events):
@@ -224,6 +238,15 @@ def print_interface_readings(result):
             for iface, v in readings["interfaces"].items())
         print(f"  {name}: {parts} (total {fmt(readings['total_median_pps'], ',.1f')} pps, "
               f"{readings['samples']} readings)")
+    print()
+    above = [(name, m["interface_above"]) for name, m in result["phases"].items()
+             if m.get("interface_above")]
+    print("--- Interfaces above their own normal ---")
+    if not above:
+        print("  No ingress interface crossed its own boundary in any phase.")
+    for name, counts in above:
+        parts = ", ".join(f"{iface} {n} time{'s' if n != 1 else ''}" for iface, n in sorted(counts.items()))
+        print(f"  {name}: {parts}")
     print()
 
 
@@ -1014,6 +1037,9 @@ def analyze_run(run_dir, capture_pct=ZERO_LOSS_CAPTURE_PCT, probe_pct=ZERO_LOSS_
         readings = interface_reading_metrics(s1)
         if readings:
             m["interface_readings"] = readings
+        above = interface_above_counts(s1)
+        m["interface_above"] = above
+        m["interface_above_events"] = sum(above.values())
         if probe_samples:
             m["probe"] = probe_metrics(probe_samples, start_ts, end_ts, probe_offset)
         phases[name] = m
@@ -1471,6 +1497,7 @@ def print_comparison(results):
     print_limits_comparison(by_mode, modes)
     print_calibration_comparison(by_mode, modes)
     print_attack_types(by_mode, modes, phases)
+    print_coverage(by_mode, modes, phases)
     print_agreement(by_mode, modes, phases)
     print_run_to_run(by_mode, phases)
     print_switching(results, by_mode)
@@ -1562,6 +1589,56 @@ def print_attack_types(by_mode, modes, phases):
             if all(v is None for v in values):
                 continue
             print(f"    {label:<42}" + "".join(f"{fmt(v, spec):>14}" for v in values))
+    print()
+
+
+COVERAGE_LABELS = (
+    ("covnormal_", "Normal alone"),
+    ("covcrowd_", "Flash Crowd alone"),
+    ("covmixed_", "Flash Crowd with Normal"),
+)
+
+
+def coverage_types(phases):
+    """Coverage phase names grouped as (prefix, label, [type, ...])."""
+    groups = []
+    for prefix, label in COVERAGE_LABELS:
+        found = []
+        for phase in phases:
+            m = COVERAGE_RE.match(phase)
+            if m and phase.startswith(prefix) and m.group(2) not in found:
+                found.append(m.group(2))
+        if found:
+            groups.append((prefix, label, found))
+    return groups
+
+
+def print_coverage(by_mode, modes, phases):
+    """DDoS verdicts in the legitimate traffic phases of the coverage sweep.
+
+    Every phase here carries Normal or Flash Crowd traffic only, so each
+    verdict is a false positive.
+    """
+    groups = coverage_types(phases)
+    if not groups:
+        return
+    print("--- Coverage sweep: legitimate traffic types ---")
+    print("  Each phase carries Normal or Flash Crowd traffic only, so every DDoS verdict is a false positive.")
+    header = "".join(f"{m:>14}" for m in modes)
+    totals = {m: [0, 0] for m in modes}
+    for prefix, label, types in groups:
+        print(f"  {label}")
+        print(f"    {'':<30}{header}")
+        for t in types:
+            values = [mean_over_runs(by_mode[m], prefix + t, lambda x: float(x["class2_verdicts"])) for m in modes]
+            print(f"    {t:<30}" + "".join(f"{fmt(v, ',.1f'):>14}" for v in values))
+            for m, v in zip(modes, values):
+                if v is not None:
+                    totals[m][0] += 1
+                    totals[m][1] += 1 if v > 0 else 0
+    for m in modes:
+        seen, flagged = totals[m]
+        print(f"  {m}: {flagged} of {seen} coverage phases produced a DDoS verdict")
     print()
 
 

@@ -191,6 +191,18 @@ used for reports only: the incident report's System performance, Receive loss an
 Capture interfaces sections give their averages and peaks over the report's time
 window. Detection and enforcement do not read them.
 
+## Testing Against Every Kind Of Traffic
+
+The lab's capture campaigns generate many kinds of ordinary and hostile traffic: four
+styles of everyday browsing, three kinds of sudden crowds (people behind a few shared
+addresses, a dense crowd, a surge spread over the whole address pool), and a dozen
+attacks that differ in how many senders they use, how fast they go, whether they come
+in bursts, and how they dress their packets. The live benchmark runs every one of them,
+each for a short stretch, on both capture backends. A stretch of ordinary traffic that
+draws a verdict of attack counts as a false alarm, and the report counts them. The
+report also lists any network interface that carried more than its own usual amount in
+a stretch, which shows through which door the traffic came.
+
 ## Measurements That Do Not Depend On The Sender's Claimed Address
 
 Three further numbers exist specifically to survive the forged sender

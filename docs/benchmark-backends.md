@@ -43,6 +43,8 @@ comparison:
 | `RUNS_PER_MODE` | `1` | Repeats per backend. Two or more adds a run to run spread to the report. |
 | `NORMAL_VARIANTS`, `FLASHCROWD_VARIANTS`, `ATTACK_VARIANTS` | empty | Named variants of each traffic class. See [Traffic variety](#traffic-variety). |
 | `ATTACK_SWEEP_SECS` | `0` | Seconds each attack type runs alone, and again with Normal traffic, after the seven phases. 0 skips the sweep. |
+| `COVERAGE_SECS` | `0` | Seconds each Normal and Flash Crowd coverage phase runs, after the attack sweep. 0 skips the coverage sweep. |
+| `NORMAL_COVERAGE_VARIANTS`, `FLASHCROWD_COVERAGE_VARIANTS` | empty | Normal and Flash Crowd types the coverage sweep runs, each defined as a variant of its class. |
 | `ATTACK_SOURCE_FILE`, `ATTACK_SOURCES_MIN`, `ATTACK_SOURCES_MAX` | empty, `30`, `40` | The run counts the addresses in this file on the attack host and stops outside the range. |
 | `IDLE_INGRESS_MAX_PPS` | `300` | Before anything runs every generator is stopped, and the run refuses to start if the ingress interface (`INGRESS_IFACE`) carries more than this many packets a second. |
 | `CALIBRATE`, `CALIBRATE_WINDOWS`, `CALIBRATE_TIMEOUT_MINS` | `off`, `1000`, `30` | Runs `scripts/calibrate.py` during each run's warm-up stage. `off`, `measure` or `apply`. See [Calibration](#calibration-during-the-warm-up-stage). |
@@ -171,6 +173,33 @@ ipsets, restarts Stage 2 and waits `TYPE_GAP_SECS`, then runs the attack alone
 and then with Normal traffic added. A block lasts an hour, which is why the
 reset comes first: without it, one type's blocks would shorten the next type's
 time to first block.
+
+## Coverage sweep
+
+The capture campaigns generate more traffic types than the seven phases and the
+attack sweep ran. With `COVERAGE_SECS` above 0 the benchmark runs the same
+scenarios, each as its own phase on both backends:
+
+| Phase | Traffic | Types |
+|-|-|-|
+| `covnormal_<type>` | Normal alone | `mix_sparse`, `mix_moderate`, `mix_bursty`, `mix_steady` (the four `normal_mix` profiles) |
+| `covcrowd_<type>` | Flash Crowd alone | `nat_crowd`, `nat_dense`, `wide_surge` |
+| `covmixed_<type>` | Flash Crowd with Normal added | the same three |
+
+The attack types the campaigns generate join the attack sweep through
+`ATTACK_SWEEP_VARIANTS`: `low_slow`, `pulse`, `proto_shift`, `fixed_port`, `fp_chaos`,
+`conc_flood`, `conc_low` and `slowloris`, next to the existing `mp_flood` and the three
+forged source types. The generators are the ones in `traffic-gen/scenarios`, already
+installed on the attack and crowd hosts by the capture campaigns. Every DDoS verdict in
+a coverage phase is a false positive, and the report counts how many coverage phases
+produced one. The set of traffic types lives in the config, so a type added to the
+campaigns is added to the benchmark the same way: a start command, a description and a
+name in the list. A phase name uses at most 20 characters of lowercase letters, digits
+and underscores.
+
+The report also lists every ingress interface the sensor reported above its own normal in
+each phase ("Interfaces above their own normal"). The figure comes from the sensor log
+and matches the Interfaces page and the PDF report.
 
 ## Source addresses and entropy
 

@@ -76,7 +76,7 @@ copies to the lab hosts and starts over SSH. They are not meant to be run by han
 
 | Script | What it does |
 |-|-|
-| `benchmark_live.sh` | The live benchmark, run once per capture backend. Sends Normal, Flash Crowd and attack traffic and records detections, misclassifications, enforcement actions, latency, per interface readings and system load. Configured by `benchmark_live.env`. |
+| `benchmark_live.sh` | The live benchmark, run once per capture backend. Sends Normal, Flash Crowd and attack traffic, including every traffic type the capture campaigns generate, and records detections, misclassifications, enforcement actions, latency, per interface readings and system load. Configured by `benchmark_live.env`. |
 | `benchmark_mode_switch.sh` | On the gateway: switches the sensor's capture backend for one run and restores the original configuration afterwards, timing each step. |
 | `benchmark_system_sampler.sh` | On the gateway: polls CPU time, context switches, memory and interface counters for the FLOD services. |
 | `benchmark_host_sampler.sh` | On any lab host: records host performance counters once per interval from `/proc`, so every device can be compared phase by phase. |
