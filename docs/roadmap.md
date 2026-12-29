@@ -137,7 +137,7 @@ open dependency is blocked until that dependency's row is done.
 
 | # | Stage | What it delivers | Priority | Difficulty | Needs |
 |-|-|-|-|-|-|
-| V15 | Multi interface aggregation | In progress on branch `v15`, see below | - | - | - |
+| V15 | Multi interface aggregation | Released as 2.8.0, see below | - | - | - |
 
 Closed stages: A, B, C, D, E, G, I and M are done. F is skipped (no second lab at a
 different traffic scale). J did not reproduce on 24 Dec (the `attacker` phase drew
@@ -237,7 +237,7 @@ poisoning happens before the hash. Each milestone adds its own
   `ask`, a list), the dashboard card and CLI. Each backend passed its live self
   test on the gateway on 27 Dec 2026, and
   `scripts/validate_firewall_backends.sh` compares them under the same flood
-  (six setups passed on 27 and 28 Dec 2026). Released in 2.10.0.
+  (six setups passed on 27 and 28 Dec 2026). Released in 2.7.0.
 - **V15, multi interface aggregation.** Captures several ingress interfaces
   at once and merges them into one window per protected host, with each
   interface keeping its own reading beside the merged one. Built on branch
@@ -252,12 +252,25 @@ poisoning happens before the hash. Each milestone adds its own
   `scripts/validate_v15_egress.sh` and `scripts/validate_v15_counts.sh`), and the
   full benchmark of 28 Dec ran on two ingress and two egress interfaces on both
   backends. The interface history, the full operations report and per interface loss
-  from the NIC counters are in. Release 2 (per interface anomaly flags) is not built.
-  What remains before the merge: the functionality sweep and the release.
+  from the NIC counters are in. Released in 2.8.0 with Releases 1 and 3. Release 2
+  (per interface anomaly flags) is not built, and the V16 cross-interface
+  isolation experiment decides whether it or per interface baselines are needed.
+- **Benchmark coverage mode, planned for the release after 2.8.1 (a feature, so 2.9.0).** Extends
+  `scripts/benchmark_live.sh` so one session covers every scenario the capture
+  campaigns generate (the spoof modes, TTL diverse crowds, wide crowd surges, mixed
+  Normal plus Flash Crowd and the attack variants), each as its own short phase
+  on both capture backends, with the benchmark's own measurements: verdicts,
+  enforcement, latency, loss and client availability. The campaigns keep their job of
+  capturing labelled training data.
 - **V16, connection and flow state pressure detection.** Tracks flow state
   and duration to catch low-rate, distributed connection/flow exhaustion
   that volume-only features miss. Two parts: capture backend and wire
   format changes, then new traffic generators and retraining. Not started.
+  First experiment for V16: a cross-interface attack-isolation test. Attack one
+  ingress interface while legitimate traffic runs on another, then reverse the
+  arrangement. Measure detection recall, false positives, time to first verdict,
+  enforcement and client availability, to learn whether merged detection holds
+  when the interfaces carry very different traffic.
 - **V17, kernel space inference and enforcement.** Compiles the trained
   model into an eBPF program so classification and the drop both happen at
   XDP, with the user space classifier kept as an automatic fallback.

@@ -20,11 +20,96 @@ use std::time::{Duration, Instant};
 pub const REPORT_MAGIC: [u8; 4] = *b"FLOU";
 
 /// Version of the report layout. Raise it with any change to the record.
-pub const REPORT_VERSION: u16 = 1;
+pub const REPORT_VERSION: u16 = 2;
 
-/// Bytes in one interface record: name, direction, packets, rate, loss.
-/// Python format: `<16sB7xQdd`.
-pub const RECORD_BYTES: usize = 48;
+/// Bytes in one interface record: name, direction, flags, packets, rate, loss,
+/// baseline mean and baseline boundary. Python format: `<16sBB6xQdddd`.
+pub const RECORD_BYTES: usize = 64;
+
+/// Flag bits of a record. Set when the interface's rate is above its own
+/// boundary, and when its baseline has finished learning.
+pub const FLAG_UNUSUAL: u8 = 0b01;
+pub const FLAG_BASELINE_READY: u8 = 0b10;
+
+/// Settings for the per interface baseline. Starting points, not proven values.
+#[derive(Debug, Clone, Copy)]
+pub struct WatchConfig {
+    /// Boundary is the mean plus this many standard deviations.
+    pub k: f64,
+    /// Readings (about one a second) before an interface can be called unusual.
+    pub warmup_readings: u32,
+    /// Floors for the standard deviation, as in the merged rate: pps and share of the mean.
+    pub sigma_floor: f64,
+    pub sigma_floor_ratio: f64,
+    /// Consecutive unusual readings after which the traffic is accepted as the new normal.
+    pub freeze_escape: u32,
+}
+
+impl Default for WatchConfig {
+    fn default() -> Self {
+        Self { k: 4.0, warmup_readings: 120, sigma_floor: 50.0, sigma_floor_ratio: 0.24, freeze_escape: 400 }
+    }
+}
+
+/// One ingress interface's own rate baseline.
+struct Watch {
+    rate: crate::welford::WelfordAccumulator,
+    readings: u32,
+    unusual_run: u32,
+}
+
+impl Watch {
+    fn new() -> Self {
+        Self { rate: crate::welford::WelfordAccumulator::default(), readings: 0, unusual_run: 0 }
+    }
+
+    fn export(&self) -> crate::persistence::PersistedInterface {
+        crate::persistence::PersistedInterface {
+            n: self.rate.n,
+            mean: self.rate.mean,
+            m2: self.rate.m2,
+            readings: self.readings,
+        }
+    }
+
+    fn restore(&mut self, saved: &crate::persistence::PersistedInterface) {
+        if saved.mean.is_finite() && saved.m2.is_finite() && saved.mean >= 0.0 && saved.m2 >= 0.0 {
+            self.rate.n = saved.n;
+            self.rate.mean = saved.mean;
+            self.rate.m2 = saved.m2;
+            self.readings = saved.readings;
+        }
+    }
+
+    /// Judge one reading against the baseline, then learn from it unless it was unusual.
+    /// Returns (flags, mean, boundary).
+    fn judge(&mut self, rate: f64, cfg: &WatchConfig) -> (u8, f64, f64) {
+        let sigma = self
+            .rate
+            .std_dev()
+            .max(cfg.sigma_floor_ratio * self.rate.mean)
+            .max(cfg.sigma_floor);
+        let mean = self.rate.mean;
+        let boundary = mean + cfg.k * sigma;
+        let ready = self.readings >= cfg.warmup_readings;
+        let unusual = ready && rate > boundary;
+        if !unusual || self.unusual_run >= cfg.freeze_escape {
+            self.rate.update(rate);
+            self.unusual_run = 0;
+        } else {
+            self.unusual_run += 1;
+        }
+        self.readings = self.readings.saturating_add(1);
+        let mut flags = 0;
+        if unusual {
+            flags |= FLAG_UNUSUAL;
+        }
+        if ready {
+            flags |= FLAG_BASELINE_READY;
+        }
+        (flags, mean, boundary)
+    }
+}
 
 /// Longest interface name sent. Linux names are at most 15 characters.
 pub const NAME_BYTES: usize = 16;
@@ -81,6 +166,11 @@ pub struct InterfaceReading {
     pub packets: u64,
     pub rate: f64,
     pub loss: f64,
+    /// FLAG_UNUSUAL and FLAG_BASELINE_READY bits. Egress interfaces carry none.
+    pub flags: u8,
+    /// The interface's own mean rate, and the rate above which it is unusual.
+    pub baseline_mean: f64,
+    pub baseline_boundary: f64,
 }
 
 /// The NIC's own counters for an interface, as (packets, dropped): transmit
@@ -160,13 +250,22 @@ pub struct InterfaceTracker {
     previous_nic: Vec<Option<(u64, u64)>>,
     previous_xdp_drops: u64,
     last: Instant,
+    watch_cfg: WatchConfig,
+    /// One baseline per ingress interface, None for an egress interface.
+    watches: Vec<Option<Watch>>,
 }
 
 impl InterfaceTracker {
+    #[cfg(test)]
     pub fn new(stats: Vec<Arc<InterfaceStats>>) -> Self {
+        Self::with_watch(stats, WatchConfig::default())
+    }
+
+    pub fn with_watch(stats: Vec<Arc<InterfaceStats>>, watch_cfg: WatchConfig) -> Self {
         let previous = stats.iter().map(|s| (s.packets(), s.loss.snapshot())).collect();
         let previous_nic = stats.iter().map(|s| Self::nic_source(s).then(|| read_nic(&s.name, s.direction)).flatten()).collect();
-        Self { stats, previous, previous_nic, previous_xdp_drops: xdp_drops(), last: Instant::now() }
+        let watches = stats.iter().map(|s| (s.direction == Direction::Ingress).then(Watch::new)).collect();
+        Self { stats, previous, previous_nic, previous_xdp_drops: xdp_drops(), last: Instant::now(), watch_cfg, watches }
     }
 
     /// Whether this interface's loss comes from the NIC's own counters, which
@@ -177,6 +276,24 @@ impl InterfaceTracker {
 
     pub fn is_empty(&self) -> bool {
         self.stats.is_empty()
+    }
+
+    /// The ingress interfaces' baselines, keyed by name, for saving.
+    pub fn export_watches(&self) -> std::collections::HashMap<String, crate::persistence::PersistedInterface> {
+        self.stats
+            .iter()
+            .zip(self.watches.iter())
+            .filter_map(|(s, w)| Some((s.name.clone(), w.as_ref()?.export())))
+            .collect()
+    }
+
+    /// Start from saved baselines for the interfaces that have one.
+    pub fn restore_watches(&mut self, saved: &std::collections::HashMap<String, crate::persistence::PersistedInterface>) {
+        for (s, w) in self.stats.iter().zip(self.watches.iter_mut()) {
+            if let (Some(watch), Some(p)) = (w.as_mut(), saved.get(&s.name)) {
+                watch.restore(p);
+            }
+        }
     }
 
     pub fn due(&self) -> bool {
@@ -228,12 +345,19 @@ impl InterfaceTracker {
                 LOSS_UNKNOWN
             };
             self.previous[i] = (packets, loss_now);
+            let (flags, baseline_mean, baseline_boundary) = match self.watches[i].as_mut() {
+                Some(watch) => watch.judge(rate, &self.watch_cfg),
+                None => (0, 0.0, 0.0),
+            };
             out.push(InterfaceReading {
                 name: s.name.clone(),
                 direction: s.direction,
                 packets,
                 rate,
                 loss,
+                flags,
+                baseline_mean,
+                baseline_boundary,
             });
         }
         out
@@ -241,7 +365,7 @@ impl InterfaceTracker {
 }
 
 /// Serialise readings as one report frame: the 8 byte header (magic, version,
-/// payload length) then one 48 byte record per interface, little endian.
+/// payload length) then one 64 byte record per interface, little endian.
 pub fn encode_report(readings: &[InterfaceReading]) -> Vec<u8> {
     let payload = readings.len() * RECORD_BYTES;
     let mut frame = Vec::with_capacity(8 + payload);
@@ -258,10 +382,13 @@ pub fn encode_report(readings: &[InterfaceReading]) -> Vec<u8> {
             Direction::Ingress => 0,
             Direction::Egress => 1,
         });
-        frame.extend_from_slice(&[0u8; 7]);
+        frame.push(r.flags);
+        frame.extend_from_slice(&[0u8; 6]);
         frame.extend_from_slice(&r.packets.to_le_bytes());
         frame.extend_from_slice(&r.rate.to_le_bytes());
         frame.extend_from_slice(&r.loss.to_le_bytes());
+        frame.extend_from_slice(&r.baseline_mean.to_le_bytes());
+        frame.extend_from_slice(&r.baseline_boundary.to_le_bytes());
     }
     frame
 }
@@ -290,6 +417,9 @@ mod tests {
             packets: 10,
             rate: 5.0,
             loss: 0.0,
+            flags: 0,
+            baseline_mean: 0.0,
+            baseline_boundary: 0.0,
         }]);
         assert_eq!(&frame[..4], b"FLOU");
         assert_eq!(u16::from_le_bytes([frame[4], frame[5]]), REPORT_VERSION);
@@ -305,14 +435,133 @@ mod tests {
             packets: 123_456,
             rate: 2500.5,
             loss: 0.25,
+            flags: FLAG_UNUSUAL | FLAG_BASELINE_READY,
+            baseline_mean: 100.5,
+            baseline_boundary: 900.25,
         }]);
         let rec = &frame[8..];
         assert_eq!(&rec[..6], b"enp8s0");
         assert!(rec[6..16].iter().all(|b| *b == 0));
         assert_eq!(rec[16], 1);
+        assert_eq!(rec[17], 0b11);
         assert_eq!(u64::from_le_bytes(rec[24..32].try_into().unwrap()), 123_456);
         assert_eq!(f64::from_le_bytes(rec[32..40].try_into().unwrap()), 2500.5);
         assert_eq!(f64::from_le_bytes(rec[40..48].try_into().unwrap()), 0.25);
+        assert_eq!(f64::from_le_bytes(rec[48..56].try_into().unwrap()), 100.5);
+        assert_eq!(f64::from_le_bytes(rec[56..64].try_into().unwrap()), 900.25);
+    }
+
+    fn quick_watch() -> WatchConfig {
+        WatchConfig { k: 4.0, warmup_readings: 20, sigma_floor: 5.0, sigma_floor_ratio: 0.1, freeze_escape: 30 }
+    }
+
+    #[test]
+    fn an_interface_is_not_called_unusual_before_its_baseline_is_ready() {
+        let mut w = Watch::new();
+        let cfg = quick_watch();
+        for _ in 0..cfg.warmup_readings {
+            let (flags, _, _) = w.judge(1000.0, &cfg);
+            assert_eq!(flags, 0);
+        }
+        let (flags, _, _) = w.judge(1000.0, &cfg);
+        assert_eq!(flags, FLAG_BASELINE_READY);
+    }
+
+    #[test]
+    fn a_rate_far_above_the_interfaces_own_baseline_is_flagged() {
+        let mut w = Watch::new();
+        let cfg = quick_watch();
+        for i in 0..40 {
+            w.judge(100.0 + (i % 3) as f64, &cfg);
+        }
+        let (flags, mean, boundary) = w.judge(5000.0, &cfg);
+        assert_eq!(flags, FLAG_UNUSUAL | FLAG_BASELINE_READY);
+        assert!(mean > 90.0 && mean < 120.0);
+        assert!(boundary < 5000.0);
+    }
+
+    #[test]
+    fn an_unusual_reading_does_not_move_the_baseline() {
+        let mut w = Watch::new();
+        let cfg = quick_watch();
+        for _ in 0..40 {
+            w.judge(100.0, &cfg);
+        }
+        let before = w.rate.mean;
+        w.judge(5000.0, &cfg);
+        assert_eq!(w.rate.mean, before);
+    }
+
+    #[test]
+    fn a_lasting_change_is_accepted_as_the_new_normal_after_the_freeze_escape() {
+        let mut w = Watch::new();
+        let cfg = quick_watch();
+        for _ in 0..40 {
+            w.judge(100.0, &cfg);
+        }
+        let mut last = 0;
+        for _ in 0..300 {
+            last = w.judge(5000.0, &cfg).0;
+        }
+        assert_eq!(last & FLAG_UNUSUAL, 0);
+    }
+
+    #[test]
+    fn a_quiet_interface_does_not_hide_a_busy_one() {
+        let busy = InterfaceStats::new("eth0", Direction::Ingress, true);
+        let quiet = InterfaceStats::new("eth1", Direction::Ingress, true);
+        let cfg = quick_watch();
+        let mut tracker = InterfaceTracker::with_watch(vec![busy.clone(), quiet.clone()], cfg);
+        for _ in 0..40 {
+            busy.add_packets(1000);
+            quiet.add_packets(20);
+            std::thread::sleep(Duration::from_millis(2));
+            tracker.read();
+        }
+        quiet.add_packets(500_000);
+        std::thread::sleep(Duration::from_millis(5));
+        let r = tracker.read();
+        assert_eq!(r[0].flags & FLAG_UNUSUAL, 0);
+        assert_eq!(r[1].flags & FLAG_UNUSUAL, FLAG_UNUSUAL);
+    }
+
+    #[test]
+    fn a_restored_baseline_flags_a_surge_straight_after_a_restart() {
+        let busy = InterfaceStats::new("eth0", Direction::Ingress, true);
+        let cfg = quick_watch();
+        let mut first = InterfaceTracker::with_watch(vec![busy.clone()], cfg);
+        for _ in 0..40 {
+            busy.add_packets(100);
+            std::thread::sleep(Duration::from_millis(2));
+            first.read();
+        }
+        let saved = first.export_watches();
+        assert!(saved.contains_key("eth0"));
+
+        let after = InterfaceStats::new("eth0", Direction::Ingress, true);
+        let mut second = InterfaceTracker::with_watch(vec![after.clone()], cfg);
+        second.restore_watches(&saved);
+        after.add_packets(5_000_000);
+        std::thread::sleep(Duration::from_millis(5));
+        let r = second.read();
+        assert_eq!(r[0].flags & FLAG_BASELINE_READY, FLAG_BASELINE_READY);
+        assert_eq!(r[0].flags & FLAG_UNUSUAL, FLAG_UNUSUAL);
+    }
+
+    #[test]
+    fn a_saved_baseline_with_a_bad_number_is_ignored() {
+        let mut w = Watch::new();
+        w.restore(&crate::persistence::PersistedInterface { n: 5, mean: f64::NAN, m2: 1.0, readings: 500 });
+        assert_eq!(w.readings, 0);
+    }
+
+    #[test]
+    fn an_egress_interface_has_no_baseline_flags() {
+        let out = InterfaceStats::new("eth9", Direction::Egress, true);
+        let mut tracker = InterfaceTracker::with_watch(vec![out.clone()], quick_watch());
+        out.add_packets(1_000_000);
+        let r = tracker.read();
+        assert_eq!(r[0].flags, 0);
     }
 
     #[test]
@@ -386,6 +635,9 @@ mod tests {
             packets: 0,
             rate: 0.0,
             loss: 0.0,
+            flags: 0,
+            baseline_mean: 0.0,
+            baseline_boundary: 0.0,
         }]);
         assert_eq!(&frame[8..24], b"a_name_much_long");
     }

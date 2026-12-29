@@ -40,10 +40,12 @@ stopped. Each run is kept under `runs/<time>-<id>/` with `log.txt`,
 entry lists files under `outputs` and they exist in the repository.
 
 The Validate group runs the `scripts/validate_*.sh` checks, each ending in PASS
-or FAIL lines. Three of them cover multi interface capture: `validate_v15_interfaces.sh`
+or FAIL lines. Four of them cover multi interface capture: `validate_v15_interfaces.sh`
 (several ingress interfaces), `validate_v15_counts.sh` (counts and loss against the
-NIC counters) and `validate_v15_egress.sh` (several egress
-interfaces, on the second victim network). All three need the lab set up by
+NIC counters), `validate_v15_egress.sh` (several egress
+interfaces, on the second victim network) and `validate_v15_isolation.sh` (an attack
+on one ingress interface while the other carries legitimate traffic, and the reverse,
+which takes about 20 minutes). All four need the lab set up by
 `scripts/prepare_benchmark_lab.sh`.
 
 ## Machines and backends

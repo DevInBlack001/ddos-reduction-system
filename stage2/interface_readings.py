@@ -49,12 +49,14 @@ def parse_report(payload):
         raise ValueError("the report is not a whole number of records")
     readings = []
     for offset in range(0, len(payload), size):
-        raw_name, direction, packets, rate, loss = struct.unpack(
+        raw_name, direction, flags, packets, rate, loss, base_mean, base_bound = struct.unpack(
             config.READINGS_RECORD_FORMAT, payload[offset:offset + size])
         if direction not in (0, 1):
             raise ValueError(f"unknown direction {direction}")
-        if not (math.isfinite(rate) and math.isfinite(loss)) or rate < 0:
+        if not all(math.isfinite(v) for v in (rate, loss, base_mean, base_bound)) or rate < 0:
             raise ValueError("a rate or loss value is not a usable number")
+        if base_mean < 0 or base_bound < 0:
+            raise ValueError("a baseline value is negative")
         name = _clean_name(raw_name.split(b"\0", 1)[0])
         readings.append({
             "name": name,
@@ -63,6 +65,13 @@ def parse_report(payload):
             "rate": rate,
             # -1.0 means the sensor does not measure loss on this interface.
             "loss": loss if loss >= 0 else None,
+            # The ingress interface's own baseline: whether it is above its
+            # boundary, whether the baseline has finished learning, and the
+            # mean and boundary rates.
+            "unusual": bool(flags & 1),
+            "baseline_ready": bool(flags & 2),
+            "baseline_mean": base_mean,
+            "baseline_boundary": base_bound,
         })
     return readings
 
@@ -124,6 +133,7 @@ def snapshot(now=None):
             "rate": total_rate,
             "packets": total_packets,
             "loss": _merged_loss(side, side_readings, total_rate),
+            "unusual": sum(1 for r in side_readings if r["unusual"]),
         }
     readings.sort(key=lambda r: (r["direction"] != "ingress", r["name"]))
     return {

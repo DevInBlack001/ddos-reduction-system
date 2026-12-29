@@ -193,7 +193,7 @@ described in [detection.md](detection.md). The programs only accumulate:
 | `PORT_HIST` | V7: per host, per source port counts, source port entropy | 262144 | `--max-port-entries` |
 | `TTL_HIST` | V7: per host, per TTL / hop limit counts, TTL variance | 256 per protected host | `--max-protected-hosts` |
 | `FINGERPRINT_HIST` | V7: per host, per TCP SYN fingerprint bucket counts | 64 per protected host | `--max-protected-hosts` |
-| `IFACE_IN`, `IFACE_OUT` | V15: packets per ingress and egress interface, keyed by interface index | 32 each | fixed |
+| `IFACE_IN`, `IFACE_OUT` | V15: packets per ingress and egress interface, keyed by interface index | 32 each | `--max-interfaces` (up to 256) |
 
 One host can use at most 65,536 port entries, 256 TTL entries and 64
 fingerprint entries, so these maps do not grow with the number of addresses a
@@ -352,8 +352,10 @@ merged stream. With the kernel backend XDP attaches to every ingress interface a
 TC to every egress interface, and all programs update the same per CPU maps.
 Interfaces cannot repeat or sit on both sides.
 
-Detection runs on the merged window only. Alongside it each interface keeps its
-own counters (`interface_readings.rs`). The libpcap threads count packets and loss
+The enforcement decision comes from the merged window only. Alongside it each
+interface keeps its own counters and, for an ingress interface, its own rate
+baseline, so a surge on one interface is attributed to it even when the merged
+total hides it (`interface_readings.rs`). The libpcap threads count packets and loss
 into them directly. The kernel programs bump `IFACE_IN` and `IFACE_OUT`, keyed by
 interface index, and the drain reads them. About once a second the analysis loop
 sends the readings to Stage 2 as an interface report (see

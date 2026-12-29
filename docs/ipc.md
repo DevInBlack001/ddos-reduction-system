@@ -62,25 +62,41 @@ the same socket about once a second: one reading per capture interface, so the
 dashboard can show each interface beside the merged window. It does not change
 the feature vector, and detection never reads it.
 
-The frame header is the same 8 bytes, with the marker `FLOU`, its own version (1)
+The frame header is the same 8 bytes, with the marker `FLOU`, its own version (2)
 and the payload length. Stage 2 tells the two frame types apart by the marker. The
-payload is a whole number of 48 byte records (at most 64), little endian:
+payload is a whole number of 64 byte records (at most 512, twice the sensor's
+`--max-interfaces` ceiling of 256 per side), little endian:
 
 | Offset | Size | Field | Description |
 |-|-|-|-|
 | 0 | 16 | `name` | Interface name, zero padded |
 | 16 | 1 | `direction` | `0` ingress, `1` egress |
-| 17 | 7 | padding | Zero |
+| 17 | 1 | `flags` | Bit 0: the interface is above its own boundary. Bit 1: its baseline has finished learning. Egress interfaces carry no flags |
+| 18 | 6 | padding | Zero |
 | 24 | 8 | `packets` | Cumulative packets seen on this interface, `u64` |
 | 32 | 8 | `rate` | Packets per second since the previous report |
 | 40 | 8 | `loss_ratio` | Share lost on the receive path, or `-1.0` when the backend cannot measure loss per interface (the kernel backend) |
+| 48 | 8 | `baseline_mean` | The interface's own mean rate in packets per second, `0.0` on egress |
+| 56 | 8 | `baseline_boundary` | The rate above which the interface counts as unusual, `0.0` on egress |
 
-Python unpacks a record with `struct.unpack('<16sB7xQdd', data)`. A report with a
-wrong version, a length that is not a whole number of records, or more than 64
-records closes the connection with a log line, the same as a bad window frame. The
-dashboard reads the latest report from `GET /api/interface-readings`, which adds
-each interface's share of its side's rate and the merged totals, and marks the
-readings stale after 5 seconds without a report.
+Python unpacks a record with `struct.unpack('<16sBB6xQdddd', data)`. Version 1 had
+48 byte records without the flags and the two baseline fields, and the version
+number is what lets a sensor and a Stage 2 from different releases refuse each other
+with a clear message. A report with a wrong version, a length that is not a whole
+number of records, or more than 512 records closes the connection with a log line,
+the same as a bad window frame. The dashboard reads the latest report from
+`GET /api/interface-readings`, which adds each interface's share of its side's rate,
+the count of unusual ingress interfaces in the merged totals, and marks the readings
+stale after 5 seconds without a report.
+
+Each ingress interface keeps a rate baseline of its own (a Welford mean and standard
+deviation, with the same floors and freeze escape as the merged rate). It is unusual
+when its rate is above the mean plus `--interface-k` standard deviations
+(default 4.0) after `--interface-warmup` readings (default 120, about two minutes).
+The flag attributes a surge to an interface and logs a warning. The enforcement
+decision still comes from the merged window. The baselines are saved in the
+sensor's baseline file next to the per host baselines (same clean window rule and
+same TTL), so a restart does not leave the interfaces without one for two minutes.
 
 ## V7: The Warm-up Flag
 

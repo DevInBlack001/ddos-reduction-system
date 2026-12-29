@@ -164,7 +164,7 @@ def _interface_rows(since, until, capture_loss=None):
         conn = db.connect()
         try:
             samples = conn.execute(
-                "SELECT timestamp, name, direction, rate, packets, loss FROM interface_samples "
+                "SELECT timestamp, name, direction, rate, packets, loss, unusual FROM interface_samples "
                 "WHERE timestamp BETWEEN ? AND ? ORDER BY timestamp, id LIMIT ?",
                 (since, until, MAX_INTERFACE_SAMPLE_ROWS),
             ).fetchall()
@@ -177,9 +177,10 @@ def _interface_rows(since, until, capture_loss=None):
 
     per = {}       # (direction, name) -> accumulators
     ticks = {}     # (direction, timestamp) -> [rate sum, [(rate, loss)], interfaces]
-    for ts, name, direction, rate, packets, loss in samples:
-        acc = per.setdefault((direction, name), {"rates": [], "losses": [], "total": 0, "last": None})
+    for ts, name, direction, rate, packets, loss, unusual in samples:
+        acc = per.setdefault((direction, name), {"rates": [], "losses": [], "total": 0, "last": None, "unusual": 0})
         acc["rates"].append(rate)
+        acc["unusual"] += 1 if unusual else 0
         if loss is not None:
             acc["losses"].append(loss)
         # Packets seen: sum of the rises of the cumulative counter. A fall
@@ -216,6 +217,8 @@ def _interface_rows(since, until, capture_loss=None):
                 "packets": _fmt_int(acc["total"]),
                 "avg_loss": _pct(sum(losses) / len(losses)) if losses else "Not measured",
                 "peak_loss": _pct(max(losses)) if losses else "Not measured",
+                # Share of the stored readings above the interface's own normal. Egress has none.
+                "above_normal": _pct(acc["unusual"] / len(acc["rates"])) if direction == "ingress" else "-",
             })
 
     merged = []

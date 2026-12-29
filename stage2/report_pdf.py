@@ -110,7 +110,7 @@ _TEMPLATE_SOURCE = r"""
   .detail-table { display: grid; grid-template-columns: 78pt 1fr 42pt 42pt 46pt 56pt; gap: 4pt 8pt; font-size: 7.8pt; }
   .summary-list { margin: 0; padding-left: 14pt; font-size: 8.6pt; line-height: 1.5; }
   .perf-table { display: grid; grid-template-columns: 1fr 90pt 90pt; gap: 4pt 8pt; font-size: 7.8pt; }
-  .iface-table { display: grid; grid-template-columns: 62pt 40pt 52pt 52pt 30pt 62pt 1fr 1fr; gap: 4pt 6pt; font-size: 7.8pt; }
+  .iface-table { display: grid; grid-template-columns: 62pt 40pt 52pt 52pt 30pt 62pt 1fr 1fr 54pt; gap: 4pt 6pt; font-size: 7.8pt; }
   .detail-head { font-family: var(--mono); font-size: 6.8pt; letter-spacing: 0.05em; color: #6f7581; text-transform: uppercase; padding-bottom: 3pt; border-bottom: 1px solid #33373f; }
   .detail-row-ip { font-family: var(--mono); }
   .detail-row-status { text-align: right; }
@@ -281,7 +281,7 @@ _TEMPLATE_SOURCE = r"""
       {% endfor %}
     </div>
     <div>
-      <h2>Targets behind the bridge</h2>
+      <h2>Protected targets</h2>
       <p class="desc">Events per protected address, most-hit first.</p>
       {% for v in ctx.victims %}
       <div class="barlist-row">
@@ -370,7 +370,8 @@ _TEMPLATE_SOURCE = r"""
     <h2>Capture interfaces</h2>
     <p class="desc">Each interface the sensor captures on over this window, then the merged reading detection works
       from. Rates and loss are averages and peaks of the readings stored every {{ ctx.sample_interval }} seconds. Share is
-      the interface's part of its side's average rate. Packets seen is the total counted in the window.</p>
+      the interface's part of its side's average rate. Packets seen is the total counted in the window. Above normal is
+      the share of readings in which an ingress interface carried more than its own usual rate allows.</p>
     {% if ctx.interface_rows %}
     <div class="iface-table">
       <div class="detail-head">Interface</div>
@@ -381,15 +382,16 @@ _TEMPLATE_SOURCE = r"""
       <div class="detail-head">Packets seen</div>
       <div class="detail-head">Avg loss</div>
       <div class="detail-head">Peak loss</div>
+      <div class="detail-head">Above normal</div>
       {% for r in ctx.interface_rows %}
       <span class="mono">{{ r.name }}</span><span>{{ r.side }}</span><span class="mono">{{ r.avg_rate }}</span>
       <span class="mono">{{ r.peak_rate }}</span><span class="mono">{{ r.share }}</span><span class="mono">{{ r.packets }}</span>
-      <span class="muted">{{ r.avg_loss }}</span><span class="muted">{{ r.peak_loss }}</span>
+      <span class="muted">{{ r.avg_loss }}</span><span class="muted">{{ r.peak_loss }}</span><span class="mono">{{ r.above_normal }}</span>
       {% endfor %}
       {% for m in ctx.interface_merged %}
       <span><strong>Merged ({{ m.interfaces }})</strong></span><span><strong>{{ m.side }}</strong></span><span class="mono"><strong>{{ m.avg_rate }}</strong></span>
       <span class="mono"><strong>{{ m.peak_rate }}</strong></span><span>&nbsp;</span><span class="mono"><strong>{{ m.packets }}</strong></span>
-      <span class="muted">{{ m.avg_loss }}</span><span class="muted">{{ m.peak_loss }}</span>
+      <span class="muted">{{ m.avg_loss }}</span><span class="muted">{{ m.peak_loss }}</span><span>&nbsp;</span>
       {% endfor %}
     </div>
     {% else %}

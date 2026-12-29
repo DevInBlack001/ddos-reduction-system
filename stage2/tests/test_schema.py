@@ -161,6 +161,18 @@ class LegacyDatabaseTests(SchemaTestCase):
         schema.apply(self.conn)
         self.assertIn("victim_ip", self.columns("metrics_history"))
 
+    def test_unusual_is_added_to_an_interface_samples_table_that_lacks_it(self):
+        self.conn.execute(
+            "CREATE TABLE interface_samples (id INTEGER PRIMARY KEY AUTOINCREMENT, timestamp REAL NOT NULL, "
+            "name TEXT NOT NULL, direction TEXT NOT NULL, rate REAL NOT NULL, packets INTEGER NOT NULL, loss REAL)")
+        self.conn.execute(
+            "INSERT INTO interface_samples (timestamp, name, direction, rate, packets, loss) "
+            "VALUES (1.0, 'eth0', 'ingress', 5.0, 10, NULL)")
+        self.conn.commit()
+        schema.apply(self.conn)
+        self.assertIn("unusual", self.columns("interface_samples"))
+        self.assertEqual(self.conn.execute("SELECT unusual FROM interface_samples").fetchone()[0], 0)
+
     def test_migrating_twice_does_not_duplicate_rows(self):
         schema.apply(self.conn)
         schema.apply(self.conn)

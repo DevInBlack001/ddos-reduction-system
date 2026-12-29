@@ -10,8 +10,8 @@ import state
 import interface_readings
 
 
-def record(name, direction, packets, rate, loss):
-    return struct.pack(config.READINGS_RECORD_FORMAT, name.encode(), direction, packets, rate, loss)
+def record(name, direction, packets, rate, loss, flags=0, mean=0.0, boundary=0.0):
+    return struct.pack(config.READINGS_RECORD_FORMAT, name.encode(), direction, flags, packets, rate, loss, mean, boundary)
 
 
 def header(length, version=None, magic=None):
@@ -24,8 +24,23 @@ def header(length, version=None, magic=None):
 
 
 class ParseReportTests(unittest.TestCase):
-    def test_a_record_is_forty_eight_bytes(self):
-        self.assertEqual(config.READINGS_RECORD_SIZE, 48)
+    def test_a_record_is_sixty_four_bytes(self):
+        self.assertEqual(config.READINGS_RECORD_SIZE, 64)
+
+    def test_the_flag_bits_and_baseline_rates_are_read_from_a_record(self):
+        reading = interface_readings.parse_report(record("enp2s0", 0, 5, 900.0, 0.0, flags=3, mean=100.0, boundary=400.0))[0]
+        self.assertTrue(reading["unusual"])
+        self.assertTrue(reading["baseline_ready"])
+        self.assertEqual((reading["baseline_mean"], reading["baseline_boundary"]), (100.0, 400.0))
+
+    def test_a_record_with_no_flags_is_neither_unusual_nor_ready(self):
+        reading = interface_readings.parse_report(record("enp2s0", 0, 5, 1.0, 0.0))[0]
+        self.assertFalse(reading["unusual"])
+        self.assertFalse(reading["baseline_ready"])
+
+    def test_a_negative_baseline_is_refused(self):
+        with self.assertRaises(ValueError):
+            interface_readings.parse_report(record("a", 0, 1, 1.0, 0.0, mean=-1.0))
 
     def test_an_interface_name_with_markup_or_control_bytes_is_stored_without_them(self):
         readings = interface_readings.parse_report(record("<b>\x1b[1mx", 0, 1, 1.0, 0.0))
@@ -39,6 +54,7 @@ class ParseReportTests(unittest.TestCase):
         readings = interface_readings.parse_report(record("enp8s0", 0, 1234, 55.5, 0.25))
         self.assertEqual(readings, [{
             "name": "enp8s0", "direction": "ingress", "packets": 1234, "rate": 55.5, "loss": 0.25,
+            "unusual": False, "baseline_ready": False, "baseline_mean": 0.0, "baseline_boundary": 0.0,
         }])
 
     def test_direction_one_is_egress(self):
@@ -70,13 +86,13 @@ class ParseReportTests(unittest.TestCase):
 
 class HeaderProblemTests(unittest.TestCase):
     def test_a_well_formed_header_has_no_problem(self):
-        self.assertIsNone(interface_readings.header_problem(header(48)))
+        self.assertIsNone(interface_readings.header_problem(header(64)))
 
     def test_an_empty_report_is_accepted(self):
         self.assertIsNone(interface_readings.header_problem(header(0)))
 
     def test_another_report_version_is_named_in_the_problem(self):
-        self.assertIn("version 9", interface_readings.header_problem(header(48, version=9)))
+        self.assertIn("version 9", interface_readings.header_problem(header(64, version=9)))
 
     def test_a_length_that_is_not_whole_records_is_a_problem(self):
         self.assertIn("whole number", interface_readings.header_problem(header(50)))
@@ -110,8 +126,14 @@ class SnapshotTests(unittest.TestCase):
         interface_readings.store(interface_readings.parse_report(
             record("enp2s0", 0, 100, 300.0, 0.0) + record("enp8s0", 0, 50, 100.0, 0.0)), now=100.0)
         merged = interface_readings.snapshot(now=100.5)["merged"]
-        self.assertEqual(merged["ingress"], {"interfaces": 2, "rate": 400.0, "packets": 150, "loss": 0.0})
-        self.assertEqual(merged["egress"], {"interfaces": 0, "rate": 0.0, "packets": 0, "loss": None})
+        self.assertEqual(merged["ingress"], {"interfaces": 2, "rate": 400.0, "packets": 150, "loss": 0.0, "unusual": 0})
+        self.assertEqual(merged["egress"], {"interfaces": 0, "rate": 0.0, "packets": 0, "loss": None, "unusual": 0})
+
+    def test_the_merged_reading_counts_the_interfaces_above_their_own_boundary(self):
+        interface_readings.store(interface_readings.parse_report(
+            record("enp2s0", 0, 1, 900.0, 0.0, flags=3, mean=100.0, boundary=400.0)
+            + record("enp8s0", 0, 1, 100.0, 0.0, flags=2, mean=100.0, boundary=400.0)), now=100.0)
+        self.assertEqual(interface_readings.snapshot(now=100.5)["merged"]["ingress"]["unusual"], 1)
 
     def test_a_side_with_no_traffic_gives_every_interface_a_zero_share(self):
         interface_readings.store(interface_readings.parse_report(record("enp2s0", 0, 0, 0.0, 0.0)), now=100.0)

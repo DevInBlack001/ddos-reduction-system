@@ -31,10 +31,18 @@ python3 scripts/present.py --check           # validate the stages file
 
 A step can carry a `command`, a list of strings. With `--run` the presenter runs it
 without a shell, waits at most 15 seconds, and shows up to 20 lines of output.
-The shipped commands only read state (`journalctl`, `ls`, `ipset list -terse`, `curl`
-against the local dashboard), so run the presenter on the gateway for live output.
-A program that is not installed or a path that does not exist is reported on the
-slide and the presentation continues.
+The shipped commands only read state (the sensor's log, the socket directory, the
+firewall status and the sensor version), and each one runs on the gateway over SSH
+with the lab key in `.lab-ssh/`, so the presenter can run on any machine that
+reaches the gateway, from the repository root. Nothing is started, stopped or
+changed. A program that is not installed or a path that does not exist is reported
+on the slide and the presentation continues.
+
+In Lab Control the playbook "Walk through the FLOD pipeline" has no keyboard, so it
+steps on a timer: "Seconds on each step" (6 by default, about 8 minutes for the
+whole tour) and "Run each step's read only demo command" (ticked). Leave List and
+Check unticked for the tour, since List only prints the stage names and Check only
+validates the stages file.
 
 ## Adding or changing a stage
 

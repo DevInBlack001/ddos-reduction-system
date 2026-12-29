@@ -97,13 +97,17 @@ WIRE_VERSION = 3
 
 # V15: per interface readings share the socket with the windows above, told
 # apart by their own magic. One record per interface: name, direction
-# (0 ingress, 1 egress), cumulative packets, packets per second, loss ratio
-# (-1.0 when the sensor does not measure loss per interface).
+# (0 ingress, 1 egress), flags (bit 0 unusual, bit 1 baseline ready),
+# cumulative packets, packets per second, loss ratio (-1.0 when the sensor does
+# not measure loss per interface), the interface's own mean rate and the rate
+# above which it is unusual.
 READINGS_MAGIC = b"FLOU"
-READINGS_VERSION = 1
-READINGS_RECORD_FORMAT = "<16sB7xQdd"
+READINGS_VERSION = 2
+READINGS_RECORD_FORMAT = "<16sBB6xQdddd"
 READINGS_RECORD_SIZE = struct.calcsize(READINGS_RECORD_FORMAT)
-READINGS_MAX_RECORDS = 64
+# Twice the sensor's --max-interfaces ceiling (256 per side), so any sensor
+# setting is accepted. FLOD_READINGS_MAX_RECORDS lowers it on a small host.
+READINGS_MAX_RECORDS = max(2, min(int(os.environ.get("FLOD_READINGS_MAX_RECORDS", "512")), 512))
 # A reading older than this many seconds is shown as stale.
 READINGS_STALE_SECS = 5.0
 

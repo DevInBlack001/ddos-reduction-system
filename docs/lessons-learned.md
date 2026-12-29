@@ -701,3 +701,52 @@ release's notes and changelog entry use the new number and the publish date.
 | 2.5.0 | 2.6.0 | 2026-12-25 |
 
 The rule is checked against the changelog section before every tag.
+
+## Renumbering by intent, 29 Dec 2026
+
+The rule was then tightened: the bump follows what a release sets out to do, so a
+release that fixes something is a patch even when the fix added a flag or a script.
+Under it, 33 more tags were renumbered on 29 Dec 2026, by the same method (same commit,
+original tag time, release notes and changelog entry updated). 2.3.0 (behaviour change)
+stays a minor, and 1.19.0 (now 1.17.0) stays a minor because it added dashboard panels
+and a validation script beside its security fixes.
+
+`version.json` at the commit behind a renumbered tag still holds the number the commit
+was built with, so it can differ from the release number for every tag in the table
+below. The release number is the version. From 2.8.1 on, `version.json` and the tag agree.
+
+| Number before | Number now | Published |
+|-|-|-|
+| 1.7.0 | 1.6.1 | 2026-09-20 |
+| 1.8.0 | 1.7.0 | 2026-09-25 |
+| 1.9.0 | 1.8.0 | 2026-09-25 |
+| 1.9.1 | 1.8.1 | 2026-09-25 |
+| 1.9.2 | 1.8.2 | 2026-09-29 |
+| 1.10.0 | 1.9.0 | 2026-12-14 |
+| 1.11.0 | 1.10.0 | 2026-12-14 |
+| 1.12.0 | 1.11.0 | 2026-12-16 |
+| 1.13.0 | 1.12.0 | 2026-12-20 |
+| 1.14.0 | 1.13.0 | 2026-12-20 |
+| 1.15.0 | 1.14.0 | 2026-12-20 |
+| 1.15.1 | 1.14.1 | 2026-12-21 |
+| 1.15.2 | 1.14.2 | 2026-12-21 |
+| 1.15.3 | 1.14.3 | 2026-12-21 |
+| 1.16.0 | 1.15.0 | 2026-12-21 |
+| 1.17.0 | 1.16.0 | 2026-12-22 |
+| 1.18.0 | 1.16.1 | 2026-12-23 |
+| 1.18.1 | 1.16.2 | 2026-12-23 |
+| 1.19.0 | 1.17.0 | 2026-12-23 |
+| 2.4.0 | 2.3.1 | 2026-12-25 |
+| 2.5.0 | 2.3.2 | 2026-12-25 |
+| 2.5.1 | 2.3.3 | 2026-12-25 |
+| 2.6.0 | 2.4.0 | 2026-12-25 |
+| 2.7.0 | 2.5.0 | 2026-12-27 |
+| 2.8.0 | 2.5.1 | 2026-12-27 |
+| 2.9.0 | 2.6.0 | 2026-12-27 |
+| 2.9.1 | 2.6.1 | 2026-12-27 |
+| 2.10.0 | 2.7.0 | 2026-12-28 |
+| 2.10.1 | 2.7.1 | 2026-12-28 |
+| 2.11.0 | 2.8.0 | 2026-12-28 |
+
+The `models-*` releases followed: `models-1.15.0` is now `models-1.14.0`, `models-2.4.0`
+is `models-2.3.1` and `models-2.10.0` is `models-2.7.0`.

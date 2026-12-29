@@ -154,6 +154,18 @@ class SustainedLoadTests(unittest.TestCase):
         self.assertEqual(conn.execute("SELECT COUNT(*) FROM interface_samples").fetchone()[0], 1)
         conn.close()
 
+    def test_the_unusual_flag_of_an_interface_is_stored_and_shown_as_a_share_in_the_report(self):
+        now = time.time()
+        for n in range(4):
+            db.log_system_sample(now - 40 + n * 10, {"cpu_pct": 1.0}, [
+                {"name": "enp2s0", "direction": "ingress", "rate": 9.0, "packets": n, "loss": None,
+                 "unusual": n < 1},
+                {"name": "enp3s0", "direction": "egress", "rate": 9.0, "packets": n, "loss": None}])
+        rows, _ = report_data._interface_rows(now - 100, now + 1)
+        by_name = {r["name"]: r for r in rows}
+        self.assertEqual(by_name["enp2s0"]["above_normal"], "25.00%")
+        self.assertEqual(by_name["enp3s0"]["above_normal"], "-")
+
     def test_a_week_of_ten_second_samples_summarises_quickly(self):
         now = time.time()
         week_ticks = 7 * 86400 // 10

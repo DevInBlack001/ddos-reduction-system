@@ -30,6 +30,12 @@ pub const DEFAULT_MAX_SOURCES: u32 = 65_536;
 pub const DEFAULT_MAX_FLOWS: u32 = 8_192;
 pub const DEFAULT_MAX_PROTECTED_HOSTS: u32 = 256;
 pub const DEFAULT_MAX_PORT_ENTRIES: u32 = 262_144;
+/// Interfaces per side. A starting point, set with `--max-interfaces`.
+pub const DEFAULT_MAX_INTERFACES: u32 = 32;
+/// Highest value `--max-interfaces` accepts. Both sides together stay within the
+/// 16 bit payload length of an interface report, and Stage 2 accepts twice this
+/// many records.
+pub const MAX_INTERFACES_CEILING: u32 = 256;
 
 /// How large the kernel maps are made at load time.
 ///
@@ -52,6 +58,8 @@ pub struct MapSizes {
     pub sketch_width: u32,
     /// Packets that promote a source from the sketch to the exact heavy set.
     pub sketch_promote: u32,
+    /// Interfaces counted per side. Sizes the two per interface counter maps.
+    pub interfaces: u32,
 }
 
 /// Capacity of the exact heavy source set, fixed in the object.
@@ -70,6 +78,7 @@ impl Default for MapSizes {
             ports: DEFAULT_MAX_PORT_ENTRIES,
             sketch_width: crate::sketch::DEFAULT_SKETCH_WIDTH as u32,
             sketch_promote: crate::sketch::DEFAULT_PROMOTE_PACKETS,
+            interfaces: DEFAULT_MAX_INTERFACES,
         }
     }
 }
@@ -333,6 +342,8 @@ impl KernelCapture {
             // protected hosts they carve an address out of, so the same
             // sizing knob covers both rather than adding another flag.
             .map_max_entries("EXCLUDED", sizes.protected_hosts)
+            .map_max_entries("IFACE_IN", sizes.interfaces)
+            .map_max_entries("IFACE_OUT", sizes.interfaces)
             .load_file(object_path)
             .map_err(|e| format!("failed to load '{object_path}': {}", error_chain(&e)))?;
 

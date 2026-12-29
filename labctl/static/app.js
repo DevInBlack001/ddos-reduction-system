@@ -352,13 +352,14 @@ function openRunDialog(entry) {
       go.disabled = entry.dangerous && !confirm.checked;
     }
   });
-  dlg.append(
+  const parts = [
     h("h3", {}, entry.title),
-    fields.map((x) => x.f.el),
+    ...fields.map((x) => x.f.el),
     entry.dangerous ? h("div", { class: "field" }, h("label", { class: "check" }, confirm, "This changes the lab. Continue.")) : null,
     msg,
-    h("div", { class: "buttons" }, h("button", { type: "button", onclick: () => dlg.close() }, "Cancel"), go)
-  );
+    h("div", { class: "buttons" }, h("button", { type: "button", onclick: () => dlg.close() }, "Cancel"), go),
+  ];
+  dlg.append(...parts.filter(Boolean));
   dlg.addEventListener("close", () => dlg.remove());
   document.body.append(dlg);
   dlg.showModal();

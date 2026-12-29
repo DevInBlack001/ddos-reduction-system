@@ -281,6 +281,19 @@ one the detector uses. The per door rows are there so an operator can see which
 door a flood is using. The tallies travel in their own message, whose fields are
 listed at the end of this document.
 
+Adding the doors together has one weakness: a very busy door full of ordinary
+visitors could make a small flood through another door look like part of the
+crowd. So every door in also learns what is normal for it alone, the same way the
+detector learns what is normal for a protected host. When one door carries far
+more than its own normal, the dashboard says so on that door's row, the report
+counts how often it happened, and the sensor writes a warning naming the door.
+This does not block anything by itself. It tells the operator which door a
+surge is using, and the decision to block still comes from the combined reading.
+In the simulated lab environment an attack on one door was caught in both
+directions while the other door carried ordinary traffic.
+
+The number of doors the sensor accepts is a setting: 32 by default, up to 256.
+
 ## Protocols
 
 Every packet is carried by one underlying network protocol. TCP is what most
@@ -620,3 +633,6 @@ and detection never reads it. Each reading has five fields, described in
 | `packets` | Running total of packets seen on this interface |
 | `rate` | Packets per second since the previous reading |
 | `loss_ratio` | Share of this interface's packets lost before counting, or unknown on the kernel backend |
+| `flags` | One bit says the door is above its own normal rate, another says its own normal has finished being learned |
+| `baseline_mean` | The door's own usual rate in packets per second |
+| `baseline_boundary` | The rate above which the door counts as unusual |

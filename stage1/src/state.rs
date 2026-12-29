@@ -259,6 +259,10 @@ pub struct AnalysisConfig {
     /// Per interface counters, reported to Stage 2 once a second next to the
     /// merged windows. Empty when nothing reads them.
     pub interface_stats: Vec<std::sync::Arc<crate::interface_readings::InterfaceStats>>,
+    /// Each ingress interface's own rate baseline: boundary in standard
+    /// deviations, and readings before it can flag. Starting points.
+    pub interface_k: f64,
+    pub interface_warmup: u32,
 }
 
 impl Default for AnalysisConfig {
@@ -304,6 +308,8 @@ impl Default for AnalysisConfig {
             loss_quarantine_ratio:  DEFAULT_LOSS_QUARANTINE_RATIO,
             loss_monitor:           std::sync::Arc::new(crate::loss::LossMonitor::new()),
             interface_stats:        Vec::new(),
+            interface_k:            crate::interface_readings::WatchConfig::default().k,
+            interface_warmup:       crate::interface_readings::WatchConfig::default().warmup_readings,
         }
     }
 }

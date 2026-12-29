@@ -374,8 +374,20 @@ pub fn run_analysis_thread(cfg: AnalysisConfig, mut source: PacketSource) {
     let mut current_train_label = cfg.train_label;
     let mut last_label_check = Instant::now();
 
-    let mut interface_tracker =
-        crate::interface_readings::InterfaceTracker::new(cfg.interface_stats.clone());
+    let mut interface_tracker = crate::interface_readings::InterfaceTracker::with_watch(
+        cfg.interface_stats.clone(),
+        crate::interface_readings::WatchConfig {
+            k: cfg.interface_k,
+            warmup_readings: cfg.interface_warmup,
+            sigma_floor: cfg.rate_sigma_floor,
+            sigma_floor_ratio: cfg.rate_sigma_floor_ratio,
+            freeze_escape: cfg.max_baseline_freeze_windows.min(u32::MAX as u64) as u32,
+        },
+    );
+    if let Some(p) = &persisted_state {
+        interface_tracker.restore_watches(&p.interfaces);
+    }
+    let mut unusual_interfaces: std::collections::HashSet<String> = std::collections::HashSet::new();
     let mut readings_logged: u32 = 0;
 
     // Main loop. Driven by arriving packets, but also ticks on a timeout so
@@ -407,6 +419,17 @@ pub fn run_analysis_thread(cfg: AnalysisConfig, mut source: PacketSource) {
                         .collect::<Vec<_>>()
                         .join(" | ")
                 );
+            }
+            for r in readings.iter().filter(|r| r.direction == Direction::Ingress) {
+                let unusual = r.flags & crate::interface_readings::FLAG_UNUSUAL != 0;
+                if unusual && unusual_interfaces.insert(r.name.clone()) {
+                    log::warn!(
+                        "Interface {} is carrying {:.1} pps, above its own boundary of {:.1} pps (mean {:.1})",
+                        r.name, r.rate, r.baseline_boundary, r.baseline_mean
+                    );
+                } else if !unusual && unusual_interfaces.remove(&r.name) {
+                    log::info!("Interface {} is back within its own boundary", r.name);
+                }
             }
             readings_logged = readings_logged.wrapping_add(1);
             ipc.send_frame(&crate::interface_readings::encode_report(&readings));
@@ -1103,6 +1126,7 @@ pub fn run_analysis_thread(cfg: AnalysisConfig, mut source: PacketSource) {
                 for (ip, state) in targets_map.iter() {
                     snapshot.victims.insert(ip.to_string(), state.to_persisted());
                 }
+                snapshot.interfaces = interface_tracker.export_watches();
                 persistence::save(&cfg.baseline_path, &snapshot);
                 last_baseline_save = Instant::now();
             }

@@ -160,6 +160,11 @@ struct CliArgs {
     sketch_promote:       u32,
     max_protected_hosts:  u32,
     max_port_entries:     u32,
+    /// Interfaces per side, both backends.
+    max_interfaces:       u32,
+    /// Per interface baseline: boundary in standard deviations, warm-up readings.
+    interface_k:          f64,
+    interface_warmup:     u32,
     /// Targets with their own baseline when a victim list or subnet is set.
     max_targets:          usize,
 }
@@ -194,6 +199,9 @@ impl CliArgs {
         let mut sketch_promote = crate::sketch::DEFAULT_PROMOTE_PACKETS;
         let mut max_protected_hosts = crate::kernel::DEFAULT_MAX_PROTECTED_HOSTS;
         let mut max_port_entries = crate::kernel::DEFAULT_MAX_PORT_ENTRIES;
+        let mut max_interfaces = crate::kernel::DEFAULT_MAX_INTERFACES;
+        let mut interface_k = crate::interface_readings::WatchConfig::default().k;
+        let mut interface_warmup = crate::interface_readings::WatchConfig::default().warmup_readings;
         let mut emergency_volume_sigma = state::DEFAULT_EMERGENCY_VOLUME_SIGMA;
         let mut entropy_k_fallback = state::DEFAULT_ENTROPY_K_FALLBACK;
         let mut rate_sigma_ceiling_ratio = state::DEFAULT_RATE_SIGMA_CEILING_RATIO;
@@ -300,6 +308,23 @@ impl CliArgs {
                 "--max-port-entries" => {
                     i += 1;
                     max_port_entries = parse_positive_u64(args.get(i), "--max-port-entries") as u32;
+                }
+                "--interface-k" => {
+                    i += 1;
+                    interface_k = parse_positive(args.get(i), "--interface-k");
+                }
+                "--interface-warmup" => {
+                    i += 1;
+                    interface_warmup = parse_positive_u64(args.get(i), "--interface-warmup").min(u32::MAX as u64) as u32;
+                }
+                "--max-interfaces" => {
+                    i += 1;
+                    let n = parse_positive_u64(args.get(i), "--max-interfaces");
+                    if n > crate::kernel::MAX_INTERFACES_CEILING as u64 {
+                        eprintln!("Error: --max-interfaces takes at most {}.", crate::kernel::MAX_INTERFACES_CEILING);
+                        process::exit(1);
+                    }
+                    max_interfaces = n as u32;
                 }
                 "--max-protected-hosts" => {
                     i += 1;
@@ -457,7 +482,7 @@ impl CliArgs {
             process::exit(1);
         }
 
-        if let Err(message) = check_interfaces(&interfaces, &egress_interfaces) {
+        if let Err(message) = check_interfaces(&interfaces, &egress_interfaces, max_interfaces as usize) {
             eprintln!("Error: {message}");
             process::exit(1);
         }
@@ -519,7 +544,7 @@ impl CliArgs {
 
         Self { interfaces, egress_interfaces, victim_targets, exclude_ips, k, alpha, socket, no_filter, log_file, train_csv, train_label, baseline_path, baseline_ttl_secs, capture_mode, bpf_object,
                entropy_sigma_floor, entropy_sigma_ceiling, rate_sigma_floor, rate_sigma_floor_ratio, distributed_dominance,
-               entropy_min_packets, max_sources, max_flows, sketch_width, sketch_promote, max_protected_hosts, max_port_entries,
+               entropy_min_packets, max_sources, max_flows, sketch_width, sketch_promote, max_protected_hosts, max_port_entries, max_interfaces, interface_k, interface_warmup,
                emergency_volume_sigma, entropy_k_fallback, rate_sigma_ceiling_ratio, rate_sigma_ceiling_floor,
                outlier_sigma, rate_mean_cap_ratio, rate_mean_cap_floor, cooldown_windows, cooldown_k_factor, peacetime_ewma_weight,
                max_baseline_freeze_windows, welford_max_n, slow_welford_max_n, drift_gap_tolerance, drift_confirm_windows,
@@ -553,10 +578,6 @@ fn parse_positive_u64(raw: Option<&String>, flag: &str) -> u64 {
 
 /// Split one `--interface` value into names. Accepts a single name or a
 /// comma list, so both a repeated flag and a list work.
-/// Most interfaces per side. The kernel maps that count packets per interface
-/// hold 32 entries, and 32 per side keeps a report within its 64 record limit.
-const MAX_INTERFACES_PER_SIDE: usize = 32;
-
 fn split_interfaces(raw: &str) -> Vec<String> {
     raw.split(',')
         .map(|s| s.trim())
@@ -567,11 +588,11 @@ fn split_interfaces(raw: &str) -> Vec<String> {
 
 /// Reject interface lists that would double count traffic: a name given
 /// twice, or one name used on both the ingress and the egress side.
-fn check_interfaces(ingress: &[String], egress: &[String]) -> Result<(), String> {
+fn check_interfaces(ingress: &[String], egress: &[String], max_per_side: usize) -> Result<(), String> {
     for (side, list) in [("--interface", ingress), ("--egress-interface", egress)] {
-        if list.len() > MAX_INTERFACES_PER_SIDE {
+        if list.len() > max_per_side {
             return Err(format!(
-                "{side} lists {} interfaces, more than the {MAX_INTERFACES_PER_SIDE} the sensor tracks per side.",
+                "{side} lists {} interfaces, more than --max-interfaces allows ({max_per_side}).",
                 list.len()
             ));
         }
@@ -614,6 +635,12 @@ fn print_usage(bin: &str) {
     eprintln!("                         exactly once the source table is full [default: {}]", crate::sketch::DEFAULT_PROMOTE_PACKETS);
     eprintln!("  --max-flows <N>        Flows tracked per window, both backends");
     eprintln!("                         [default: {}]", crate::kernel::DEFAULT_MAX_FLOWS);
+    eprintln!("  --interface-k <K>      Each ingress interface is unusual above its own mean plus K");
+    eprintln!("                         standard deviations of rate [default: {}]", crate::interface_readings::WatchConfig::default().k);
+    eprintln!("  --interface-warmup <N> Readings (about one a second) before an interface can be");
+    eprintln!("                         unusual [default: {}]", crate::interface_readings::WatchConfig::default().warmup_readings);
+    eprintln!("  --max-interfaces <N>   Ingress interfaces, and egress interfaces, the sensor accepts");
+    eprintln!("                         [default: {}, at most {}]", crate::kernel::DEFAULT_MAX_INTERFACES, crate::kernel::MAX_INTERFACES_CEILING);
     eprintln!("  --max-protected-hosts <N>  Protected hosts, kernel backend");
     eprintln!("  --max-port-entries <N>     Distinct host and source port pairs per window, kernel backend");
     eprintln!("                         [default: {}]", crate::kernel::DEFAULT_MAX_PROTECTED_HOSTS);
@@ -916,6 +943,8 @@ fn main() {
         loss_quarantine_ratio: args.loss_quarantine_ratio,
         loss_monitor:         std::sync::Arc::new(loss::LossMonitor::new()),
         interface_stats:      all_stats.clone(),
+        interface_k:          args.interface_k,
+        interface_warmup:     args.interface_warmup,
     };
 
     // Before the interface check, so a configuration mistake is reported even
@@ -950,6 +979,7 @@ fn main() {
                 ports: args.max_port_entries,
                 sketch_width: args.sketch_width as u32,
                 sketch_promote: args.sketch_promote,
+                interfaces: args.max_interfaces,
             },
         ) {
             Ok(c) => c,
@@ -1102,26 +1132,33 @@ mod tests {
 
     #[test]
     fn two_ingress_interfaces_and_one_egress_interface_are_accepted() {
-        assert!(check_interfaces(&names(&["enp2s0", "enp8s0"]), &names(&["enp3s0"])).is_ok());
+        assert!(check_interfaces(&names(&["enp2s0", "enp8s0"]), &names(&["enp3s0"]), 32).is_ok());
     }
 
     #[test]
-    fn more_interfaces_than_the_sensor_tracks_are_rejected() {
-        let many: Vec<String> = (0..=MAX_INTERFACES_PER_SIDE).map(|i| format!("eth{i}")).collect();
-        assert!(check_interfaces(&many, &[]).unwrap_err().contains("more than the 32"));
-        assert!(check_interfaces(&[], &many).unwrap_err().contains("--egress-interface"));
-        assert!(check_interfaces(&many[..MAX_INTERFACES_PER_SIDE], &[]).is_ok());
+    fn more_interfaces_than_the_configured_limit_are_rejected() {
+        let many: Vec<String> = (0..=32).map(|i| format!("eth{i}")).collect();
+        assert!(check_interfaces(&many, &[], 32).unwrap_err().contains("--max-interfaces"));
+        assert!(check_interfaces(&[], &many, 32).unwrap_err().contains("--egress-interface"));
+        assert!(check_interfaces(&many[..32], &[], 32).is_ok());
+    }
+
+    #[test]
+    fn a_raised_interface_limit_accepts_a_longer_list() {
+        let many: Vec<String> = (0..100).map(|i| format!("eth{i}")).collect();
+        assert!(check_interfaces(&many, &[], 32).is_err());
+        assert!(check_interfaces(&many, &[], 100).is_ok());
     }
 
     #[test]
     fn an_interface_listed_twice_is_rejected() {
-        let err = check_interfaces(&names(&["eth0", "eth0"]), &[]).unwrap_err();
+        let err = check_interfaces(&names(&["eth0", "eth0"]), &[], 32).unwrap_err();
         assert!(err.contains("more than once"));
     }
 
     #[test]
     fn an_interface_on_both_sides_is_rejected() {
-        let err = check_interfaces(&names(&["eth0"]), &names(&["eth0"])).unwrap_err();
+        let err = check_interfaces(&names(&["eth0"]), &names(&["eth0"]), 32).unwrap_err();
         assert!(err.contains("both an ingress and an egress"));
     }
 }

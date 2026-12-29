@@ -196,9 +196,10 @@ def log_system_sample(timestamp, sample, interfaces=()):
             )
             if interfaces:
                 conn.executemany(
-                    "INSERT INTO interface_samples (timestamp, name, direction, rate, packets, loss) "
-                    "VALUES (?, ?, ?, ?, ?, ?)",
-                    [(timestamp, i["name"], i["direction"], i["rate"], i["packets"], i["loss"])
+                    "INSERT INTO interface_samples (timestamp, name, direction, rate, packets, loss, unusual) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    [(timestamp, i["name"], i["direction"], i["rate"], i["packets"], i["loss"],
+                      1 if i.get("unusual") else 0)
                      for i in interfaces],
                 )
             days = log_retention_days()

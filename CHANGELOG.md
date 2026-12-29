@@ -6,7 +6,38 @@ Notable changes to the FLOD System, starting from this file's introduction at
 in this repository's own contribution conventions: a patch bump is a fix, a
 minor bump adds a feature, milestones are numbered separately from tags.
 
-## 2.11.0, 2026-12-28
+## 2.8.1, 2026-12-29
+
+### Fixed
+
+- Merged detection could hide interface specific behaviour. It is now tested
+  deliberately (`scripts/validate_v15_isolation.sh`, with its Lab Control entry and
+  `traffic-gen/crowd/udp_flood.py` for the reverse arrangement): an attack on one
+  ingress interface while the other carries legitimate traffic, then the reverse.
+  Every ingress interface also keeps its own rate baseline and is reported as unusual
+  when its rate passes its own mean plus `--interface-k` standard deviations
+  (default 4.0) after `--interface-warmup` readings (default 120), so a surge is
+  attributed to its interface even when the merged total hides it. The sensor logs a
+  warning, the Interfaces page has a column "Against its own normal", and the report
+  has an "Above normal" column. Enforcement still comes from the merged window.
+- The hard limit of 32 interfaces per side is now `--max-interfaces <N>` (default 32,
+  at most 256), which also sizes the per interface eBPF maps. Stage 2 accepts up to
+  512 report records (`FLOD_READINGS_MAX_RECORDS` lowers it).
+- The Lab Control run dialog showed raw DOM text (`[object HTMLDivElement]`) and the
+  word "null" for a playbook with parameters.
+- The Lab Control walkthrough had no pace and only listed the stages by default. It
+  now steps on a timer (`--auto`, default 6 seconds), runs its demo commands on the
+  gateway over SSH, and the version step no longer calls an endpoint that needs a
+  login.
+- The PDF report heading "Targets behind the bridge" reads "Protected targets".
+
+### Changed
+
+- The interface report is version 2 (`FLOU`): 64 byte records that add a flags byte,
+  the interface's own mean rate and its boundary. A sensor and a Stage 2 from
+  different releases refuse each other's reports with a clear message.
+
+## 2.8.0, 2026-12-28
 
 ### Added
 
@@ -135,7 +166,7 @@ minor bump adds a feature, milestones are numbered separately from tags.
 - Uninstall followed by install on the lab gateway with the state backed up first and
   restored, on two ingress and two egress interfaces in kernel mode.
 
-## 2.10.1, 2026-12-28
+## 2.7.1, 2026-12-28
 
 ### Fixed
 
@@ -154,7 +185,7 @@ minor bump adds a feature, milestones are numbered separately from tags.
   `docs/lessons-learned.md` the 28 Dec capture and retrain (the v11 training set,
   135,309 rows, in the `lab-datasets-20261228` release).
 
-## 2.10.0, 2026-12-28
+## 2.7.0, 2026-12-28
 
 ### Added
 
@@ -176,14 +207,14 @@ minor bump adds a feature, milestones are numbered separately from tags.
 - Switching backends empties the old backend's entries and removes its hooks.
 - The benchmark scripts read and empty enforcement state through the firewall CLI.
 
-## 2.9.1, 2026-12-27
+## 2.6.1, 2026-12-27
 
 ### Fixed
 
 - The Feature correlation card on the Auto Label page stayed on "Loading..." until the
   label menu was changed, because the page never requested it on load.
 
-## 2.9.0, 2026-12-27
+## 2.6.0, 2026-12-27
 
 ### Added
 
@@ -221,7 +252,7 @@ minor bump adds a feature, milestones are numbered separately from tags.
   the retrain the same phase gave 99.1% and 73.3% (alone) and 99.8% and 97.6% (with
   Normal traffic), one run per backend. See `docs/benchmark-backends.md`.
 
-## 2.8.0, 2026-12-27
+## 2.5.1, 2026-12-27
 
 ### Fixed
 
@@ -239,7 +270,7 @@ minor bump adds a feature, milestones are numbered separately from tags.
   gateway checking that a limit is installed, drops packets, cuts forwarded traffic and
   is released, with no limit during Normal traffic.
 
-## 2.7.0, 2026-12-27
+## 2.5.0, 2026-12-27
 
 ### Added
 
@@ -282,7 +313,7 @@ minor bump adds a feature, milestones are numbered separately from tags.
   unchanged, so no existing deployment needs a flag.
 - The libpcap backend no longer keeps an unbounded per source map for the window.
 
-## 2.6.0, 2026-12-25
+## 2.4.0, 2026-12-25
 
 ### Added
 
@@ -300,14 +331,14 @@ minor bump adds a feature, milestones are numbered separately from tags.
   are in the table in `docs/lessons-learned.md`. Changelog dates now match the
   release publish dates.
 
-## 2.5.1, 2026-12-25
+## 2.3.3, 2026-12-25
 
 ### Fixed
 
 - Lab Control lists the benchmark statistics and chart scripts, so the manifest
   test passes again.
 
-## 2.5.0, 2026-12-25
+## 2.3.2, 2026-12-25
 
 ### Fixed
 
@@ -330,7 +361,7 @@ minor bump adds a feature, milestones are numbered separately from tags.
 - `scripts/make_benchmark_charts.py` and `scripts/parse_live_model_stats.py`:
   charts of a live benchmark and of the models as they ran.
 
-## 2.4.0, 2026-12-25
+## 2.3.1, 2026-12-25
 
 ### Fixed
 
@@ -457,7 +488,7 @@ minor bump adds a feature, milestones are numbered separately from tags.
 
 - Dashboard: the sensor protocol version on the Interfaces page.
 
-## 1.19.0, 2026-12-23
+## 1.17.0, 2026-12-23
 
 ### Security
 
@@ -491,7 +522,7 @@ minor bump adds a feature, milestones are numbered separately from tags.
   Log and Reports pages, and a note on alert target rules on the Alerting page.
 - Lab dashboard: a playbook for `scripts/validate_datapath_integrity.sh`.
 
-## 1.18.1, 2026-12-23
+## 1.16.2, 2026-12-23
 
 ### Security
 
@@ -509,7 +540,7 @@ minor bump adds a feature, milestones are numbered separately from tags.
 - Enforcement and playbook numbers are bounded on save. The CSV export is
   streamed and capped at 100000 rows (`FLOD_CSV_EXPORT_MAX_ROWS`). The
   capacity monitor also warns on `ddos_ratelimit` above 80 percent.
-## 1.18.0, 2026-12-23
+## 1.16.1, 2026-12-23
 
 ### Added
 
@@ -529,7 +560,7 @@ minor bump adds a feature, milestones are numbered separately from tags.
   starts with a dash is rejected before it reaches `ssh`.
 - `SECURITY.md` lists the 1.15.x line as supported.
 
-## 1.17.0, 2026-12-22
+## 1.16.0, 2026-12-22
 
 ### Added
 
@@ -539,7 +570,7 @@ minor bump adds a feature, milestones are numbered separately from tags.
   without `FLOD_ALLOW_UNSIGNED_MODELS=1`. The next `models-*` release is the
   first one signed.
 
-## 1.16.0, 2026-12-21
+## 1.15.0, 2026-12-21
 
 First part of the model integrity milestone.
 
@@ -561,7 +592,7 @@ First part of the model integrity milestone.
 - The README, `docs/training.md` and both GitHub releases (`models-1.15.0`,
   `lab-datasets-20261219`) link to the published training set and to each other.
 
-## 1.15.3, 2026-12-21
+## 1.14.3, 2026-12-21
 
 Third set of fixes from the 1.15.0 security review.
 
@@ -576,7 +607,7 @@ Third set of fixes from the 1.15.0 security review.
   `Referrer-Policy` and a `Content-Security-Policy` limited to framing,
   plugins and the base URL.
 
-## 1.15.2, 2026-12-21
+## 1.14.2, 2026-12-21
 
 Second set of fixes from the 1.15.0 security review.
 
@@ -588,7 +619,7 @@ Second set of fixes from the 1.15.0 security review.
 - Whitelist entries accept CIDR ranges and IPv6 addresses. Before, only an
   exact string match counted.
 
-## 1.15.1, 2026-12-21
+## 1.14.1, 2026-12-21
 
 First set of fixes from the 1.15.0 security review.
 
@@ -606,7 +637,7 @@ First set of fixes from the 1.15.0 security review.
 - The retrain log's summary line reports the full evaluation figure as the peak
   after a borderline sample is rescored.
 
-## 1.15.0, 2026-12-20
+## 1.14.0, 2026-12-20
 
 ### Added
 
@@ -633,7 +664,7 @@ First set of fixes from the 1.15.0 security review.
   and the gate decides on the full figure. This closes the known gap from
   1.14.0 and replaces its looser gate.
 
-## 1.14.0, 2026-12-20
+## 1.13.0, 2026-12-20
 
 ### Added
 
@@ -668,7 +699,7 @@ First set of fixes from the 1.15.0 security review.
   reads the request before answering, so closing the connection no longer
   resets it and truncates the response.
 
-## 1.13.0, 2026-12-20
+## 1.12.0, 2026-12-20
 
 ### Added
 
@@ -700,7 +731,7 @@ First set of fixes from the 1.15.0 security review.
   sweep results show up in a redirected log as they finish. Before, a sweep
   of several hours could show nothing past its banner.
 
-## 1.12.0, 2026-12-16
+## 1.11.0, 2026-12-16
 
 ### Added
 
@@ -755,7 +786,7 @@ First set of fixes from the 1.15.0 security review.
   scales the sigma ceiling, plus `--rate-mean-cap-floor` (the old flat
   value) used before a target has a peacetime reference yet.
 
-## 1.11.0, 2026-12-14
+## 1.10.0, 2026-12-14
 
 ### Added
 
@@ -784,7 +815,7 @@ First set of fixes from the 1.15.0 security review.
   artifacts instead of genuine DDoS rows. Fixed with `FLOD_RATE_FLOOR_PPS`
   (default 1.0 pps) in `stage2/portable_features.py`.
 
-## 1.10.0, 2026-12-14
+## 1.9.0, 2026-12-14
 
 ### Added
 
@@ -833,7 +864,7 @@ First set of fixes from the 1.15.0 security review.
 - The DDoS generator's concurrency is capped, and TTL is randomized in every
   scenario, not just two of them.
 
-## 1.9.2, 2026-09-29
+## 1.8.2, 2026-09-29
 
 ### Fixed
 
@@ -868,7 +899,7 @@ First set of fixes from the 1.15.0 security review.
   its own startup. `PYTHONWARNINGS` is now set for the same rule, reaching
   workers the prior fix couldn't.
 
-## 1.9.1, 2026-09-25
+## 1.8.1, 2026-09-25
 
 ### Fixed
 
@@ -885,7 +916,7 @@ First set of fixes from the 1.15.0 security review.
   pointed detection at a nonexistent subnet until a later restart
   surfaced it.
 
-## 1.9.0, 2026-09-25
+## 1.8.0, 2026-09-25
 
 ### Added
 
@@ -936,7 +967,7 @@ First set of fixes from the 1.15.0 security review.
   down to 0.5%/1.3%, latency down to double digit milliseconds, backend
   agreement on DDoS verdicts up from 14 of 17 phases to 17 of 17.
 
-## 1.8.0, 2026-09-25
+## 1.7.0, 2026-09-25
 
 ### Added
 
@@ -948,7 +979,7 @@ First set of fixes from the 1.15.0 security review.
   insensitive or flagging a busy one continuously. A startup check now
   warns if the floor ratio is not kept below the ceiling ratio.
 
-## 1.7.0, 2026-09-20
+## 1.6.1, 2026-09-20
 
 ### Added
 

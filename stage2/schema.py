@@ -113,7 +113,8 @@ TABLES = {
             direction TEXT NOT NULL,
             rate REAL NOT NULL,
             packets INTEGER NOT NULL,
-            loss REAL
+            loss REAL,
+            unusual INTEGER NOT NULL DEFAULT 0
         )""",
     "system_samples": """
         CREATE TABLE IF NOT EXISTS system_samples (
@@ -156,6 +157,7 @@ def apply(conn):
     for statement in TABLES.values():
         conn.execute(statement)
     _add_victim_ip(conn)
+    _add_interface_unusual(conn)
     _relax_logs_rate(conn)
     # After the migrations: _relax_logs_rate rebuilds logs, which drops any
     # index that was on it.
@@ -175,6 +177,18 @@ def _add_victim_ip(conn):
     logging.info("[*] Migrating database: adding victim_ip to metrics_history")
     try:
         conn.execute("ALTER TABLE metrics_history ADD COLUMN victim_ip TEXT DEFAULT ''")
+    except sqlite3.Error as e:
+        logging.error(f"[-] Migration failed: {e}")
+
+
+def _add_interface_unusual(conn):
+    """interface_samples gained `unusual`: 1 when the interface was above its
+    own normal rate at that tick."""
+    if "unusual" in _columns(conn, "interface_samples"):
+        return
+    logging.info("[*] Migrating database: adding unusual to interface_samples")
+    try:
+        conn.execute("ALTER TABLE interface_samples ADD COLUMN unusual INTEGER NOT NULL DEFAULT 0")
     except sqlite3.Error as e:
         logging.error(f"[-] Migration failed: {e}")
 

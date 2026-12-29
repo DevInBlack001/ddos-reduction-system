@@ -13,7 +13,7 @@
         "Egress packets only increment a counter, so past mitigation never shapes future decisions.",
         "Each interface keeps its own packet count and receive loss, read from the capture counters or, on the kernel backend, from the NIC counters with the sensor's own XDP drops taken out.",
         "The traffic of every ingress interface fills one window per host, so detection works on the merged traffic.",
-        {"text": "Show the sensor's own log.", "command": ["journalctl", "-u", "ddos-stage1.service", "-n", "5", "--no-pager"]}
+        {"text": "Show the sensor's own log.", "command": ["ssh", "-i", ".lab-ssh/192.168.15.3", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=no", "-o", "ConnectTimeout=5", "root@192.168.15.3", "journalctl -u ddos-stage1.service -n 5 --no-pager"]}
       ]
     },
     {
@@ -50,7 +50,7 @@
         "Each vector is 216 bytes with a fixed field order, including a warm-up flag.",
         "Stage 2 verifies the peer on the socket is root or the sensor's account before reading.",
         "Stage 2 never waits on a lock or a subprocess in its receive loop, so the socket does not back up.",
-        {"text": "Show the socket directory.", "command": ["ls", "-l", "/run/ddos_stage1/"]}
+        {"text": "Show the socket directory.", "command": ["ssh", "-i", ".lab-ssh/192.168.15.3", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=no", "-o", "ConnectTimeout=5", "root@192.168.15.3", "ls -l /run/ddos_stage1/"]}
       ]
     },
     {
@@ -76,7 +76,7 @@
         "Tier 4 throttles every active flow to the host when traffic is spread too thin to name a source.",
         "Blocks need consecutive attack windows, so one noisy window cannot trigger one.",
         "Rules live in the firewall backend Stage 2 selects (firewalld, nftables, iptables with ipset, or the XDP block map on the kernel backend), each with an expiry, so a wrong decision heals itself. A whitelist protects known good addresses.",
-        {"text": "Show the firewall backends in use.", "command": ["/opt/flod/stage2/venv/bin/python", "/opt/flod/stage2/firewall_cli.py", "status"]}
+        {"text": "Show the firewall backends in use.", "command": ["ssh", "-i", ".lab-ssh/192.168.15.3", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=no", "-o", "ConnectTimeout=5", "root@192.168.15.3", "/opt/flod/stage2/venv/bin/python /opt/flod/stage2/firewall_cli.py status"]}
       ]
     },
     {
@@ -90,7 +90,7 @@
         "Playbooks run timed sequences on a trigger, such as escalating a target or generating a report.",
         "The Interfaces page shows each interface's rate, share and loss beside the merged reading that detection works from.",
         "Incident reports are rendered on the server from the database as PDF, with system performance, receive loss and a history for every interface.",
-        {"text": "Show the running version.", "command": ["curl", "-sk", "https://localhost:8000/api/version"]}
+        {"text": "Show the running version.", "command": ["ssh", "-i", ".lab-ssh/192.168.15.3", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=no", "-o", "ConnectTimeout=5", "root@192.168.15.3", "/usr/local/bin/ddos_stage1 --version"]}
       ]
     },
     {

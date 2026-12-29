@@ -63,6 +63,16 @@ pub struct PersistedBaseline {
     pub slow_entropy_m2: f64,
 }
 
+/// One ingress interface's persisted rate baseline (see `interface_readings`).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PersistedInterface {
+    pub n: u64,
+    pub mean: f64,
+    pub m2: f64,
+    /// Readings seen so far, so a restored baseline is already past its warm-up.
+    pub readings: u32,
+}
+
 /// The full on-disk file: one timestamp for the whole snapshot (simpler and
 /// sufficient, since every target is saved on the same tick)
 /// plus a map of victim IP (as a string; IpAddr isn't a valid JSON object
@@ -72,6 +82,10 @@ pub struct PersistedState {
     /// UNIX timestamp (seconds) this snapshot was written.
     pub saved_at: f64,
     pub victims: HashMap<String, PersistedBaseline>,
+    /// Per ingress interface rate baselines, by interface name. Files written
+    /// before this field existed load with none.
+    #[serde(default)]
+    pub interfaces: HashMap<String, PersistedInterface>,
 }
 
 impl PersistedState {
@@ -79,6 +93,7 @@ impl PersistedState {
         Self {
             saved_at: now_unix(),
             victims: HashMap::new(),
+            interfaces: HashMap::new(),
         }
     }
 }
@@ -231,6 +246,34 @@ mod tests {
         let loaded = load(path_str, DEFAULT_TTL_SECS); // 1h TTL
         assert!(loaded.is_none(), "a 2-hour-old file must be rejected by a 1-hour TTL");
 
+        let _ = std::fs::remove_file(path_str);
+    }
+
+    /// A file from a release that saved no interface baselines still loads.
+    #[test]
+    fn a_file_without_interface_baselines_loads_with_none() {
+        let dir = std::env::temp_dir();
+        let path = dir.join(format!("ddos_baseline_test_old_{}.json", std::process::id()));
+        let path_str = path.to_str().unwrap();
+        let old = format!("{{\"saved_at\": {}, \"victims\": {{}}}}", now_unix());
+        std::fs::write(path_str, old).unwrap();
+        let loaded = load(path_str, DEFAULT_TTL_SECS).expect("an older file must load");
+        assert!(loaded.interfaces.is_empty());
+        let _ = std::fs::remove_file(path_str);
+    }
+
+    /// Interface baselines survive a save and a load.
+    #[test]
+    fn interface_baselines_round_trip() {
+        let dir = std::env::temp_dir();
+        let path = dir.join(format!("ddos_baseline_test_iface_{}.json", std::process::id()));
+        let path_str = path.to_str().unwrap();
+        let mut state = PersistedState::new();
+        state.interfaces.insert("enp2s0".into(), PersistedInterface { n: 300, mean: 120.5, m2: 900.0, readings: 300 });
+        save(path_str, &state);
+        let loaded = load(path_str, DEFAULT_TTL_SECS).unwrap();
+        assert_eq!(loaded.interfaces["enp2s0"].readings, 300);
+        assert!((loaded.interfaces["enp2s0"].mean - 120.5).abs() < 1e-9);
         let _ = std::fs::remove_file(path_str);
     }
 

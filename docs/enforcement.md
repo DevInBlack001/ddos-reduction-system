@@ -237,7 +237,7 @@ call, on the gateway):
 | `firewalld` | 37 ms | 55 ms |
 | `xdp` | 10 ms | 17 ms |
 
-The firewalld figures are from 2.10.1. In 2.10.0 every block started
+The firewalld figures are from 2.7.1. In 2.7.0 every block started
 `firewall-cmd` twice (about 0.3 s each, mostly Python start up) and measured
 454 ms and 485 ms. Entries are now read and changed through firewalld's D-Bus
 interface with `busctl` (`getEntries`, `setEntries`, `removeEntry`, about 8 ms a
@@ -263,7 +263,7 @@ stale rule left by an interrupted run was cleared):
 | `nftables` with `xdp` | 2 s | 0.10 |
 | `ufw` | 5 s | 0.09 |
 
-The `firewalld` row is the 2.10.0 run. Rerun on 2.10.1 (28 Dec 2026, firewalld alone,
+The `firewalld` row is the 2.7.0 run. Rerun on 2.7.1 (28 Dec 2026, firewalld alone,
 7 of 7 checks): first entry after 2 s, peak 68 entries, lowest egress share 0.06.
 
 Each run checked that only the selected backend enforced, that the firewall's

@@ -95,16 +95,17 @@
                             <th>Share of side</th>
                             <th>Packets seen</th>
                             <th>Receive loss</th>
+                            <th>Against its own normal</th>
                         </tr>
                     </thead>
                     <tbody id="readingsTableBody">
                         <tr>
-                            <td colspan="6" class="table-empty">Waiting for the sensor...</td>
+                            <td colspan="7" class="table-empty">Waiting for the sensor...</td>
                         </tr>
                     </tbody>
                 </table>
                 <div style="font-size: 0.78rem; color: var(--text-secondary); margin-top: 10px;">
-                    Detection works on the merged rows. Each interface row is that interface on its own.
+                    Detection works on the merged rows. Each interface row is that interface on its own, and the last column compares an ingress interface with its own normal rate, so a surge on one interface shows up even when the merged total hides it.
                 </div>
             </div>
 
@@ -177,7 +178,7 @@
             const body = document.getElementById('readingsTableBody');
             const age = document.getElementById('readingsAge');
             if (!data || !data.interfaces || data.interfaces.length === 0) {
-                body.innerHTML = '<tr><td colspan="6" class="table-empty">No readings from the sensor yet.</td></tr>';
+                body.innerHTML = '<tr><td colspan="7" class="table-empty">No readings from the sensor yet.</td></tr>';
                 age.textContent = '';
                 return;
             }
@@ -185,6 +186,18 @@
             data.interfaces.forEach(u => {
                 const side = u.direction === 'ingress' ? 'Ingress' : 'Egress';
                 const loss = u.loss === null ? 'Not measured' : (u.loss * 100).toFixed(1) + '%';
+                let own = '-';
+                let ownStyle = '';
+                if (u.direction === 'ingress') {
+                    if (!u.baseline_ready) {
+                        own = 'Learning';
+                    } else if (u.unusual) {
+                        own = 'Above its normal, which tops out near ' + formatRate(u.baseline_boundary) + ' per second';
+                        ownStyle = ' style="color: var(--status-danger); font-weight: 600;"';
+                    } else {
+                        own = 'Normal, up to ' + formatRate(u.baseline_boundary) + ' per second';
+                    }
+                }
                 html += `<tr>
                     <td style="font-weight: 600;">${FlodSafe.escapeHtml(u.name)}</td>
                     <td>${side}</td>
@@ -192,6 +205,7 @@
                     <td>${(u.share * 100).toFixed(0)}%</td>
                     <td>${Number(u.packets).toLocaleString()}</td>
                     <td>${loss}</td>
+                    <td${ownStyle}>${own}</td>
                 </tr>`;
             });
             ['ingress', 'egress'].forEach(side => {
@@ -204,6 +218,7 @@
                     <td>100%</td>
                     <td>${Number(m.packets).toLocaleString()}</td>
                     <td>${m.loss === null || m.loss === undefined ? 'Not measured' : (m.loss * 100).toFixed(2) + '%'}</td>
+                    <td>${side === 'ingress' && m.unusual ? m.unusual + ' above its own normal' : '-'}</td>
                 </tr>`;
             });
             body.innerHTML = html;

@@ -277,6 +277,14 @@ entries:
     command: scripts/validate_v15_interfaces.sh
     needs: [gateway, attacker, crowd]
     dangerous: true
+  - id: validate-v15-isolation
+    title: Validate attack isolation across interfaces
+    description: Warm a baseline on legitimate traffic on both ingress interfaces, then attack one interface while the other carries legitimate traffic, and the reverse. Checks detection recall, false positives, time to first flag, Stage 2 verdicts and client availability (about 20 minutes). Enforcement is cleared between phases.
+    group: validate
+    kind: script
+    command: scripts/validate_v15_isolation.sh
+    needs: [gateway, attacker, crowd]
+    dangerous: true
   - id: validate-v15-egress
     title: Validate capture on two egress interfaces
     description: Start the sensor on both egress interfaces, flood the first victim alone, the second victim alone and both together, and check that each interface keeps its own reading. Stage 2 is stopped during the run and its blocks are cleared first.
@@ -619,12 +627,14 @@ entries:
       - {name: boundaries, type: str, position: 3, required: true, multiple: true, help: "One per line, backend=path to phase_boundaries.tsv"}
   - id: present
     title: Walk through the FLOD pipeline
-    description: A guided tour of how detection works.
+    description: A guided tour of how detection works, about 8 minutes at the default pace.
     group: install
     kind: script
     command: scripts/present.py
     params:
-      - {name: list, type: bool, flag: --list, default: "true"}
-      - {name: check, type: bool, flag: --check}
-      - {name: stage, type: str, flag: --stage}
+      - {name: auto, type: float, flag: --auto, default: "6", help: Seconds on each step}
+      - {name: run, type: bool, flag: --run, default: "true", help: Run each step's read only demo command}
+      - {name: list, type: bool, flag: --list, help: Only list the stages}
+      - {name: check, type: bool, flag: --check, help: Only check the stages file}
+      - {name: stage, type: str, flag: --stage, help: Start at one stage by its id}
       - {name: no_color, type: bool, flag: --no-color, default: "true"}
