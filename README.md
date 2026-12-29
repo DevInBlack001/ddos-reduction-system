@@ -237,8 +237,20 @@ A personal, open source project, and a working system, but not one that has
 been through the adversarial testing that a security product in regular use needs.
 Deploy it on a lab network or somewhere you can afford to have it be wrong.
 
-The dashboard has three selectable design families and operator-defined
-playbooks as of V10; see the [roadmap](docs/roadmap.md#done).
+The current release is 2.8.1 (29 Dec 2026). Milestones V1 to V15 are done: the
+libpcap and kernel (XDP and eBPF) capture backends, adaptive baselines,
+a RandomForest and an Isolation Forest, automatic labeling, firewall backends
+(nftables, iptables, ipset, firewalld, ufw and an XDP block path), and capture on
+several interfaces with a baseline per interface. Every figure in the
+documentation comes from a simulated lab environment, and the live validation and
+benchmark scripts are in `scripts/`. The kernel and libpcap backends were
+compared in that environment; see [benchmark-backends](docs/benchmark-backends.md).
+
+Next is V16, connection and flow state pressure detection, then V17 (kernel
+space inference). The open items and known limits are in the
+[roadmap](docs/roadmap.md) and [known gaps](docs/known-gaps.md). Release numbers
+before 2.8.1 were corrected after the fact; see
+[lessons learned](docs/lessons-learned.md#renumbering-by-intent-29-dec-2026).
 
 
 ## Licence

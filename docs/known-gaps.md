@@ -10,17 +10,6 @@ state pressure (V16), which waits for that milestone. Every other gap below is
 open with no milestone assigned, and is fixed and validated on the simulated lab
 environment before it is closed.
 
-**Detection merges traffic across interfaces, so interface specific behaviour can be
-diluted.** The sensor sums the ingress interfaces into one window per protected host
-before it computes entropy, rate and the other features. A large volume of ordinary
-traffic on one interface could therefore thin out an attack signal on another. This has
-not been tested. The V16 cross-interface attack-isolation experiment measures it, and
-per interface baselines or attribution are built only if the results justify them.
-
-**The sensor tracks at most 32 ingress and 32 egress interfaces.** It refuses a longer
-list at startup, the kernel maps are sized for that count, and Stage 2 rejects an
-interface report with more than 64 records. These are starting safeguards.
-
 **The libpcap backend keeps its exact source table per protected host and the kernel
 backend one table for all of them.** The same `--max-sources` therefore fills at
 different points on the two backends. Sources past the table are summarised by the

@@ -654,6 +654,24 @@ calm rate takes only unflagged windows. Live check, kernel backend, one run: 276
 315 blocks in the two multi-port flood phases. A limit on how fast a value may change
 needs a condition for when it applies.
 
+## Merged detection and a fixed interface limit
+
+V15 merged every ingress interface into one window per protected host, and capped the
+list at 32 per side. Two worries followed: a busy interface could thin out an attack on
+another, and the cap was arbitrary. `scripts/validate_v15_isolation.sh` measured the
+first in the simulated lab environment on the kernel backend: with the attack on one
+interface and legitimate traffic on the other, in both directions, 100% of attack
+seconds were flagged with the first flag at 0 s, no false flags in the lead-in, and
+legitimate clients reached the victim in 92% and 95% of probes. Merged detection was
+not diluted. What was missing was attribution: the merged window said an attack was
+under way but not which door it came through. Each ingress interface now keeps its own
+rate baseline and is reported above its normal, and the first version of that check
+failed because a freshly started sensor needed two minutes to learn the baseline, so
+the baselines are saved with the others and survive a restart. The limit is the
+`--max-interfaces` setting (1 to 256 per side), and the interface report grew to
+version 2 with 64 byte records so it can carry the baseline. A 1,024 per side ceiling
+was rejected before release because it would have overflowed the 16 bit payload length.
+
 ## Patch releases that carried a feature
 
 The versioning rule is that a feature is a minor bump and a fix is a patch. An audit of
