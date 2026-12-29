@@ -659,10 +659,16 @@ needs a condition for when it applies.
 V15 merged every ingress interface into one window per protected host, and capped the
 list at 32 per side. Two worries followed: a busy interface could thin out an attack on
 another, and the cap was arbitrary. `scripts/validate_v15_isolation.sh` measured the
-first in the simulated lab environment on the kernel backend: with the attack on one
-interface and legitimate traffic on the other, in both directions, 100% of attack
-seconds were flagged with the first flag at 0 s, no false flags in the lead-in, and
-legitimate clients reached the victim in 92% and 95% of probes. Merged detection was
+first in the simulated lab environment on both backends: with the attack on one
+interface and legitimate traffic on the other, in both directions, 98% to 100% of
+attack seconds were flagged with the first flag within 1 s, no false flags in the
+lead-in or in a run with legitimate traffic only, and legitimate clients stayed
+reachable. The final run passed 24 of 24 checks. Three faults in the script itself
+took several reruns to find: the warm-up ran the kernel backend whichever backend
+was under test, a 5 minute baseline was too young for the generators' rate, and the
+generators' start-up burst (about 60 s) was counted as false flags. The legitimate
+load in that lab is light (about 13 requests a second), so the evidence covers an
+attack against light legitimate traffic on the other interface. Merged detection was
 not diluted. What was missing was attribution: the merged window said an attack was
 under way but not which door it came through. Each ingress interface now keeps its own
 rate baseline and is reported above its normal, and the first version of that check
