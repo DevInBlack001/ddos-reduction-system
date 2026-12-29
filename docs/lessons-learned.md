@@ -711,9 +711,14 @@ original tag time, release notes and changelog entry updated). 2.3.0 (behaviour 
 stays a minor, and 1.19.0 (now 1.17.0) stays a minor because it added dashboard panels
 and a validation script beside its security fixes.
 
-`version.json` at the commit behind a renumbered tag still holds the number the commit
-was built with, so it can differ from the release number for every tag in the table
-below. The release number is the version. From 2.8.1 on, `version.json` and the tag agree.
+Some of the earlier numbering was wrong, and this section records it. The code inside a
+renumbered tag, and the changelog as it stood at that tag, can show the number the
+commit was built with. The changelog on `master` and every release page use the
+corrected number, and the "Changelog entry" link on a release page opens the right
+section. The one lasting mismatch is `version.json` at the commit behind a renumbered
+tag, which can differ from the release number for every tag in the table below. The
+release number is the version. From 2.8.1 on, `version.json`, the tag and the changelog
+entry agree.
 
 | Number before | Number now | Published |
 |-|-|-|
