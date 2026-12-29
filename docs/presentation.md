@@ -39,8 +39,9 @@ changed. A program that is not installed or a path that does not exist is report
 on the slide and the presentation continues.
 
 In Lab Control the playbook "Walk through the FLOD pipeline" has no keyboard, so it
-steps on a timer: "Seconds on each step" (6 by default, about 8 minutes for the
-whole tour) and "Run each step's read only demo command" (ticked). Leave List and
+steps on a timer (`present.py --auto`): "Seconds on each step" (6 by default,
+about 8 minutes for the whole tour) and "Run each step's read only demo command"
+(`--run`, ticked), which runs the demo commands on the gateway over SSH. Leave List and
 Check unticked for the tour, since List only prints the stage names and Check only
 validates the stages file.
 

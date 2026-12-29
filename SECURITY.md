@@ -11,8 +11,8 @@ for historical reference only.
 
 | Version | Supported          |
 |-|-|
-| 2.10.x  | :white_check_mark: |
-| < 2.10  | :x:                |
+| 2.8.x   | :white_check_mark: |
+| < 2.8   | :x:                |
 
 The `v1` through `v5` branches are frozen mirrors of tags `0.1` through `0.5`,
 kept so each version stays browsable. They are **not** maintained lines and

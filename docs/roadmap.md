@@ -137,7 +137,7 @@ open dependency is blocked until that dependency's row is done.
 
 | # | Stage | What it delivers | Priority | Difficulty | Needs |
 |-|-|-|-|-|-|
-| V15 | Multi interface aggregation | Released as 2.8.0, see below | - | - | - |
+| V15 | Multi interface aggregation | Released as 2.8.0, per interface baselines in 2.8.1, see below | - | - | - |
 
 Closed stages: A, B, C, D, E, G, I and M are done. F is skipped (no second lab at a
 different traffic scale). J did not reproduce on 24 Dec (the `attacker` phase drew
@@ -253,8 +253,9 @@ poisoning happens before the hash. Each milestone adds its own
   full benchmark of 28 Dec ran on two ingress and two egress interfaces on both
   backends. The interface history, the full operations report and per interface loss
   from the NIC counters are in. Released in 2.8.0 with Releases 1 and 3. Release 2
-  (per interface anomaly flags) is not built, and the V16 cross-interface
-  isolation experiment decides whether it or per interface baselines are needed.
+  (per interface baselines and anomaly flags) shipped in 2.8.1 after the
+  cross-interface isolation run showed merged detection holds but could not say
+  which interface carried an attack.
 - **Benchmark coverage mode, planned for the release after 2.8.1 (a feature, so 2.9.0).** Extends
   `scripts/benchmark_live.sh` so one session covers every scenario the capture
   campaigns generate (the spoof modes, TTL diverse crowds, wide crowd surges, mixed
