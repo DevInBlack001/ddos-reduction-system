@@ -21,6 +21,19 @@ minor bump adds a feature, milestones are numbered separately from tags.
   windows leaves warm-up after `--warmup-max-windows` (new, default 400) windows, and a
   young entropy baseline learns without the outlier gate until it has 200 samples.
 
+### Added
+
+- `scripts/validate_empty_windows.sh` and a Lab Control entry for it: warms a baseline on
+  legitimate traffic, idles the sensor and checks that the entropy mean, its spread and
+  the cooldown hold (5 of 5 checks in the simulated lab environment).
+- `--entropy-learn-min-packets` and `--warmup-max-windows` settings, documented in
+  `docs/detection.md` and the wiki.
+
+### Changed
+
+- Comment and documentation wording, table separators and headings follow the project's
+  formatting rules.
+
 ## 2.8.1, 2026-12-29
 
 ### Fixed
