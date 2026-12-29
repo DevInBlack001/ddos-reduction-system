@@ -678,6 +678,23 @@ the baselines are saved with the others and survive a restart. The limit is the
 version 2 with 64 byte records so it can carry the baseline. A 1,024 per side ceiling
 was rejected before release because it would have overflowed the 16 bit payload length.
 
+## Empty windows in the entropy baseline
+
+A window with no traffic reads entropy 0.0. The sensor fed that value into the entropy
+baselines, so every idle stretch pulled the mean down (0.97 to 0.66 in one capture) and
+widened the spread until the lower floor went negative and the check could no longer
+fire. The dashboard and report floors were clamped at 0 in 2.8.1, which hid the symptom.
+The first 2.8.2 fix covered only the windows after warm-up. A validation run showed a
+baseline mean of 0.57 to 0.64 after warm-up, against about 0.97 for busy traffic,
+because the warm-up windows had still taught the zeros. Warm-up now skips them as well,
+and `--warmup-max-windows` ends warm-up for a target that stays idle. The validation
+(`scripts/validate_empty_windows.sh`, 5 of 5 checks in the simulated lab environment)
+holds the mean at 0.967 to 0.973 through 7 idle minutes, and the check that the mean
+stays at or above 0.80 is the one that exposes the warm-up gap. The first two runs of
+that script failed in the result step: a heredoc replaced the piped input of the
+program that read it, so it saw nothing. A clamp on a displayed value is a fix for the
+display, and the stored numbers need their own check.
+
 ## Patch releases that carried a feature
 
 The versioning rule is that a feature is a minor bump and a fix is a patch. An audit of

@@ -237,7 +237,7 @@ A personal, open source project, and a working system, but not one that has
 been through the adversarial testing that a security product in regular use needs.
 Deploy it on a lab network or somewhere you can afford to have it be wrong.
 
-The current release is 2.8.1 (29 Dec 2026). Milestones V1 to V15 are done: the
+The current release is 2.8.2 (29 Dec 2026). Milestones V1 to V15 are done: the
 libpcap and kernel (XDP and eBPF) capture backends, adaptive baselines,
 a RandomForest and an Isolation Forest, automatic labeling, firewall backends
 (nftables, iptables, ipset, firewalld, ufw and an XDP block path), and capture on
