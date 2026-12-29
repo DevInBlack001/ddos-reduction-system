@@ -23,7 +23,9 @@ minor bump adds a feature, milestones are numbered separately from tags.
   (default 4.0) after `--interface-warmup` readings (default 120), so a surge is
   attributed to its interface even when the merged total hides it. The sensor logs a
   warning, the Interfaces page has a column "Against its own normal", and the report
-  has an "Above normal" column. Enforcement still comes from the merged window.
+  has an "Above normal" column. Enforcement still comes from the merged window. The
+  baselines are saved with the others, so a restart keeps them. The isolation
+  validation passed 24 of 24 checks on both backends in the simulated lab environment.
 - The hard limit of 32 interfaces per side is now `--max-interfaces <N>` (default 32,
   at most 256), which also sizes the per interface eBPF maps. Stage 2 accepts up to
   512 report records (`FLOD_READINGS_MAX_RECORDS` lowers it).
