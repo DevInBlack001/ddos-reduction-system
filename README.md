@@ -246,10 +246,8 @@ documentation comes from a simulated lab environment, and the live validation an
 benchmark scripts are in `scripts/`. The kernel and libpcap backends were
 compared in that environment; see [benchmark-backends](docs/benchmark-backends.md).
 
-Next is V16, connection and flow state pressure detection, then V17 (kernel
-space inference). The open items and known limits are in the
-[roadmap](docs/roadmap.md) and [known gaps](docs/known-gaps.md). Release numbers
-before 2.8.1 were corrected after the fact; see
+Known limits are in [known gaps](docs/known-gaps.md). Release numbers before
+2.8.1 were corrected after the fact; see
 [lessons learned](docs/lessons-learned.md#renumbering-by-intent-29-dec-2026).
 
 
