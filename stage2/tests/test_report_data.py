@@ -24,6 +24,14 @@ class BucketSecondsTests(unittest.TestCase):
         self.assertLessEqual(report_data._pick_bucket_seconds(168.0), report_data.BUCKET_STEPS_SECONDS[-1])
 
 
+class EntropyThresholdTests(unittest.TestCase):
+    def test_the_floor_never_goes_below_zero_when_sigma_is_wide(self):
+        self.assertEqual(report_data._entropy_threshold(0.55, 0.3263, 3.5), 0.0)
+
+    def test_the_floor_is_the_mean_minus_k_sigma_when_that_is_positive(self):
+        self.assertAlmostEqual(report_data._entropy_threshold(0.95, 0.05, 2.0), 0.85)
+
+
 class NiceCeilingTests(unittest.TestCase):
     def test_rounds_a_value_up_rather_than_down(self):
         self.assertGreaterEqual(report_data._nice_ceiling(437), 437)

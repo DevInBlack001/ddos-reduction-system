@@ -593,7 +593,7 @@
                 },
                 scales: {
                     x: { grid: { color: colors.grid } },
-                    y: { grid: { color: colors.grid } }
+                    y: { min: 0, grid: { color: colors.grid } }
                 }
             }
         });
@@ -792,7 +792,7 @@
                             rateMean[targetIdx] = h.mean_r;
 
                             entropyData[targetIdx] = h.entropy;
-                            entropyBound[targetIdx] = h.mean_h - (h.k_multiplier * h.sigma_h);
+                            entropyBound[targetIdx] = Math.max(0, h.mean_h - (h.k_multiplier * h.sigma_h));
                             entropyMean[targetIdx] = h.mean_h;
                         }
                     });
@@ -1088,7 +1088,7 @@
                 // Shift Chart Data if victim is loaded
                 if (currentTab === 'target' && selectedVictimIp) {
                     updateChart('rate', rateChart, data.ewma_rate, data.mean_r + (data.k_multiplier * data.sigma_r), data.mean_r);
-                    updateChart('entropy', entropyChart, data.entropy, data.mean_h - (data.k_multiplier * data.sigma_h), data.mean_h);
+                    updateChart('entropy', entropyChart, data.entropy, Math.max(0, data.mean_h - (data.k_multiplier * data.sigma_h)), data.mean_h);
                 }
 
                 // Protocol doughnut

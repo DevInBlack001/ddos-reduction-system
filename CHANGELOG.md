@@ -10,6 +10,9 @@ minor bump adds a feature, milestones are numbered separately from tags.
 
 ### Fixed
 
+- The entropy chart on the dashboard and the usual floor in the PDF incident report
+  could show a floor below zero when the entropy spread was wide. The floor is now
+  held at zero and the chart axis starts at zero.
 - Merged detection could hide interface specific behaviour. It is now tested
   deliberately (`scripts/validate_v15_isolation.sh`, with its Lab Control entry and
   `traffic-gen/crowd/udp_flood.py` for the reverse arrangement): an attack on one

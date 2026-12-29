@@ -36,8 +36,9 @@
 #
 # Usage: bash scripts/validate_v15_isolation.sh
 # Environment (optional): GATEWAY_HOST, GATEWAY_SSH_KEY, ATTACK_HOST,
-#   ATTACK_SSH_KEY, CROWD_HOST, CROWD_SSH_KEY, BACKENDS, LEAD_SECS,
-#   ATTACK_SECS, FP_MAX_PERCENT, RECALL_MIN_PERCENT, RECALL_FRACTION,
+#   ATTACK_SSH_KEY, CROWD_HOST, CROWD_SSH_KEY, BACKENDS, WARMUP_SECS, LEAD_SECS,
+#   RAMP_SECS (start-up burst of the traffic generators, left out of the false
+#   positive counts), ATTACK_SECS, FP_MAX_PERCENT, RECALL_MIN_PERCENT, RECALL_FRACTION,
 #   FIRST_FLAG_SLACK, AVAILABILITY_MIN_PERCENT
 set -uo pipefail
 
@@ -49,16 +50,17 @@ ATTACK_SSH_KEY="${ATTACK_SSH_KEY:-$REPO/.lab-ssh/192.168.15.104}"
 CROWD_HOST="${CROWD_HOST:-root@192.168.15.250}"
 CROWD_SSH_KEY="${CROWD_SSH_KEY:-$REPO/.lab-ssh/192.168.15.10}"
 BACKENDS="${BACKENDS:-kernel}"
-WARMUP_SECS="${WARMUP_SECS:-300}"
+WARMUP_SECS="${WARMUP_SECS:-900}"
 SETTLE_SECS="${SETTLE_SECS:-15}"
-LEAD_SECS="${LEAD_SECS:-30}"
+LEAD_SECS="${LEAD_SECS:-50}"
+RAMP_SECS="${RAMP_SECS:-25}"
 ATTACK_SECS="${ATTACK_SECS:-40}"
 FP_MAX_PERCENT="${FP_MAX_PERCENT:-5}"
 RECALL_MIN_PERCENT="${RECALL_MIN_PERCENT:-50}"
 RECALL_FRACTION="${RECALL_FRACTION:-80}"
 FIRST_FLAG_SLACK="${FIRST_FLAG_SLACK:-10}"
 AVAILABILITY_MIN_PERCENT="${AVAILABILITY_MIN_PERCENT:-80}"
-for v in WARMUP_SECS SETTLE_SECS LEAD_SECS ATTACK_SECS FP_MAX_PERCENT RECALL_MIN_PERCENT RECALL_FRACTION FIRST_FLAG_SLACK AVAILABILITY_MIN_PERCENT; do
+for v in WARMUP_SECS SETTLE_SECS LEAD_SECS RAMP_SECS ATTACK_SECS FP_MAX_PERCENT RECALL_MIN_PERCENT RECALL_FRACTION FIRST_FLAG_SLACK AVAILABILITY_MIN_PERCENT; do
     [[ "${!v}" =~ ^[0-9]{1,4}$ ]] || { echo "$v must be a whole number" >&2; exit 2; }
 done
 for b in $BACKENDS; do
@@ -155,25 +157,30 @@ flush_enforcement() {
 
 # Warm-up: the sensor learns a baseline from legitimate traffic on both interfaces, and
 # every phase starts from a copy of it. A sensor still in warm-up makes no decisions.
-echo "Warming up the baseline for $WARMUP_SECS seconds"
-stop_traffic
-flush_enforcement
-gw "DEPLOY=\$(sed -n 's/^FLOD_DEPLOY_FLAGS=//p' /etc/ddos_stage1/deploy.env)
-    TUNING=\$(sed -n 's/^FLOD_TUNING=//p' /etc/ddos_stage1/tuning.env)
-    rm -f $WORK/baseline_warm.json
-    RUST_LOG=info nohup /usr/local/bin/ddos_stage1 --interface enp2s0 --interface enp8s0 \
-        --egress-interface enp3s0 --egress-interface enp9s0 \$DEPLOY \$TUNING --capture-mode kernel \
-        --baseline-path $WORK/baseline_warm.json --baseline-ttl-secs 2592000 \
-        > $WORK/warmup.log 2>&1 &"
-TOTAL_SAVED=$TOTAL
-TOTAL=$WARMUP_SECS
-legit_crowd & legit_attacker & wait
-TOTAL=$TOTAL_SAVED
-gw "pkill -x ddos_stage1; sleep 3; cp $WORK/baseline_warm.json $WORK/baseline.json 2>/dev/null; ls -l $WORK/baseline.json" \
-    || { echo "the warm-up produced no baseline" >&2; exit 2; }
-stop_traffic
+# Each backend learns its own baseline, because the two measure the window rate differently.
+warm_up() {
+    local wb="$1"
+    echo "Warming up the $wb baseline for $WARMUP_SECS seconds"
+    stop_traffic
+    flush_enforcement
+    gw "DEPLOY=\$(sed -n 's/^FLOD_DEPLOY_FLAGS=//p' /etc/ddos_stage1/deploy.env)
+        TUNING=\$(sed -n 's/^FLOD_TUNING=//p' /etc/ddos_stage1/tuning.env)
+        rm -f $WORK/baseline_warm.json
+        RUST_LOG=info nohup /usr/local/bin/ddos_stage1 --interface enp2s0 --interface enp8s0 \
+            --egress-interface enp3s0 --egress-interface enp9s0 \$DEPLOY \$TUNING --capture-mode $wb \
+            --baseline-path $WORK/baseline_warm.json --baseline-ttl-secs 2592000 \
+            > $WORK/warmup_$wb.log 2>&1 &"
+    local saved=$TOTAL
+    TOTAL=$WARMUP_SECS
+    legit_crowd & legit_attacker & wait
+    TOTAL=$saved
+    gw "pkill -x ddos_stage1; sleep 3; cp $WORK/baseline_warm.json $WORK/baseline.json 2>/dev/null; ls -l $WORK/baseline.json" \
+        || { echo "the warm-up produced no baseline" >&2; exit 2; }
+    stop_traffic
+}
 
 for backend in $BACKENDS; do
+    warm_up "$backend"
     for phase in C A1 A2 I1 I2; do
         flush_enforcement
         echo "Running $backend phase $phase"
@@ -186,6 +193,7 @@ import json, os, re, sys, time, sqlite3
 
 d, lead, attack = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
 backends = sys.argv[4].split()
+ramp = int(sys.argv[5])
 TS = re.compile(r"^\[?(\d{4}-\d\d-\d\d)[T ](\d\d:\d\d:\d\d)")
 os.environ["TZ"] = "UTC"
 time.tzset()
@@ -211,14 +219,15 @@ def phase_stats(name):
         if m and a0 <= t < a1 + 3:
             unusual.add(m.group(1))
         if "ANOMALY window" in line:
-            flagged.add(t)
+            if t >= start + ramp:
+                flagged.add(t)
             if t >= a0 and first is None:
                 first = t - a0
-        elif "Window #" in line:
+        elif "Window #" in line and t >= start + ramp:
             windows.add(t)
     during = [t for t in range(a0, a1)]
     hit = sum(1 for t in during if t in flagged)
-    lead_secs = [t for t in range(start + 10, a0)]
+    lead_secs = [t for t in range(start + ramp, a0)]
     lead_hit = sum(1 for t in lead_secs if t in flagged)
     total_hit = len(flagged)
     total_secs = max(len(windows), 1)
@@ -261,7 +270,7 @@ print(json.dumps(out))
 EOF
 )
 
-JSON=$(gw "python3 - $WORK $LEAD_SECS $ATTACK_SECS '$BACKENDS' <<'PYEOF'
+JSON=$(gw "python3 - $WORK $LEAD_SECS $ATTACK_SECS '$BACKENDS' $RAMP_SECS <<'PYEOF'
 $ANALYSIS
 PYEOF")
 echo "$JSON" > /tmp/v15_isolation_result.json

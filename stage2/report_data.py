@@ -79,7 +79,7 @@ def _rate_threshold(mean_r, sigma_r, k):
 
 
 def _entropy_threshold(mean_h, sigma_h, k):
-    return (mean_h or 0.0) - (k or 2.0) * (sigma_h or 0.0)
+    return max(0.0, (mean_h or 0.0) - (k or 2.0) * (sigma_h or 0.0))
 
 
 # (column, label, unit, decimals) for the system performance table.
