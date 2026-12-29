@@ -10,6 +10,21 @@ state pressure (V16), which waits for that milestone. Every other gap below is
 open with no milestone assigned, and is fixed and validated on the simulated lab
 environment before it is closed.
 
+**The kernel backend drew many DDoS verdicts on the TTL crowd repeats on 29 Dec.** In
+`session_20261229T122909Z` the three repeats drew 425, 584 and 458 verdicts in about 1,550
+windows each (rate only anomalies in nearly every window, no blocks, 4 to 22 rate limits),
+while libpcap drew 116, 1 and 1 and neither backend drew any on 28 Dec. The cause is not
+traced. Candidates are the floors that calibration derived for that run on the kernel
+backend (rate floor 5.2, entropy floor 0.3953) and the 2.8.2 baseline change. It is
+fixed and validated on a rerun of the TTL repeats with the calibrated floors recorded, and
+then closed.
+
+**The validation of the empty window fix covers one case.** `scripts/validate_empty_windows.sh`
+runs the kernel backend only, starts under traffic, and does not test a source that keeps
+windows under `--entropy-learn-min-packets` on purpose or compare recall and false positives
+with and without the fix. It gains a capture mode parameter, an idle cold start, a low
+rate scenario around the threshold and a detection comparison, and is closed once they pass.
+
 **The libpcap backend keeps its exact source table per protected host and the kernel
 backend one table for all of them.** The same `--max-sources` therefore fills at
 different points on the two backends. Sources past the table are summarised by the

@@ -203,6 +203,12 @@ draws a verdict of attack counts as a false alarm, and the report counts them. T
 report also lists any network interface that carried more than its own usual amount in
 a stretch, which shows through which door the traffic came.
 
+The first full run of this on 29 Dec 2026 found no false alarm on any of the four
+everyday browsing styles, on either backend. Two of the ten crowd stretches drew a false
+alarm on one backend or the other. The sensor that watches the kernel directly also
+raised many false alarms during the three repeats of the crowd with varied packet
+lifetimes, which is still being traced.
+
 ## Measurements That Do Not Depend On The Sender's Claimed Address
 
 Three further numbers exist specifically to survive the forged sender

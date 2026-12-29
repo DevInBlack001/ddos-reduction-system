@@ -384,6 +384,95 @@ benchmark for recency purposes even when it tests a narrower question than
 an older session did; a run that returns real figures is read for whatever
 it shows, not skipped because its own write-up was scoped elsewhere.
 
+### 29 Dec 2026, 2.9.0 coverage sweep on both backends
+
+`session_20261229T122909Z` ran the kernel backend (12:29 to 14:45 UTC) and then libpcap
+(14:46 to 16:53 UTC), one run each, in the simulated lab environment, on the same two
+ingress and two egress interface topology as 28 Dec. It is the first session with the
+coverage sweep (`COVERAGE_SECS=90`): four Normal profiles, and three Flash Crowd types alone
+and with Normal traffic added, plus twelve attack types in the attack sweep (eight more
+than before). Detection ran on release 2.9.0 (the sensor code of 2.8.2). Results are from
+`benchmark-live-results/session_20261229T122909Z/report.txt`.
+
+| Window level figure | Kernel | libpcap |
+|-|-|-|
+| Recall | 77.7% | 88.5% |
+| Precision | 90.6% | 99.3% |
+| False positive rate | 13.8% | 2.5% |
+| Accuracy | 80.9% | 90.3% |
+| Windows scored | 29,197 | 28,360 |
+
+These figures count every window of an attack phase as an attack window, and the attack
+set now includes types that look like ordinary traffic (slowloris, concentrated low rate,
+fingerprint chaos, low and slow), so recall is lower than on 28 Dec by construction and the
+two sessions are not a like for like comparison.
+
+**Open finding, TTL crowd on the kernel backend.** The kernel false positive rate comes from
+the three TTL crowd repeats. They drew 425, 584 and 458 DDoS verdicts in 1,556, 1,562 and
+1,550 windows (rate only anomalies in nearly every window, no blocks, 4 to 22 rate limits
+per phase). libpcap drew 116, 1 and 1 verdicts in 303, 368 and 376 windows. No TTL crowd
+phase drew a verdict on either backend on 28 Dec, so this needs tracing before the TTL
+crowd result is called stable (logged in `docs/known-gaps.md`).
+
+**Coverage sweep.** All four Normal profiles stayed quiet on both backends. Of the ten
+coverage phases, kernel drew a DDoS verdict in 1 (the dense NAT crowd alone, 1 verdict with
+1 rate limit) and libpcap in 2 (the same phase, and the plain NAT crowd with Normal traffic
+added, 2 verdicts with 2 rate limits). The wide surge crowd stayed quiet on both.
+
+**Standard phases.** Normal drew no verdict on either backend. The Flash Crowd alone drew 1
+verdict on kernel and 9 on libpcap (1 block on libpcap, rate limits on both). The attacker
+phase drew 1,588 verdicts on kernel and 2,147 on libpcap, with 595 and 597 blocks.
+
+**Agreement.** The backends gave the same DDoS verdict in 44 of 46 phases and the same
+enforcement action in 42 of 46. Each matched the expected outcome in 35 phases for the
+verdict, and in 30 (kernel) and 32 (libpcap) for the action. libpcap took an action in
+four phases where kernel stayed quiet (low and slow, fixed port and fingerprint chaos with
+Normal traffic added, and the plain NAT crowd with Normal traffic).
+
+**Attack types.** DDoS verdicts with the type running alone, kernel then libpcap:
+
+| Type | Kernel | libpcap |
+|-|-|-|
+| mp_flood | 794 | 1,075 |
+| rand_spoof_fixed | 392 | 1,038 |
+| rand_spoof_varied | 598 | 1,052 |
+| rand_spoof_mixed | 627 | 1,062 |
+| low_slow | 26 | 16 |
+| pulse | 290 | 304 |
+| proto_shift | 660 | 671 |
+| fixed_port | 116 | 120 |
+| fp_chaos | 10 | 4 |
+| conc_flood | 151 | 183 |
+| conc_low | 0 | 0 |
+| slowloris | 0 | 0 |
+
+The forged source floods draw fewer verdicts on kernel than on libpcap, the same pattern
+as 28 Dec. The two concentrated types stand out on entropy (mean 0.000 and 0.006 against
+0.97 to 1.00 for the distributed floods). Slowloris and concentrated low rate alone draw no
+verdict on either backend, because their rate stays inside ordinary traffic. The slowest
+first block was 12.3 s (protocol shift, kernel).
+
+**Interfaces.** The per interface figure shows the attack traffic above its own normal on
+the attacker interface (`enp2s0`) in the attack phases (4 readings for pulse, 1 for most
+others) and the crowd traffic on the crowd interface (`enp8s0`), 10 readings in the wide
+surge crowd with Normal traffic on kernel.
+
+**Calibration, switches and rollback.** Calibration took 969 s on kernel (rate floor 5.2,
+entropy floor 0.3953) and 996 s on libpcap (rate floor 5.0, entropy floor 0.1140). Warm-up
+took 150 s and 130 s. Capture attached 1.6 s (kernel) and 0.3 s (libpcap) after the
+switch. The rollback restored the tuning file identically and the capture status line
+returned after 6.3 s.
+
+**Measurement notes.** Four coverage phases (the plain NAT crowd and the wide surge crowd,
+each with Normal traffic, on both backends) were stretched to 6 to 14 minutes. The two
+generators together overloaded the crowd host (load average above 400) and its SSH answered
+late, so the stop that follows the phase took minutes and the stop time was counted inside
+the phase. The report cuts those phases to their 100 second observation window, and the
+coverage verdict counts did not change. 2.9.0 marks the gap before the stop. The first
+start of the benchmark failed at its first step on a repeated interface name, and the
+libpcap capture mode check reported a false failure; both are fixed in 2.9.0 (see the
+changelog).
+
 ### 28 Dec 2026, V15 on two ingress and two egress interfaces
 
 `session_20261228T130701Z` ran the kernel backend (13:07 to 14:25 UTC) and then
