@@ -108,10 +108,11 @@ for f in sensor.log idle_start idle_end; do
 done
 JSON=$(python3 -I -c "$ANALYSIS" "$LOCAL" "$MAX_MEAN_DROP" "$MAX_SIGMA_GROWTH")
 rm -rf "$LOCAL"
-echo "$JSON" | python3 - "$MAX_MEAN_DROP" "$MAX_SIGMA_GROWTH" "$MIN_MEAN" <<'PYEOF'
+RESULT_JSON="$JSON" python3 -I - "$MAX_MEAN_DROP" "$MAX_SIGMA_GROWTH" "$MIN_MEAN" <<'PYEOF'
 import json, sys
 max_drop, max_growth, min_mean = float(sys.argv[1]), float(sys.argv[2]), float(sys.argv[3])
-j = json.loads(sys.stdin.read())
+import os
+j = json.loads(os.environ["RESULT_JSON"])
 hosts = [h for h in j["warm"] if h in j["before"] and h in j["after"]]
 fails = 0
 def check(name, ok):
