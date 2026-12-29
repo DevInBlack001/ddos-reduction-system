@@ -32,6 +32,9 @@ pub const DEFAULT_DISTRIBUTED_DOMINANCE: f64 = 0.40;
 /// window that happened to be quiet. Not a measured value: raise it if quiet
 /// single client windows are being flagged on your network.
 pub const DEFAULT_ENTROPY_MIN_PACKETS: usize = 100;
+/// Starting point, not a proven value: a window with fewer packets than this
+/// has no meaningful entropy, so it does not teach the entropy baseline.
+pub const DEFAULT_ENTROPY_LEARN_MIN_PACKETS: usize = 5;
 
 /// Matches the kernel backend's FLOWS map, so both backends bound the flow
 /// table the same way and stay comparable.
@@ -168,6 +171,9 @@ pub struct AnalysisConfig {
     /// Separate from the window close threshold on purpose: raising this must
     /// not change when windows close.
     pub entropy_min_packets: usize,
+    /// Packets a window needs before its entropy updates the baseline or counts
+    /// as a real anomaly for the cooldown. Applies after warm-up.
+    pub entropy_learn_min_packets: usize,
     /// Cap on distinct flows tracked per window. The key is attacker
     /// controlled, so a randomized source flood would otherwise allocate an
     /// entry per packet. Raise it on a gateway that legitimately carries more
@@ -284,6 +290,7 @@ impl Default for AnalysisConfig {
             rate_sigma_floor_ratio: DEFAULT_RATE_SIGMA_FLOOR_RATIO,
             distributed_dominance: DEFAULT_DISTRIBUTED_DOMINANCE,
             entropy_min_packets:   DEFAULT_ENTROPY_MIN_PACKETS,
+            entropy_learn_min_packets: DEFAULT_ENTROPY_LEARN_MIN_PACKETS,
             max_tracked_flows:     DEFAULT_MAX_TRACKED_FLOWS,
             max_exact_sources:     crate::sketch::DEFAULT_MAX_EXACT,
             sketch_width:          crate::sketch::DEFAULT_SKETCH_WIDTH,

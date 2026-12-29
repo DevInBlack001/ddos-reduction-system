@@ -135,6 +135,7 @@ struct CliArgs {
     rate_sigma_floor_ratio: f64,
     distributed_dominance: f64,
     entropy_min_packets:   usize,
+    entropy_learn_min_packets: usize,
     emergency_volume_sigma:   f64,
     entropy_k_fallback:       f64,
     rate_sigma_ceiling_ratio: f64,
@@ -192,6 +193,7 @@ impl CliArgs {
         let mut rate_sigma_floor_ratio = state::DEFAULT_RATE_SIGMA_FLOOR_RATIO;
         let mut distributed_dominance = state::DEFAULT_DISTRIBUTED_DOMINANCE;
         let mut entropy_min_packets = state::DEFAULT_ENTROPY_MIN_PACKETS;
+        let mut entropy_learn_min_packets = state::DEFAULT_ENTROPY_LEARN_MIN_PACKETS;
         let mut max_targets = state::DEFAULT_MAX_TARGETS;
         let mut max_sources = crate::kernel::DEFAULT_MAX_SOURCES;
         let mut max_flows = crate::kernel::DEFAULT_MAX_FLOWS;
@@ -284,6 +286,10 @@ impl CliArgs {
                 "--entropy-min-packets" => {
                     i += 1;
                     entropy_min_packets = parse_positive(args.get(i), "--entropy-min-packets") as usize;
+                }
+                "--entropy-learn-min-packets" => {
+                    i += 1;
+                    entropy_learn_min_packets = parse_positive(args.get(i), "--entropy-learn-min-packets") as usize;
                 }
                 "--max-targets" => {
                     i += 1;
@@ -544,7 +550,7 @@ impl CliArgs {
 
         Self { interfaces, egress_interfaces, victim_targets, exclude_ips, k, alpha, socket, no_filter, log_file, train_csv, train_label, baseline_path, baseline_ttl_secs, capture_mode, bpf_object,
                entropy_sigma_floor, entropy_sigma_ceiling, rate_sigma_floor, rate_sigma_floor_ratio, distributed_dominance,
-               entropy_min_packets, max_sources, max_flows, sketch_width, sketch_promote, max_protected_hosts, max_port_entries, max_interfaces, interface_k, interface_warmup,
+               entropy_min_packets, entropy_learn_min_packets, max_sources, max_flows, sketch_width, sketch_promote, max_protected_hosts, max_port_entries, max_interfaces, interface_k, interface_warmup,
                emergency_volume_sigma, entropy_k_fallback, rate_sigma_ceiling_ratio, rate_sigma_ceiling_floor,
                outlier_sigma, rate_mean_cap_ratio, rate_mean_cap_floor, cooldown_windows, cooldown_k_factor, peacetime_ewma_weight,
                max_baseline_freeze_windows, welford_max_n, slow_welford_max_n, drift_gap_tolerance, drift_confirm_windows,
@@ -666,6 +672,8 @@ fn print_usage(bin: &str) {
     eprintln!("                               too spread out to be a flood [default: {}]", state::DEFAULT_DISTRIBUTED_DOMINANCE);
     eprintln!("  --entropy-min-packets <N>    Packets a window needs before its entropy may");
     eprintln!("                               raise an anomaly [default: {}]", state::DEFAULT_ENTROPY_MIN_PACKETS);
+    eprintln!("  --entropy-learn-min-packets <N> Packets a window needs before its entropy");
+    eprintln!("                               updates the baseline [default: {}]", state::DEFAULT_ENTROPY_LEARN_MIN_PACKETS);
     eprintln!("  --emergency-volume-sigma <F> Rate deviation, in sigma, past which entropy");
     eprintln!("                               scaling of k is bypassed [default: {}]", state::DEFAULT_EMERGENCY_VOLUME_SIGMA);
     eprintln!("  --entropy-k-fallback <F>     Divisor for entropy-guided k scaling before a");
@@ -918,6 +926,7 @@ fn main() {
         rate_sigma_floor_ratio: args.rate_sigma_floor_ratio,
         distributed_dominance: args.distributed_dominance,
         entropy_min_packets:   args.entropy_min_packets,
+        entropy_learn_min_packets: args.entropy_learn_min_packets,
         // One flag sizes both backends, so the two stay comparable.
         max_tracked_flows:     args.max_flows as usize,
         max_exact_sources:     args.max_sources as usize,

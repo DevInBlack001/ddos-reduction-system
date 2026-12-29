@@ -28,7 +28,7 @@ cd stage1
 cargo test
 ```
 
-151 tests across the online variance accumulator, receive path loss, the smoothed rate, entropy,
+153 tests across the online variance accumulator, receive path loss, the smoothed rate, entropy,
 IPC serialisation, baseline persistence, victim target and exclusion
 matching, the kernel backend's address
 handling, the analysis loop, and the relative rate sigma floor

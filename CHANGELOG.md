@@ -6,6 +6,19 @@ Notable changes to the FLOD System, starting from this file's introduction at
 in this repository's own contribution conventions: a patch bump is a fix, a
 minor bump adds a feature, milestones are numbered separately from tags.
 
+## 2.8.2, 2026-12-29
+
+### Fixed
+
+- Empty windows taught the entropy baseline. An empty window reads entropy 0.0, and after
+  warm-up it was fed into the fast and slow entropy baselines and into the peacetime
+  reference, so every idle period pulled the baseline mean down (0.97 to 0.66 in one
+  lab capture) and widened its spread until the lower floor went negative. The same
+  window also counted as a real entropy anomaly at the cooldown decision, which kept the
+  cooldown armed through quiet periods. Windows below `--entropy-learn-min-packets`
+  (new, default 5) no longer update the entropy baseline after warm-up, and the
+  cooldown decision now uses the same `--entropy-min-packets` gate as the flag.
+
 ## 2.8.1, 2026-12-29
 
 ### Fixed

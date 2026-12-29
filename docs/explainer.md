@@ -71,6 +71,13 @@ windows in a row, the system accepts the new level as normal and the baseline
 starts following again, much sooner than the general time limit on a freeze
 would allow. Reporting never pauses during any of this, only the learning does.
 
+Quiet periods get the same care. A window in which almost nothing arrived has no
+diversity of senders to measure, so it reads as zero. If that zero were learned as
+normal, every idle stretch would drag the usual diversity down and widen the
+wobble until the entropy check could no longer trigger. A window with only a handful
+of packets (five by default) is therefore left out of the entropy baseline, and it
+does not count as a reason to keep the cooldown going.
+
 ## The Boundary: How Far From Normal Counts as Suspicious
 
 Once the system knows a server's average and its normal wobble, it draws a

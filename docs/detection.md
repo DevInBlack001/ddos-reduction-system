@@ -105,6 +105,13 @@ entropy anomaly. Concentration only means something when there were enough
 packets for it to be surprising: "every packet came from one source" is
 trivially true when there was one participant.
 
+The same gate applies to the cooldown: a window below `--entropy-min-packets` does
+not count as a real entropy anomaly, so an empty window cannot re-arm it. A window
+with fewer than `--entropy-learn-min-packets` packets (default 5, a starting point)
+also does not update the entropy baseline after warm-up, because an empty window reads
+0.0 and would pull the baseline mean down and widen its spread during idle periods.
+Windows during warm-up are unchanged, so an idle target still completes its warm-up.
+
 This is deliberately separate from the threshold that decides when a window
 closes, which is much lower. Sharing one number would mean that raising the
 anomaly bar silently changed the windowing.

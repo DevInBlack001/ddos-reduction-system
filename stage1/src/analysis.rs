@@ -237,6 +237,12 @@ fn entropy_anomaly_fires(h: f64, boundary: f64, packet_count: usize, min_packets
     packet_count >= min_packets && h < boundary
 }
 
+/// A window with too few packets has no meaningful entropy, so it must not
+/// teach the entropy baseline.
+fn entropy_is_observed(packet_count: usize, learn_min_packets: usize) -> bool {
+    packet_count >= learn_min_packets
+}
+
 /// Print every tuning value in force, and warn about ones set where they
 /// would stop detection working.
 ///
@@ -841,8 +847,11 @@ pub fn run_analysis_thread(cfg: AnalysisConfig, mut source: PacketSource) {
             // freeze while a window is flagged. This one has to keep moving
             // through an attack to be any use as the slow side of the gap
             // check further down.
+            let entropy_observed = entropy_is_observed(packet_count, cfg.entropy_learn_min_packets);
             target_state.slow_welford_rate.update(r);
-            target_state.slow_welford_entropy.update(h);
+            if entropy_observed {
+                target_state.slow_welford_entropy.update(h);
+            }
 
             if !target_state.warmup_completed_logged {
                 info!("Analysis [victim={}]: warm-up complete! Active monitoring started.", victim_ip);
@@ -892,7 +901,8 @@ pub fn run_analysis_thread(cfg: AnalysisConfig, mut source: PacketSource) {
             let real_rate_k = scaled_rate_k(&cfg, cfg.k, r, target_state.welford_rate.mean, sigma_r, h, mean_h);
             let real_rate_boundary = target_state.welford_rate.mean + real_rate_k * sigma_r;
             let real_entropy_boundary = target_state.welford_entropy.mean - cfg.k * sigma_h;
-            let is_real_anomaly = r > real_rate_boundary || (!lossy && h < real_entropy_boundary);
+            let is_real_anomaly = r > real_rate_boundary
+                || (!lossy && entropy_anomaly_fires(h, real_entropy_boundary, packet_count, cfg.entropy_min_packets));
 
             // Named because the baseline snapshot below reuses the same
             // condition. A save must never capture mid attack state.
@@ -986,7 +996,7 @@ pub fn run_analysis_thread(cfg: AnalysisConfig, mut source: PacketSource) {
                 let is_entropy_outlier = !escaped_freeze
                     && sigma_h > 0.0
                     && (h - target_state.welford_entropy.mean).abs() > cfg.outlier_sigma * sigma_h;
-                if !is_entropy_outlier {
+                if !is_entropy_outlier && entropy_observed {
                     target_state.welford_entropy.update(h);
                 }
 
@@ -1005,7 +1015,9 @@ pub fn run_analysis_thread(cfg: AnalysisConfig, mut source: PacketSource) {
                 let entropy_ref = target_state
                     .peacetime_entropy_ref
                     .get_or_insert(mean_entropy_now);
-                *entropy_ref = w * h + (1.0 - w) * (*entropy_ref);
+                if entropy_observed {
+                    *entropy_ref = w * h + (1.0 - w) * (*entropy_ref);
+                }
 
                 // Revert the running mean if it has drifted away from the
                 // slow reference, which is what a poisoning attempt looks like.
@@ -1200,7 +1212,7 @@ mod tests {
     // Production code reads these from AnalysisConfig; only the tests need the
     // defaults themselves.
     use crate::state::{
-        DEFAULT_DISTRIBUTED_DOMINANCE, DEFAULT_ENTROPY_MIN_PACKETS,
+        DEFAULT_DISTRIBUTED_DOMINANCE, DEFAULT_ENTROPY_LEARN_MIN_PACKETS, DEFAULT_ENTROPY_MIN_PACKETS,
         DEFAULT_ENTROPY_SIGMA_CEILING, DEFAULT_ENTROPY_SIGMA_FLOOR,
     };
     use crossbeam_channel::bounded;
@@ -1500,6 +1512,22 @@ mod tests {
         // The flood seen on the VM: six figures of pps, so the packet count
         // clears any sane gate.
         assert!(entropy_anomaly_fires(0.0007, 0.9417, 50_000, DEFAULT_ENTROPY_MIN_PACKETS));
+    }
+
+    #[test]
+    fn a_window_with_too_few_packets_does_not_teach_the_entropy_baseline() {
+        let min = DEFAULT_ENTROPY_LEARN_MIN_PACKETS;
+        assert!(!entropy_is_observed(0, min));
+        assert!(!entropy_is_observed(min - 1, min));
+        assert!(entropy_is_observed(min, min));
+        assert!(entropy_is_observed(10_000, min));
+    }
+
+    #[test]
+    fn an_empty_window_is_not_a_real_anomaly_for_the_cooldown() {
+        let gate = DEFAULT_ENTROPY_MIN_PACKETS;
+        assert!(!entropy_anomaly_fires(0.0, 0.9, 0, gate));
+        assert!(entropy_anomaly_fires(0.0, 0.9, gate, gate));
     }
 
     #[test]
