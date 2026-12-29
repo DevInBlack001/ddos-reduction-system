@@ -1,7 +1,7 @@
 """
 Distribution-shift variant of locust.py: same targets and source pool, a
-genuinely different request-shape than the baseline "normal" generator, to
-separate real traffic-shape signal from this lab's own generator fingerprint.
+different request-shape than the baseline "normal" generator, to
+separate traffic-shape signal from this lab's own generator fingerprint.
 
 Baseline locust.py: wait_time = between(1, 5) uniform, one persistent
 session per simulated user, smooth request pacing.

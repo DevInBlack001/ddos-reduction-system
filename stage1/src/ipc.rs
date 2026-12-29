@@ -114,7 +114,7 @@ pub struct FeatureVector {
     /// V5: share of arriving traffic that did not reach the victim,
     /// `1 - (egress_rate / ewma_rate)`, clamped to 0.0..1.0. `-1.0` when no
     /// egress sensor is configured, so unknown stays distinguishable from a
-    /// genuine 0% drop rate.
+    /// measured 0% drop rate.
     pub drop_ratio: f64,
     /// V7: normalized Shannon entropy of source ports in the closed window.
     /// Invariant under source address forgery, unlike `entropy` above: a

@@ -107,7 +107,7 @@ For each enabled playbook whose `target_scope` matches the current host:
    row at `current_stage_index = 0` with `started_at = now`.
 
 No new counters are introduced for `tier_reached` or `persistence`; both
-read state the tier system already maintains. `scale` is the one genuinely
+read state the tier system already maintains. `scale` is the one
 new piece of shared state: a count of hosts currently classified as under
 attack in the same window, computed once per window cycle and read by
 every playbook's trigger check rather than recomputed per playbook.

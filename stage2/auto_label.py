@@ -83,7 +83,7 @@ def decide_label(rf_proba, rf_classes, second_proba, second_classes, confidence_
     top class and both clear confidence_threshold on it, else None.
     Agreement is what makes this a real signal rather than a rubber
     stamp: two differently built models making the same mistake on a
-    genuinely novel row is far less likely than one model rehashing its
+    novel row is far less likely than one model rehashing its
     own opinion.
 
     rf_proba/second_proba are indexed by each model's own classes_ array,

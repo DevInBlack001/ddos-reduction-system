@@ -4,7 +4,7 @@
 # normal_mix's own four profiles each jitter their client count and
 # pacing +/-30% every invocation (see traffic-gen/scenarios/normal_mix),
 # so cycling through the same profile repeatedly still produces 18
-# genuinely different sessions, not 18 copies of four fixed shapes. 18
+# different sessions, not 18 copies of four fixed shapes. 18
 # sessions matches the DDoS session count, since the point is for the
 # model to learn the nature of each class, not memorize however many
 # examples one class happened to get.

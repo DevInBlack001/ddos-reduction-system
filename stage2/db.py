@@ -117,7 +117,7 @@ def log_incident(timestamp, src_ip, classification, victim_ip="Unknown", src_rat
     the most recent window across every protected host, which stamped an
     action for one host with another host's measurement.
 
-    None means the value is genuinely unknown, e.g. an operator blocking an
+    None means the value is unknown, e.g. an operator blocking an
     address by hand, and is stored as NULL. Zero is not a substitute for
     either column: a zero rate reads as a source that sent nothing, and zero
     entropy reads as maximally concentrated traffic, which is the signature

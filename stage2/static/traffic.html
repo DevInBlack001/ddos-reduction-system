@@ -199,7 +199,7 @@
                 const victims = new Set((data.victim_targets || []).map(v => v.ip));
                 // The block list is an unconditional DROP on both INPUT and
                 // FORWARD in every firewall backend, a blocked
-                // source's packets genuinely never reach the victim, unlike
+                // source's packets never reach the victim, unlike
                 // ddos_ratelimit (a pps cap, traffic under the cap still
                 // gets through), so only blocked sources get the "stops
                 // short" treatment below. Rate-limited sources still get a

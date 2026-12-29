@@ -15,7 +15,7 @@ this model and the RandomForest agree. Re-scoring a row with the same RF
 that already has a blind spot for it just reproduces that blind spot with
 new-found confidence; a second, differently built model (boosting builds
 its trees sequentially correcting errors, a structurally different
-process from the RF's bagged, independently grown trees) gives a genuine
+process from the RF's bagged, independently grown trees) gives a
 second opinion instead.
 """
 

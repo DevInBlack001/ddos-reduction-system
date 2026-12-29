@@ -1,6 +1,6 @@
 #!/bin/bash
 # Distribution-shift variant of attack_mp_jittered: same burst timing
-# discipline (never fully silent, jittered intensity), a genuinely
+# discipline (never fully silent, jittered intensity), a
 # different protocol weighting. The baseline splits sources evenly across
 # syn/udp/icmp (round robin). Real botnets skew heavily toward one
 # protocol depending on the toolkit, UDP-heavy for reflection/amplification

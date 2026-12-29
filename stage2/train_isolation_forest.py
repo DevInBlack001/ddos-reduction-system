@@ -103,7 +103,7 @@ LABEL_COL = "label"
 # contamination gives the best DDoS separation without exceeding it. This
 # keeps "Anomalous" a rare signal on ordinary traffic instead of background
 # noise. Both the cap and the candidate range are starting points, not values
-# proven optimal against real traffic.
+# proven optimal against live traffic.
 BENIGN_OUTLIER_RATE_CAP = 0.05
 FALLBACK_CONTAMINATION = 0.05
 DEFAULT_CANDIDATE_CONTAMINATIONS = [0.01, 0.02, 0.03, 0.04, 0.05, 0.075, 0.1]
@@ -216,7 +216,7 @@ def main():
     # Same cleaning as train.py, so both models see the same shape of data.
     # An Isolation Forest fit against noise train.py would have dropped
     # would learn that noise as "familiar," undermining the whole point of
-    # flagging genuinely unfamiliar traffic.
+    # flagging unfamiliar traffic.
     df = df.replace([np.inf, -np.inf], np.nan).dropna().reset_index(drop=True)
 
     dup_count = df.duplicated().sum()

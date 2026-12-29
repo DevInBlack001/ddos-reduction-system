@@ -263,7 +263,7 @@ def main():
 
     # Filter out DDoS rows with essentially no traffic (rate < 1 pps): the
     # tail end of a capture after the flood stopped but the label had not yet
-    # been reset to 0. A genuine low-rate concentrated DDoS still runs to
+    # been reset to 0. A low-rate concentrated DDoS still runs to
     # tens of pps at minimum, so this floor is well below any real archetype
     # and only removes empty windows.
     dropped_idle_ddos = ((df[LABEL_COL] == 2) & (df["ewma_rate"] < 1.0)).sum()

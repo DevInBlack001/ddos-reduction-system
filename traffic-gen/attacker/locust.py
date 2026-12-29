@@ -1,7 +1,7 @@
 """
 Baseline "normal" traffic generator for the DDoS mitigation gateway testbed.
 
-Simulates real users browsing the target web app with irregular pacing and
+Simulates users browsing the target web app with irregular pacing and
 varied endpoints -- this is your label-0 (normal) traffic class, meant to sit
 well apart from label-1 (flash crowd) and label-2 (DDoS) in rate/entropy space.
 
@@ -81,7 +81,7 @@ class RegularUser(HttpUser):
     # on_start() below overwrites it with the real chosen target every time.
     host = "http://placeholder"
 
-    # Real users pause between actions. This gap is what keeps the
+    # Users pause between actions. This gap is what keeps the
     # rate/entropy features in the "normal" range instead of drifting
     # toward flash-crowd or DDoS territory. Randomized, not fixed.
     wait_time = between(1, 5)

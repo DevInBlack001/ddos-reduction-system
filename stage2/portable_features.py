@@ -31,7 +31,7 @@ DEFAULT_RATE_Z_FLOOR_FRACTION = 0.05
 # right when mean_r itself is the problem, so that floor alone doesn't catch
 # this case. An Isolation Forest isolates extreme values fastest by design,
 # so these label-independent outliers consumed its contamination budget ahead
-# of genuine DDoS rows, which is why its held-out recall under the portable
+# of DDoS rows, which is why its held-out recall under the portable
 # feature set was lower than under the local one (see docs/known-gaps.md).
 DEFAULT_RATE_FLOOR_PPS = 1.0
 # Portable models are the starting point on any network and the set every

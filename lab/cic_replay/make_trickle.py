@@ -3,7 +3,7 @@
 Writes a small pcap of benign-looking UDP packets to the two CIC victim
 IPs, for a low-rate warm-up trickle loop (see README.md: Stage 1's
 capture loop only checks for window-close when a matching packet
-arrives, so a genuinely silent veth pair never finishes warm-up).
+arrives, so a silent veth pair never finishes warm-up).
 
 Only writes a pcap file; never opens a raw socket, so this needs no
 capability grant beyond whatever already lets python3 write a file.

@@ -20,7 +20,7 @@
 # high-dominance shape at a rate that overlaps Normal/Flash Crowd
 # instead, so rate stops being a reliable shortcut.
 #
-# slowloris is a real Layer 7 slow-headers attack (genuine, fully
+# slowloris is a real Layer 7 slow-headers attack (fully
 # handshaked TCP connections from this host's own one real address, no
 # spoofing possible for this attack family), the lowest-entropy,
 # highest-dominance shape in this set but via completely different

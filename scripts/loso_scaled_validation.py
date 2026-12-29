@@ -9,7 +9,7 @@ feature-scaling-design.md.
 
 Scenarios: k in {0.1, 1.0, 10, 50} scale ewma_rate/mean_r by k and sigma_r
 by k**SIGMA_EXPONENT (CLI flag, brackets independent-sources vs. bursty
-real traffic). entropy_stress compresses entropy toward 1.0
+traffic). entropy_stress compresses entropy toward 1.0
 (new_entropy = 1 - (1-entropy)*ENTROPY_STRESS_COMPRESSION) rather than a
 flat shift, since a flat shift mostly clips away for already-high entropy.
 topology_stress applies apply_topology_shift() (see its own docstring).
@@ -237,7 +237,7 @@ def main():
     parser.add_argument(
         "--sigma-exponents", default="0.5",
         help="Comma-separated exponent(s) applied to k for sigma_r's scaling (default: 0.5, central-limit/"
-             "independent-sources assumption). Real traffic is more correlated, so the true exponent likely "
+             "independent-sources assumption). Bursty traffic is more correlated, so the true exponent likely "
              "sits between 0.5 and 1.0; pass e.g. 0.5,0.8,1.0 to bracket it in one run, no retraining cost.",
     )
     parser.add_argument(

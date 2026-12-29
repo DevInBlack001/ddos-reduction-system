@@ -109,7 +109,7 @@ setup_fixtures() {
     # ~200 address pool, split by what each class needs: DDoS gets the most
     # because a forged source costs nothing (no interface, no cost per
     # address). Flash Crowd and Normal need real, locally-bound addresses
-    # (curl --interface has to complete a genuine handshake), so they get
+    # (curl --interface has to complete a full handshake), so they get
     # a real but smaller pool each: 50 and 30, on ranges that don't collide
     # with any real host on this subnet (.3 gateway, .104 attacker, .250
     # crowd itself).

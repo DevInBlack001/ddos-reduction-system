@@ -48,7 +48,7 @@ pub const DEFAULT_ENTROPY_K_FALLBACK: f64 = 0.8;
 /// Was 0.2, below `DEFAULT_RATE_SIGMA_FLOOR_RATIO` (0.24), so
 /// `raw.max(floor).min(ceiling)` always resolved to the ceiling and the rate
 /// boundary could never adapt. 0.40 is an unmeasured starting point, not a
-/// calibrated value: Stage B reruns `calibrate.py` against real traffic to
+/// calibrated value: Stage B reruns `calibrate.py` against live traffic to
 /// replace it. See `docs/roadmap.md`.
 pub const DEFAULT_RATE_SIGMA_CEILING_RATIO: f64 = 0.40;
 pub const DEFAULT_RATE_SIGMA_CEILING_FLOOR: f64 = 10000.0;
@@ -125,7 +125,7 @@ pub struct AnalysisConfig {
     /// than trusting it. Default: `persistence::DEFAULT_TTL_SECS` (1 hour).
     pub baseline_ttl_secs: f64,
     /// V5: true when `--egress-interface` was supplied. Distinguishes "no
-    /// egress sensor, drop rate unknown" from a genuine 0% drop rate.
+    /// egress sensor, drop rate unknown" from a measured 0% drop rate.
     pub egress_enabled: bool,
     /// Floor under the entropy standard deviation.
     ///

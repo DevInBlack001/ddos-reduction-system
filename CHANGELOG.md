@@ -831,7 +831,7 @@ First set of fixes from the 1.15.0 security review.
   produced `rate_ratio` values up to 11 million on otherwise ordinary rows
   regardless of label, and the Isolation Forest isolates extreme values
   fastest by design, so it was spending its contamination budget on these
-  artifacts instead of genuine DDoS rows. Fixed with `FLOD_RATE_FLOOR_PPS`
+  artifacts in place of DDoS rows. Fixed with `FLOD_RATE_FLOOR_PPS`
   (default 1.0 pps) in `stage2/portable_features.py`.
 
 ## 1.9.0, 2026-12-14
@@ -1293,7 +1293,7 @@ First set of fixes from the 1.15.0 security review.
   flags a window, for human review; never fed back into training
   automatically.
 - `scripts/benchmark_fixed_threshold.py`, comparing both trained models
-  against a fixed rate threshold under genuine Leave-One-Session-Out
+  against a fixed rate threshold under Leave-One-Session-Out
   evaluation, with training time, prediction latency, and system
   resource measurements alongside the detection numbers.
 - `scripts/train.sh`, an interactive selector for training one or both

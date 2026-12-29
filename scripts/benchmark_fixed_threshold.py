@@ -14,7 +14,7 @@ FLOD's own side of the comparison is not a hand-derived formula. An
 earlier version of this script reconstructed it as ewma_rate > mean_r +
 k * sigma_r, which only models Stage 1's raw per-window rate gate, the
 same gate that is SUPPOSED to fire on a Flash Crowd surge, since that is
-genuinely an unusual rate. It is not what makes FLOD able to tell a
+an unusual rate. It is not what makes FLOD able to tell a
 Flash Crowd apart from a DDoS: that distinction is the trained
 RandomForest, using entropy, dominance, and protocol mix alongside rate.
 Run against real data, the rate-only reconstruction scored FLOD worse
@@ -39,9 +39,9 @@ refinement that does not change the story, so contamination is chosen
 once against the full dataset first, the same way train_isolation_forest.py
 already does it, and only the resulting single value is then evaluated
 under LOSO. The chosen value is a hyperparameter pick, not a claim; the
-LOSO evaluation of it is the part that is genuinely held out.
+LOSO evaluation of it is the part that is held out.
 
-Performance here means what this script can measure honestly from a CSV
+Performance here means what this script can measure from a CSV
 replay: training wall time, prediction latency, and serialized model
 size for both real models. It does not mean packets/sec, Gbps, or Stage 1
 CPU overhead, none of which a CSV replay can produce; those need a live
@@ -280,7 +280,7 @@ def if_loso(df, eligible, contamination):
     already-chosen contamination: fit on every session but one, score
     the one held out. Unlike train_isolation_forest.py's own reported
     outlier rate, which is measured on the same data the model trained
-    on, this is a genuine held-out reading."""
+    on, this is a held-out reading."""
     outlier = pd.Series(index=df.index, dtype="bool")
     t0 = time.perf_counter()
     for sess_id in eligible:

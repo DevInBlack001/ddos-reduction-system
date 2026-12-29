@@ -3,7 +3,7 @@
 # Docker network bound to a single host address via host_binding_ipv4, so
 # traffic from everyone on that network reaches the target looking like it
 # came from one real NAT'd address, the same shape a carrier or campus NAT
-# produces for many real users.
+# produces for many users.
 #
 # Usage: client_loop.sh <target_host> <target_port> <min_sleep> <max_sleep>
 TARGET_HOST="${1:?target host required}"

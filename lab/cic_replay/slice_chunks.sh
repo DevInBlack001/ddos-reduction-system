@@ -17,7 +17,7 @@ editcap -A "2018-11-03 12:58:00" -B "2018-11-03 13:01:48" \
     "$CIC_DIR/SAT-03-11-2018_0" "$OUT_DIR/portmap_burst.pcap"
 
 # Syn flood: a 20-minute slice starting where file "_0143" begins,
-# confirmed to be a genuine concentrated flood against the victim.
+# confirmed to be a concentrated flood against the victim.
 editcap -A "2018-11-03 14:36:28" -B "2018-11-03 14:56:28" \
     "$CIC_DIR/SAT-03-11-2018_0143" "$OUT_DIR/syn_20min.pcap"
 

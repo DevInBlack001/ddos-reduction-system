@@ -373,7 +373,7 @@ this model and the RandomForest agree. Re-scoring a row with the same RF
 that already has a blind spot for it just reproduces that blind spot with
 new-found confidence; a second, differently built model (boosting builds
 its trees sequentially correcting errors, a structurally different
-process from the RF's bagged, independently grown trees) gives a genuine
+process from the RF's bagged, independently grown trees) gives a
 second opinion instead.
 """
 
@@ -809,7 +809,7 @@ class DecideLabelTests(unittest.TestCase):
     """A label is only ever produced when both models agree on the class
     and both individually clear the confidence threshold. Agreement is
     the safeguard: two differently built models making the same mistake
-    on a genuinely novel row is far less likely than one model
+    on a novel row is far less likely than one model
     rehashing its own opinion."""
 
     def test_agreement_above_threshold_returns_the_agreed_class(self):
@@ -969,7 +969,7 @@ def decide_label(rf_proba, second_proba, confidence_threshold):
     top class and both clear confidence_threshold on it, else None.
     Agreement is what makes this a real signal rather than a rubber
     stamp: two differently built models making the same mistake on a
-    genuinely novel row is far less likely than one model rehashing its
+    novel row is far less likely than one model rehashing its
     own opinion."""
     rf_top = int(np.argmax(rf_proba))
     second_top = int(np.argmax(second_proba))
@@ -1262,4 +1262,4 @@ git commit -m "feat: add a systemd timer for the confidence-gated labeling job"
 - [ ] Run the full Python test suite: `cd stage2 && python3 -m pytest tests/ -v`. Expected: every test passes, including all pre-existing tests (confirms Task 2's refactor introduced no regression).
 - [ ] Run `bash -n` against every modified shell script: `bash -n scripts/train.sh scripts/install.sh scripts/update.sh`.
 - [ ] Confirm this plan's spec coverage against `docs/specs/2026-09-13-confidence-gated-labeling-design.md`: the Core Safeguard (Task 6's freshness check), Building the Second Model (Task 4, Task 5), Capture (Task 2, Task 3), The Labeling Job (Task 6), Configuration (Task 1). The spec's two Open Questions (per-class confidence thresholds, a retention cap on `auto_labeled_capture.csv`) are explicitly deferred, not silently dropped, per the spec's own text.
-- [ ] This entire milestone needs verification on the sensor VM before being trusted, per this project's own standing convention: `scripts/test.sh` locally is not authoritative (missing Python dependencies are a known local-environment gap, not a code problem). A real run needs a genuinely fresh deployment (no RandomForest model present) to exercise cold-start capture, and a later run once both models exist and enough time has passed the configured delay to exercise the labeling job itself.
+- [ ] This entire milestone needs verification on the sensor VM before being trusted, per this project's own standing convention: `scripts/test.sh` locally is not authoritative (missing Python dependencies are a known local-environment gap, not a code problem). A real run needs a fresh deployment (no RandomForest model present) to exercise cold-start capture, and a later run once both models exist and enough time has passed the configured delay to exercise the labeling job itself.

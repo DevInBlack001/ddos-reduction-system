@@ -32,7 +32,7 @@ rate afterward (`ewma_rate` in the training CSV), not just the lack of
 while delivering almost nothing.
 
 **Stage 1's capture loop only checks for window-close when a packet
-arrives.** On a genuinely silent veth pair (zero traffic matching the
+arrives.** On a silent veth pair (zero traffic matching the
 `--victim-ips` BPF filter), warm-up never advances, because
 `pcap::Error::TimeoutExpired` just loops again
 (`stage1/src/capture.rs`). A low-rate trickle of background traffic to

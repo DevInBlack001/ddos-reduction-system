@@ -37,7 +37,7 @@ HistGradientBoostingClassifier`, already in scikit-learn, no new
 dependency), trained on the same `training_data.csv`. Boosting builds its
 trees sequentially, correcting the previous round's errors, a structurally
 different process from the RF's bagged, independently-grown trees, giving
-a genuine second opinion rather than a rerun of the first. This mirrors
+a second opinion rather than a rerun of the first. This mirrors
 why IF is a second, different model alongside the RF, applied here to the
 labeling decision instead of to live enforcement. Whether gradient
 boosting is actually the best-suited second family for this feature set,
@@ -47,7 +47,7 @@ already uses for the RF, not assumed.
 
 **A row is only eligible for automatic labeling when both models agree on
 the class and both clear the confidence threshold independently.**
-Two differently-built models making the same mistake on a genuinely novel
+Two differently-built models making the same mistake on a novel
 row is far less likely than one model rehashing its own opinion, which is
 what makes agreement a real signal rather than a rubber stamp.
 
@@ -57,7 +57,7 @@ scoring it was trained after the row was captured, checked as
 automatic, no models existed at capture time, so whichever exist now were
 necessarily trained after. For an IF-flagged row, it means a stale,
 unretrained model can never auto-label its own blind spot, even with a
-second opinion agreeing, only models that have genuinely learned something
+second opinion agreeing, only models that have learned something
 new since get to weigh in. One rule, applied to both models, covers both
 capture sources without separate logic per source.
 

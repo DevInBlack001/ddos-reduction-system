@@ -1323,7 +1323,7 @@ mod tests {
     fn an_attacker_cannot_shorten_the_freeze_by_alternating_clean_and_flagged_windows() {
         // A window that is naturally clean resets the counter to zero, so
         // flickering between "flagged" and "clean" never accumulates
-        // toward the escape bound. Only a genuinely sustained elevation,
+        // toward the escape bound. Only a sustained elevation,
         // one that never lets a window read as naturally clean, can reach
         // it.
         let cap = 5;

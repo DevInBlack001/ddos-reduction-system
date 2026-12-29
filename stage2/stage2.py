@@ -108,7 +108,7 @@ def start_api_server():
         # the dashboard authenticates operators and issues block/unblock
         # actions, so starting it unencrypted by default is a real
         # exposure, not a convenience worth defaulting to. Refuse rather
-        # than silently downgrade; an operator who genuinely wants this,
+        # than silently downgrade; an operator who wants this,
         # a trusted lab network, local testing, has to say so explicitly.
         logging.error(
             f"[-] No TLS certificate found at {config.TLS_CERT_PATH}/{config.TLS_KEY_PATH}. "

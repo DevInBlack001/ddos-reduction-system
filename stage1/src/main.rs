@@ -1101,7 +1101,7 @@ fn main() {
     // the analysis loop would never see a disconnect and the join below
     // would block forever. Normal shutdown is a signal from systemd, which
     // takes the whole process down anyway; this path only runs when ingress
-    // pcap fails outright, and exiting is the honest response.
+    // pcap fails outright, and exiting is the correct response.
     if egress_running || extra_ingress {
         log::warn!("main: an ingress capture ended while other captures are still running; exiting.");
         process::exit(1);

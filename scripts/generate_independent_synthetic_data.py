@@ -196,7 +196,7 @@ def main():
     df.to_csv(args.output_csv, index=False)
     print(f"[+] Wrote {len(df)} rows to {args.output_csv}")
     print(df[LABEL_COL].value_counts().to_string())
-    print("\n[!] SYNTHETIC, INDEPENDENTLY PARAMETERIZED, NOT REAL TRAFFIC. See module docstring.")
+    print("\n[!] SYNTHETIC, INDEPENDENTLY PARAMETERIZED, NOT CAPTURED FROM A NETWORK. See module docstring.")
 
 
 if __name__ == "__main__":
