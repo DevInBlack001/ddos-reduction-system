@@ -622,7 +622,15 @@
         };
         const chartFlow = { rate: null, entropy: null };
 
-        function lerp(a, b, t) { return a + (b - a) * t; }
+        function lerp(a, b, t) {
+            if (a === null || b === null) return b;
+            return a + (b - a) * t;
+        }
+
+        // A window with no packets has no entropy, so it is drawn as a gap.
+        function entropyPoint(entropy, rate) {
+            return (entropy === 0 && rate < 1) ? null : entropy;
+        }
 
         function startChartFlow(key, chart, targets) {
             chartTargetData[key] = targets;
@@ -791,7 +799,7 @@
                             rateBound[targetIdx] = h.mean_r + (h.k_multiplier * h.sigma_r);
                             rateMean[targetIdx] = h.mean_r;
 
-                            entropyData[targetIdx] = h.entropy;
+                            entropyData[targetIdx] = entropyPoint(h.entropy, h.ewma_rate);
                             entropyBound[targetIdx] = Math.max(0, h.mean_h - (h.k_multiplier * h.sigma_h));
                             entropyMean[targetIdx] = h.mean_h;
                         }
@@ -1088,7 +1096,7 @@
                 // Shift Chart Data if victim is loaded
                 if (currentTab === 'target' && selectedVictimIp) {
                     updateChart('rate', rateChart, data.ewma_rate, data.mean_r + (data.k_multiplier * data.sigma_r), data.mean_r);
-                    updateChart('entropy', entropyChart, data.entropy, Math.max(0, data.mean_h - (data.k_multiplier * data.sigma_h)), data.mean_h);
+                    updateChart('entropy', entropyChart, entropyPoint(data.entropy, data.ewma_rate), Math.max(0, data.mean_h - (data.k_multiplier * data.sigma_h)), data.mean_h);
                 }
 
                 // Protocol doughnut
