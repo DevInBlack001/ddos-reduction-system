@@ -237,6 +237,14 @@ fn entropy_anomaly_fires(h: f64, boundary: f64, packet_count: usize, min_packets
     packet_count >= min_packets && h < boundary
 }
 
+/// Warm-up ends when rate and entropy each have enough samples, or once the
+/// rate baseline alone has seen `max_windows` so an idle target is not left
+/// unmonitored.
+fn warmup_in_progress(rate_n: u64, entropy_n: u64, max_windows: u64) -> bool {
+    let warm = crate::welford::WARMUP_WINDOWS;
+    (rate_n < warm || entropy_n < warm) && rate_n < max_windows
+}
+
 /// A window with too few packets has no meaningful entropy, so it must not
 /// teach the entropy baseline.
 fn entropy_is_observed(packet_count: usize, learn_min_packets: usize) -> bool {
@@ -785,12 +793,20 @@ pub fn run_analysis_thread(cfg: AnalysisConfig, mut source: PacketSource) {
 
             // Nothing is evaluated during warm-up, because the
             // mean and variance are too noisy on a small sample to be trustworthy.
-            if !target_state.welford_rate.is_warm() || !target_state.welford_entropy.is_warm() {
-                // During warm-up, always update the Welford trackers.
+            let entropy_observed = entropy_is_observed(packet_count, cfg.entropy_learn_min_packets);
+            if warmup_in_progress(
+                target_state.welford_rate.n,
+                target_state.welford_entropy.n,
+                cfg.warmup_max_windows,
+            ) {
+                // During warm-up, always update the rate trackers. Entropy
+                // learns only from windows that carried enough packets.
                 target_state.welford_rate.update(r);
-                target_state.welford_entropy.update(h);
                 target_state.slow_welford_rate.update(r);
-                target_state.slow_welford_entropy.update(h);
+                if entropy_observed {
+                    target_state.welford_entropy.update(h);
+                    target_state.slow_welford_entropy.update(h);
+                }
 
                 info!(
                     "Analysis [victim={}]: warm-up window {}/{} | r={r:.1} pps | h={h:.3} bits",
@@ -847,7 +863,6 @@ pub fn run_analysis_thread(cfg: AnalysisConfig, mut source: PacketSource) {
             // freeze while a window is flagged. This one has to keep moving
             // through an attack to be any use as the slow side of the gap
             // check further down.
-            let entropy_observed = entropy_is_observed(packet_count, cfg.entropy_learn_min_packets);
             target_state.slow_welford_rate.update(r);
             if entropy_observed {
                 target_state.slow_welford_entropy.update(h);
@@ -994,6 +1009,7 @@ pub fn run_analysis_thread(cfg: AnalysisConfig, mut source: PacketSource) {
                 }
 
                 let is_entropy_outlier = !escaped_freeze
+                    && target_state.welford_entropy.is_warm()
                     && sigma_h > 0.0
                     && (h - target_state.welford_entropy.mean).abs() > cfg.outlier_sigma * sigma_h;
                 if !is_entropy_outlier && entropy_observed {
@@ -1213,6 +1229,7 @@ mod tests {
     // defaults themselves.
     use crate::state::{
         DEFAULT_DISTRIBUTED_DOMINANCE, DEFAULT_ENTROPY_LEARN_MIN_PACKETS, DEFAULT_ENTROPY_MIN_PACKETS,
+        DEFAULT_WARMUP_MAX_WINDOWS,
         DEFAULT_ENTROPY_SIGMA_CEILING, DEFAULT_ENTROPY_SIGMA_FLOOR,
     };
     use crossbeam_channel::bounded;
@@ -1521,6 +1538,17 @@ mod tests {
         assert!(!entropy_is_observed(min - 1, min));
         assert!(entropy_is_observed(min, min));
         assert!(entropy_is_observed(10_000, min));
+    }
+
+    #[test]
+    fn warm_up_waits_for_entropy_samples_but_an_idle_target_still_leaves_it() {
+        let warm = crate::welford::WARMUP_WINDOWS;
+        let cap = DEFAULT_WARMUP_MAX_WINDOWS;
+        assert!(warmup_in_progress(warm - 1, warm, cap));
+        assert!(warmup_in_progress(warm, warm - 1, cap));
+        assert!(warmup_in_progress(cap - 1, 0, cap));
+        assert!(!warmup_in_progress(warm, warm, cap));
+        assert!(!warmup_in_progress(cap, 0, cap));
     }
 
     #[test]

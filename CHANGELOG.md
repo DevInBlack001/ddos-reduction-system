@@ -10,14 +10,16 @@ minor bump adds a feature, milestones are numbered separately from tags.
 
 ### Fixed
 
-- Empty windows taught the entropy baseline. An empty window reads entropy 0.0, and after
-  warm-up it was fed into the fast and slow entropy baselines and into the peacetime
-  reference, so every idle period pulled the baseline mean down (0.97 to 0.66 in one
+- Empty windows taught the entropy baseline. An empty window reads entropy 0.0, and it was
+  fed into the fast and slow entropy baselines, during warm-up and after it, and into the
+  peacetime reference, so every idle period pulled the baseline mean down (0.97 to 0.66 in one
   lab capture) and widened its spread until the lower floor went negative. The same
   window also counted as a real entropy anomaly at the cooldown decision, which kept the
   cooldown armed through quiet periods. Windows below `--entropy-learn-min-packets`
-  (new, default 5) no longer update the entropy baseline after warm-up, and the
-  cooldown decision now uses the same `--entropy-min-packets` gate as the flag.
+  (new, default 5) no longer update the entropy baseline, and the cooldown decision now
+  uses the same `--entropy-min-packets` gate as the flag. A target that sees too few busy
+  windows leaves warm-up after `--warmup-max-windows` (new, default 400) windows, and a
+  young entropy baseline learns without the outlier gate until it has 200 samples.
 
 ## 2.8.1, 2026-12-29
 

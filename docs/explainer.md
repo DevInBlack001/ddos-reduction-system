@@ -75,8 +75,10 @@ Quiet periods get the same care. A window in which almost nothing arrived has no
 diversity of senders to measure, so it reads as zero. If that zero were learned as
 normal, every idle stretch would drag the usual diversity down and widen the
 wobble until the entropy check could no longer trigger. A window with only a handful
-of packets (five by default) is therefore left out of the entropy baseline, and it
-does not count as a reason to keep the cooldown going.
+of packets (five by default) is therefore left out of the entropy baseline, including
+during warm-up, and it does not count as a reason to keep the cooldown going. A server
+that stays quiet through warm-up would otherwise wait forever to finish it, so warm-up
+also ends after a set number of windows (400 by default).
 
 ## The Boundary: How Far From Normal Counts as Suspicious
 

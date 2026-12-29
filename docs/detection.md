@@ -108,9 +108,15 @@ trivially true when there was one participant.
 The same gate applies to the cooldown: a window below `--entropy-min-packets` does
 not count as a real entropy anomaly, so an empty window cannot re-arm it. A window
 with fewer than `--entropy-learn-min-packets` packets (default 5, a starting point)
-also does not update the entropy baseline after warm-up, because an empty window reads
-0.0 and would pull the baseline mean down and widen its spread during idle periods.
-Windows during warm-up are unchanged, so an idle target still completes its warm-up.
+does not update the entropy baseline, during warm-up or after it, because an empty
+window reads 0.0 and would pull the baseline mean down and widen its spread.
+
+Warm-up ends when the rate and the entropy baselines each have 200 samples. Windows
+that add no entropy sample slow that down, so an idle target would stay in warm-up
+indefinitely. `--warmup-max-windows` (default 400, a starting point) ends warm-up once
+the rate baseline has that many windows. An entropy baseline that is still young at
+that point learns from the first busy windows without the outlier gate, which only
+applies once it has 200 samples.
 
 This is deliberately separate from the threshold that decides when a window
 closes, which is much lower. Sharing one number would mean that raising the

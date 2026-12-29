@@ -35,6 +35,9 @@ pub const DEFAULT_ENTROPY_MIN_PACKETS: usize = 100;
 /// Starting point, not a proven value: a window with fewer packets than this
 /// has no meaningful entropy, so it does not teach the entropy baseline.
 pub const DEFAULT_ENTROPY_LEARN_MIN_PACKETS: usize = 5;
+/// Starting point, not a proven value: windows after which a target leaves
+/// warm-up even if too few of them carried enough packets to teach entropy.
+pub const DEFAULT_WARMUP_MAX_WINDOWS: u64 = 400;
 
 /// Matches the kernel backend's FLOWS map, so both backends bound the flow
 /// table the same way and stay comparable.
@@ -174,6 +177,10 @@ pub struct AnalysisConfig {
     /// Packets a window needs before its entropy updates the baseline or counts
     /// as a real anomaly for the cooldown. Applies after warm-up.
     pub entropy_learn_min_packets: usize,
+    /// Bounds warm-up for an idle target. Warm-up normally ends once rate and
+    /// entropy each have `WARMUP_WINDOWS` samples, and a window with too few
+    /// packets adds no entropy sample.
+    pub warmup_max_windows: u64,
     /// Cap on distinct flows tracked per window. The key is attacker
     /// controlled, so a randomized source flood would otherwise allocate an
     /// entry per packet. Raise it on a gateway that legitimately carries more
@@ -291,6 +298,7 @@ impl Default for AnalysisConfig {
             distributed_dominance: DEFAULT_DISTRIBUTED_DOMINANCE,
             entropy_min_packets:   DEFAULT_ENTROPY_MIN_PACKETS,
             entropy_learn_min_packets: DEFAULT_ENTROPY_LEARN_MIN_PACKETS,
+            warmup_max_windows: DEFAULT_WARMUP_MAX_WINDOWS,
             max_tracked_flows:     DEFAULT_MAX_TRACKED_FLOWS,
             max_exact_sources:     crate::sketch::DEFAULT_MAX_EXACT,
             sketch_width:          crate::sketch::DEFAULT_SKETCH_WIDTH,

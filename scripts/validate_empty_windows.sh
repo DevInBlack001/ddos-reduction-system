@@ -16,11 +16,13 @@
 #      most MAX_MEAN_DROP during the idle period.
 #   3. The cooldown of every such host is 0 at the end of the idle period.
 #   4. The entropy spread of every such host grew by at most MAX_SIGMA_GROWTH.
+#   5. The entropy baseline mean of every such host is at least MIN_MEAN at the end,
+#      so empty windows in the warm-up did not drag it down.
 #
 # Usage: bash scripts/validate_empty_windows.sh
 # Environment (optional): GATEWAY_HOST, GATEWAY_SSH_KEY, ATTACK_HOST,
 #   ATTACK_SSH_KEY, CROWD_HOST, CROWD_SSH_KEY, WARM_SECS, IDLE_SECS,
-#   MAX_MEAN_DROP, MAX_SIGMA_GROWTH
+#   MAX_MEAN_DROP, MAX_SIGMA_GROWTH, MIN_MEAN
 set -uo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -34,10 +36,11 @@ WARM_SECS="${WARM_SECS:-600}"
 IDLE_SECS="${IDLE_SECS:-420}"
 MAX_MEAN_DROP="${MAX_MEAN_DROP:-0.05}"
 MAX_SIGMA_GROWTH="${MAX_SIGMA_GROWTH:-0.05}"
+MIN_MEAN="${MIN_MEAN:-0.80}"
 for v in WARM_SECS IDLE_SECS; do
     [[ "${!v}" =~ ^[0-9]{1,5}$ ]] || { echo "$v must be a whole number" >&2; exit 2; }
 done
-for v in MAX_MEAN_DROP MAX_SIGMA_GROWTH; do
+for v in MAX_MEAN_DROP MAX_SIGMA_GROWTH MIN_MEAN; do
     [[ "${!v}" =~ ^[0-9]+(\.[0-9]+)?$ ]] || { echo "$v must be a number" >&2; exit 2; }
 done
 
@@ -98,12 +101,16 @@ for line in open(f"{d}/sensor.log", errors="replace"):
 print(json.dumps({"warm": sorted(warm), "before": before, "after": after}))
 EOF
 )
-JSON=$(gw "python3 - $WORK $MAX_MEAN_DROP $MAX_SIGMA_GROWTH <<'PYEOF'
-$ANALYSIS
-PYEOF")
-echo "$JSON" | python3 - "$MAX_MEAN_DROP" "$MAX_SIGMA_GROWTH" <<'PYEOF'
+LOCAL=$(mktemp -d)
+for f in sensor.log idle_start idle_end; do
+    scp -q -i "$GATEWAY_SSH_KEY" "${SSH_OPTS[@]}" "$GATEWAY_HOST:$WORK/$f" "$LOCAL/$f" \
+        || { echo "could not copy $f from the gateway" >&2; exit 2; }
+done
+JSON=$(python3 -I -c "$ANALYSIS" "$LOCAL" "$MAX_MEAN_DROP" "$MAX_SIGMA_GROWTH")
+rm -rf "$LOCAL"
+echo "$JSON" | python3 - "$MAX_MEAN_DROP" "$MAX_SIGMA_GROWTH" "$MIN_MEAN" <<'PYEOF'
 import json, sys
-max_drop, max_growth = float(sys.argv[1]), float(sys.argv[2])
+max_drop, max_growth, min_mean = float(sys.argv[1]), float(sys.argv[2]), float(sys.argv[3])
 j = json.loads(sys.stdin.read())
 hosts = [h for h in j["warm"] if h in j["before"] and h in j["after"]]
 fails = 0
@@ -121,6 +128,8 @@ check(f"the entropy baseline mean fell by at most {max_drop} during the idle per
 check("every cooldown is 0 at the end of the idle period", all(j["after"][h][2] == 0 for h in hosts) and len(hosts) > 0)
 check(f"the entropy spread grew by at most {max_growth} during the idle period",
       all(j["after"][h][1] - j["before"][h][1] <= max_growth for h in hosts) and len(hosts) > 0)
-print(f"END  {4 - fails} passed, {fails} failed")
+check(f"the entropy baseline mean after the idle period is at least {min_mean}",
+      all(j["after"][h][0] >= min_mean for h in hosts) and len(hosts) > 0)
+print(f"END  {5 - fails} passed, {fails} failed")
 sys.exit(1 if fails else 0)
 PYEOF
