@@ -11,7 +11,11 @@ LIVE = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "scri
 HELPER = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "scripts", "benchmark_mode_switch.sh"))
 
 STUBS = {
-    "systemctl": '#!/bin/sh\necho "systemctl $*" >> "$STUB_LOG"\ncase "$1" in is-active) echo active;; esac\n',
+    "systemctl": (
+        '#!/bin/sh\necho "systemctl $*" >> "$STUB_LOG"\n'
+        'case "$1" in is-active) echo active;; '
+        'cat) echo \'ExecStart="/usr/local/bin/ddos_stage1" --interface eth0,eth1 --egress-interface eth2 $FLOD_TUNING\';; esac\n'
+    ),
     "ipset": '#!/bin/sh\necho "ipset $*" >> "$STUB_LOG"\n',
     "journalctl": (
         '#!/bin/sh\nnow=$(date +%s.%N)\n'
@@ -143,9 +147,21 @@ class BenchmarkModeSwitchTests(unittest.TestCase):
         result = self.run_helper("verify", "s1.service", "s2.service", "eth0;id", "pcap", "bl", "rl")
         self.assertEqual(result.returncode, 2)
 
+    def test_an_extra_interface_the_unit_already_lists_is_not_added_again(self):
+        self.env["FLOD_EXTRA_IFACES"] = "eth1 eth5"
+        self.env["FLOD_EXTRA_EGRESS_IFACES"] = "eth2 eth6"
+        result = self.run_helper("switch", "pcap", "/b.json", "s1.service", self.out())
+        self.assertEqual(result.returncode, 0, result.stderr)
+        with open(self.tuning) as handle:
+            line = handle.read()
+        self.assertIn("--interface eth5", line)
+        self.assertNotIn("--interface eth1", line)
+        self.assertIn("--egress-interface eth6", line)
+        self.assertNotIn("--egress-interface eth2", line)
+
     def test_a_switch_empties_both_ipsets_and_restarts_stage_two_before_the_sensor_swap(self):
         self.run_helper("switch", "pcap", "/b.json", "s1.service", self.out(), "s2.service", "bl", "rl")
-        calls = self.calls().splitlines()
+        calls = [c for c in self.calls().splitlines() if not c.startswith("systemctl cat ")]
         self.assertEqual(calls[0], "ipset flush bl")
         self.assertEqual(calls[1], "ipset flush rl")
         self.assertEqual(calls[2], "systemctl restart s2.service")

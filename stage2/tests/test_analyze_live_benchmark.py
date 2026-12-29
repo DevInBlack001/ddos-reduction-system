@@ -589,6 +589,45 @@ class CoveragePhaseTests(unittest.TestCase):
     def test_a_run_without_coverage_phases_has_no_groups(self):
         self.assertEqual(bench.coverage_types(["normal", "attacker"]), [])
 
+    def _run_dir(self, rows, coverage_secs=90):
+        import tempfile
+        directory = tempfile.mkdtemp()
+        self.addCleanup(lambda: __import__("shutil").rmtree(directory, ignore_errors=True))
+        with open(os.path.join(directory, "phase_boundaries.tsv"), "w") as f:
+            f.write("".join(f"{name}\t{ts}\n" for name, ts in rows))
+        if coverage_secs is not None:
+            with open(os.path.join(directory, "run_info.txt"), "w") as f:
+                f.write(f"coverage_secs={coverage_secs}\n")
+        return directory
+
+    def test_a_coverage_phase_stretched_by_a_slow_stop_is_cut_to_its_observation_time(self):
+        directory = self._run_dir([
+            ("covmixed_nat_crowd", "2026-12-29 14:01:18.000000"),
+            ("gap_covcrowd_nat_dense", "2026-12-29 14:12:13.000000"),
+            ("session_end", "2026-12-29 14:13:00.000000"),
+        ])
+        phases = bench.load_phases(directory)
+        self.assertEqual(phases[0][2], "2026-12-29 14:02:58.000000")
+        self.assertEqual(phases[1][2], "2026-12-29 14:13:00.000000")
+
+    def test_a_phase_that_ended_on_time_and_other_phases_are_left_alone(self):
+        directory = self._run_dir([
+            ("covcrowd_nat_crowd", "2026-12-29 14:00:00.000000"),
+            ("covmixed_nat_crowd", "2026-12-29 14:01:31.000000"),
+            ("attacker_mp_flood", "2026-12-29 14:20:00.000000"),
+            ("session_end", "2026-12-29 14:30:00.000000"),
+        ])
+        phases = bench.load_phases(directory)
+        self.assertEqual(phases[0][2], "2026-12-29 14:01:31.000000")
+        self.assertEqual(phases[2][2], "2026-12-29 14:30:00.000000")
+
+    def test_a_run_without_a_coverage_setting_keeps_every_boundary(self):
+        directory = self._run_dir([
+            ("covmixed_nat_crowd", "2026-12-29 14:01:18.000000"),
+            ("session_end", "2026-12-29 14:12:13.000000"),
+        ], coverage_secs=None)
+        self.assertEqual(bench.load_phases(directory)[0][2], "2026-12-29 14:12:13.000000")
+
 
 if __name__ == "__main__":
     unittest.main()

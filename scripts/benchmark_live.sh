@@ -851,8 +851,8 @@ run_ttl_repeats() {
     local i
     for i in $(seq 1 "$TTL_REPEATS"); do
         log "--- TTL crowd repeat $i of $TTL_REPEATS ---"
-        stop_all_generators
         mark_phase "gap_ttlcrowd_$i"
+        stop_all_generators
         $GW_SSH "$HELPER_REMOTE reset-enforcement $STAGE2_UNIT $BLOCKLIST_SET $RATELIMIT_SET" >/dev/null 2>&1
         sleep "$TYPE_GAP_SECS"
         FORCE_NORMAL_VARIANT="baseline_ttl"; FORCE_FLASHCROWD_VARIANT="ttl"
@@ -898,8 +898,8 @@ path_shift_remove() {
 
 run_path_shift() {
     log "--- Network path shift: netem $PATH_SHIFT_NETEM on $PATH_SHIFT_IFACE of the generator hosts ---"
-    stop_all_generators
     mark_phase "gap_path_shift"
+    stop_all_generators
     $GW_SSH "$HELPER_REMOTE reset-enforcement $STAGE2_UNIT $BLOCKLIST_SET $RATELIMIT_SET" >/dev/null 2>&1
     sleep "$TYPE_GAP_SECS"
     if ! path_shift_apply; then path_shift_remove; return 0; fi
@@ -922,8 +922,8 @@ run_attack_sweep() {
     local t
     for t in $(get_var ATTACK_SWEEP_VARIANTS "$(get_var ATTACK_VARIANTS)"); do
         log "--- Attack type sweep: $t ---"
-        stop_all_generators
         mark_phase "gap_$t"
+        stop_all_generators
         $GW_SSH "$HELPER_REMOTE reset-enforcement $STAGE2_UNIT $BLOCKLIST_SET $RATELIMIT_SET" >/dev/null 2>&1
         sleep "$TYPE_GAP_SECS"
         FORCE_ATTACK_VARIANT="$t"
@@ -943,8 +943,8 @@ run_attack_sweep() {
 # (covmixed_<type>). Every verdict in these phases is a false positive. Between
 # types all traffic stops, enforcement is emptied and Stage 2 restarts.
 coverage_gap() {
-    stop_all_generators
     mark_phase "gap_$1"
+    stop_all_generators
     $GW_SSH "$HELPER_REMOTE reset-enforcement $STAGE2_UNIT $BLOCKLIST_SET $RATELIMIT_SET" >/dev/null 2>&1
     sleep "$TYPE_GAP_SECS"
 }

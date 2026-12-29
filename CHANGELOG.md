@@ -26,6 +26,14 @@ minor bump adds a feature, milestones are numbered separately from tags.
 - The benchmark's backend switch no longer adds an interface the sensor's service unit
   already lists. On a gateway installed with interface lists the duplicate made the sensor
   refuse to start, and the benchmark stopped at its first step.
+- The backend check after a switch to libpcap reported a failure although the sensor was
+  running libpcap. It searched the journal from the moment the unit became active, which
+  under libpcap is 30 seconds after the sensor starts (the unit waits for a map that the
+  libpcap backend never creates). It now searches from the process start.
+- A slow stop of the generators was counted inside the phase before the gap. On a loaded
+  generator host the stop took up to 14 minutes and stretched two coverage phases per
+  backend to 6 to 14 minutes. The gap is now marked before the generators stop, and the
+  analyzer cuts a coverage phase from an earlier run to its observation time.
 
 ## 2.8.2, 2026-12-29
 

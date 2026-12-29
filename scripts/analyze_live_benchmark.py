@@ -29,7 +29,7 @@ import os
 import re
 import statistics
 import sys
-from datetime import datetime
+from datetime import datetime, timedelta
 
 MONTHS = {
     "Jan": "01", "Feb": "02", "Mar": "03", "Apr": "04", "May": "05", "Jun": "06",
@@ -132,7 +132,37 @@ def load_phases(run_dir):
             phases.append((name, ts))
     # Pair each phase with the timestamp of the one after it, so every phase
     # has a [start, end) window; the last one runs to session_end.
-    return [(phases[i][0], phases[i][1], phases[i + 1][1]) for i in range(len(phases) - 1)]
+    paired = [(phases[i][0], phases[i][1], phases[i + 1][1]) for i in range(len(phases) - 1)]
+    cap = coverage_phase_cap(run_dir)
+    if cap is None:
+        return paired
+    # Runs before 2.9.0 marked a gap only after the generators had stopped, and
+    # a slow stop on a loaded generator host stretched the phase before it. A
+    # coverage phase never lasts longer than its observation time.
+    clamped = []
+    for name, start, end in paired:
+        if name.startswith(COVERAGE_PHASE_PREFIXES) and seconds_between(start, end) > cap:
+            end = (to_dt(start) + timedelta(seconds=cap)).strftime("%Y-%m-%d %H:%M:%S.%f")
+        clamped.append((name, start, end))
+    return clamped
+
+
+COVERAGE_PHASE_PREFIXES = ("covnormal_", "covcrowd_", "covmixed_")
+COVERAGE_PHASE_SLACK_SECS = 10
+
+
+def coverage_phase_cap(run_dir):
+    """Seconds a coverage phase may last, from run_info.txt, or None."""
+    path = os.path.join(run_dir, "run_info.txt")
+    try:
+        with open(path) as f:
+            for line in f:
+                key, _, value = line.strip().partition("=")
+                if key == "coverage_secs" and value.isdigit() and int(value) > 0:
+                    return int(value) + COVERAGE_PHASE_SLACK_SECS
+    except OSError:
+        pass
+    return None
 
 
 TS_RE = re.compile(r"^(\w+)\s+(\d+) (\d{2}:\d{2}:\d{2})(\.\d+)?")
