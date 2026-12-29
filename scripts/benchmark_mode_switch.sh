@@ -156,6 +156,13 @@ reset_enforcement() {
     fi
 }
 
+# Interface names the unit's ExecStart already lists for a flag, so an extra
+# one is not added a second time (the sensor refuses a repeated name).
+unit_listed_interfaces() {
+    systemctl cat "$1" 2>/dev/null | grep -E '^ExecStart=' \
+        | grep -oE -e "(^| )$2 [^ ]+" | sed -E "s/^ ?$2 //" | tr ',' ' '
+}
+
 cmd_switch() {
     local mode="$1" baseline="$2" unit="$3" out="$4" unit2="${5:-}" blocklist="${6:-}" ratelimit="${7:-}" orig t_issue t_stopped
     require_mode mode "$mode"
@@ -181,13 +188,17 @@ cmd_switch() {
     fi
     orig="${orig%\"}"; orig="${orig#\"}"
     # Interfaces the sensor must capture beyond the one its unit names.
-    local extra extra_flags=""
+    local extra extra_flags="" unit_in unit_out
+    unit_in=$(unit_listed_interfaces "$unit" "--interface")
+    unit_out=$(unit_listed_interfaces "$unit" "--egress-interface")
     for extra in ${FLOD_EXTRA_IFACES:-}; do
         require extra-interface "$extra" "$IFACE_RE"
+        case " $unit_in " in *" $extra "*) continue ;; esac
         extra_flags="$extra_flags --interface $extra"
     done
     for extra in ${FLOD_EXTRA_EGRESS_IFACES:-}; do
         require extra-egress-interface "$extra" "$IFACE_RE"
+        case " $unit_out " in *" $extra "*) continue ;; esac
         extra_flags="$extra_flags --egress-interface $extra"
     done
     # --victim-ips overrides the deployed --victim-subnet, so it lists every target.

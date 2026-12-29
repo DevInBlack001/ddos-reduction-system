@@ -53,7 +53,7 @@ comparison:
 | `REMOTE_DIR` | `/root/.flod_benchmark` | Root only directory on the gateway for the helper scripts and their output. |
 | `INGRESS_IFACE`, `EGRESS_IFACE` | empty | Interfaces whose kernel counters the sampler reads. Empty skips the interface figures. |
 | `EXTRA_EGRESS_IFACES` | empty | Space separated interfaces the sensor must measure on egress in addition to `EGRESS_IFACE`. Each run adds one `--egress-interface` flag per name, and the sensor's victim list is set to `TARGET_IPS` (a victim list overrides the deployed victim subnet, so `TARGET_IPS` must name every target, including any behind the extra egress interface). The sampler adds `<name>_tx_*` columns and `run_info.txt` records `extra_egress_ifaces`. |
-| `EXTRA_INGRESS_IFACES` | empty | Space separated interfaces the sensor must capture in addition to `INGRESS_IFACE`. Each run adds one `--interface` flag per name to the sensor's tuning line and restores it afterwards. The idle check and the counter sampling cover them too, and `run_info.txt` records `extra_ingress_ifaces`. |
+| `EXTRA_INGRESS_IFACES` | empty | Space separated interfaces the sensor must capture in addition to `INGRESS_IFACE`. Each run adds one `--interface` flag per name to the sensor's tuning line and restores it afterwards, skipping a name the service unit already lists because the sensor refuses a repeated interface. The idle check and the counter sampling cover them too, and `run_info.txt` records `extra_ingress_ifaces`. |
 | `BASELINE_DIR` | `/var/lib/ddos_stage1` | Where each run's own baseline file lives. |
 
 A run takes the warm-up (up to `WARMUP_TIMEOUT_SECS`, 900 by default), the

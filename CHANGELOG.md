@@ -21,6 +21,12 @@ minor bump adds a feature, milestones are numbered separately from tags.
   normal in each phase.
 - Lab Control, documentation, wiki and explainer describe the coverage sweep.
 
+### Fixed
+
+- The benchmark's backend switch no longer adds an interface the sensor's service unit
+  already lists. On a gateway installed with interface lists the duplicate made the sensor
+  refuse to start, and the benchmark stopped at its first step.
+
 ## 2.8.2, 2026-12-29
 
 ### Fixed
