@@ -45,8 +45,10 @@ or FAIL lines. Four of them cover multi interface capture: `validate_v15_interfa
 NIC counters), `validate_v15_egress.sh` (several egress
 interfaces, on the second victim network) and `validate_v15_isolation.sh` (an attack
 on one ingress interface while the other carries legitimate traffic, and the reverse,
-which takes about 20 minutes). All four need the lab set up by
-`scripts/prepare_benchmark_lab.sh`.
+which takes about 35 minutes on one backend). All four need the lab set up by
+`scripts/prepare_benchmark_lab.sh`. `validate_empty_windows.sh` (legitimate traffic,
+then an idle period, checking that the entropy baseline does not move, about 18
+minutes) needs the same lab.
 
 ## Machines and backends
 

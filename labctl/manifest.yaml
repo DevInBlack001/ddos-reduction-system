@@ -279,10 +279,18 @@ entries:
     dangerous: true
   - id: validate-v15-isolation
     title: Validate attack isolation across interfaces
-    description: Warm a baseline on legitimate traffic on both ingress interfaces, then attack one interface while the other carries legitimate traffic, and the reverse. Checks detection recall, false positives, time to first flag, Stage 2 verdicts and client availability (about 20 minutes). Enforcement is cleared between phases.
+    description: Warm a baseline on legitimate traffic on both ingress interfaces, then attack one interface while the other carries legitimate traffic, and the reverse. Checks detection recall, false positives, time to first flag, Stage 2 verdicts and client availability (about 35 minutes for the kernel backend, about 60 for both with BACKENDS set). Enforcement is cleared between phases.
     group: validate
     kind: script
     command: scripts/validate_v15_isolation.sh
+    needs: [gateway, attacker, crowd]
+    dangerous: true
+  - id: validate-empty-windows
+    title: Validate that idle periods do not move the entropy baseline
+    description: Run legitimate traffic until the warm-up is over, stop all traffic, and check that the entropy baseline mean, its spread and the cooldown stay where they were while the sensor is idle (about 18 minutes).
+    group: validate
+    kind: script
+    command: scripts/validate_empty_windows.sh
     needs: [gateway, attacker, crowd]
     dangerous: true
   - id: validate-v15-egress
