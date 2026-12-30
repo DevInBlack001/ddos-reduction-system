@@ -17,322 +17,368 @@ works, and the tag follows the merge.
 The direction beyond Layer 4, as part of a bigger system, is recorded separately
 in [Beyond Layer 4](roadmap-beyond-l4.md).
 
-## Done
+## How to read this page
 
-- **V1, initial pipeline.** Feature extraction and the first dashboard.
-- **V2, adaptive baselines.** Entropy guided thresholds, cluster rate
-  limiting, and baseline poisoning defences.
-- **V3, multi target scaling.** Several protected hosts tracked concurrently
-  on one ingress interface, each with its own baseline.
-- **V4, baseline persistence.** Baselines saved and restored across
-  restarts.
-- **V5, egress processing.** A second capture thread on egress, making drop
-  effectiveness a measurement rather than an inference. NAT safe
-  enforcement: shared addresses are throttled, never hard blocked.
-- **V6, XDP and eBPF acceleration (1.0.0).** Packet counting moved into the
-  driver path (`--capture-mode kernel`), alongside the original libpcap
-  backend. Detection stays in user space. `scripts/calibrate.py` derives
-  tuning from measured traffic instead of hand-read logs.
-- **V7, evasion resistant features and a second model (1.2.0).** Source
-  port entropy, TTL variance, and TCP fingerprint diversity, value-keyed
-  histograms invariant under source address forgery. A second model, an
-  unsupervised Isolation Forest, runs alongside the RandomForest and
-  surfaces an `Anomalous` state. See [detection.md](detection.md) and
-  [training.md](training.md#the-isolation-forest).
-- **V8, confidence gated automatic labeling (1.3.0-1.6.1).** Passively
-  captured traffic is auto-labeled after a configurable delay once a
-  RandomForest and a second, structurally different model agree and clear
-  a confidence threshold; anything ambiguous still goes to a human-reviewed
-  queue. See [training.md](training.md#confidence-gated-automatic-labeling).
-- **V9, relative sigma floors (1.7.0).** The rate sigma floor scales
-  against each target's own mean, backstopped by an absolute floor during
-  warm-up.
-- **V10, operator playbooks, incident reporting, web redesign (1.8.0).**
-  Playbooks sequence staged responses on a trigger; incident reports gained
-  a timeline and per-source breakdown; the whole web interface was
-  redesigned; Telegram and webhook alerting added. See
-  [playbooks.md](playbooks.md).
-- **V11, dual time scale adaptive baseline.** A second Welford accumulator
-  per target at a longer decay constant, so a sustained gap between a fast
-  and a slow reading of the same rate/entropy signal becomes a candidate
-  for actual traffic drift, separate from an attack-shaped spike. The slow
-  accumulator updates every window unconditionally, including while the
-  fast one is frozen; a sustained narrow gap between the two now accepts a
-  frozen baseline sooner than the existing freeze-escape cap alone would.
-  See `docs/detection.md`'s "V11" section. Validated on the gateway VM with
-  `traffic-gen/scenarios/poison_ramp` against a warmed-up target, under
-  test-only tuning (`--slow-welford-max-n 60 --drift-confirm-windows 20
-  --drift-gap-tolerance 0.25`) sized to confirm within the test's own
-  runtime rather than the real defaults' much longer windows: a ramp to
-  200+ pps against a ~13 pps baseline stayed frozen for the whole run and
-  never triggered the drift path, while a separate, much smaller deviation
-  on another protected host (ordinary variance, a few pps over its own
-  boundary) converged and was accepted as drift within 20 windows. The two
-  cases behaved exactly as designed. Live validation is scripted and
-  reproducible: see `scripts/validate_v11_drift.sh`.
-- **`experiment/generalized-training` merged to master.** Lab capture
-  campaign, retrained models, and the portable feature set's early work
-  landed on `master`. Both test suites green on the gateway at merge time.
-- **G, CIC-DDoS2019 replay.** All three portable models, trained only
-  on this project's own lab traffic, scored zero-shot against replayed
-  CIC-DDoS2019 attack and benign traffic, on a public dataset and
-  network the models never saw during training: RandomForest 100.0%
-  attack recall / 0.6% false positive rate, GradientBoosting 100.0% /
-  1.4%, Isolation Forest 30.5% / 0.5%. The false positive figures are
-  new: an earlier pass only replayed attack traffic, so there was no
-  external false-positive measurement at all. See
-  [benchmark-results.md](benchmark-results.md#cic-ddos2019-zero-shot-portability)
-  for the full result, exclusion accounting, and
-  [lab/cic_replay/README.md](../lab/cic_replay/README.md) for the
-  procedure. Only tests Normal-vs-DDoS recall; CIC-DDoS2019
-  has no Flash Crowd class.
-- **E, Isolation Forest LOSO evaluation, portable set.** Held to the
-  same Leave-One-Session-Out standard the RandomForest already has,
-  under `FLOD_FEATURE_SET=portable`. Found and fixed a real bug along
-  the way: `rate_ratio` had no floor on its denominator, exploding into
-  the millions on rows where `mean_r` was near zero, regardless of
-  label; fixed with `FLOD_RATE_FLOOR_PPS` in
-  `stage2/portable_features.py`. After the fix: precision 67.9%,
-  recall 30.0%, F1 41.7%, false positive rate 4.7%, Flash Crowd
-  correctly left alone 99.3%, up from 65.6%/29.5%/40.7%/5.2%/98.3%
-  before it. Recall still stays far below the local feature set's
-  51.1% on the same evaluation; see
-  [known-gaps.md](known-gaps.md) for what that remaining gap does and
-  does not establish. Full numbers in
-  [benchmark-results.md](benchmark-results.md#isolation-forest-portable-feature-set-leave-one-session-out).
+Every milestone has stages, every stage has steps, and every step has tasks.
+Status as of 30 Dec 2026, evening.
 
-- **V13, attacker-resistant source counting.** Sources are counted exactly
-  up to `--max-sources`; past that a Count-Min Sketch plus a heavy hitter set
-  summarise them, so a randomized-source flood degrades gracefully instead of
-  hitting a hard capacity wall. Built on both backends (eBPF maps `SKETCH`,
-  `HEAVY`, `SOURCE_TAIL`, `TAIL_BY_VICTIM`; `stage1/src/sketch.rs` for libpcap).
-  A full source table is no longer read as V12 loss. See
-  [architecture.md](architecture.md) and
-  [detection.md](detection.md#source-counting-under-a-wide-flood). Validated live
-  on the gateway on 27 Dec 2026 (`scripts/validate_v13_sketch.sh`, 8 of 8, and a
-  full kernel and libpcap benchmark) and released in 2.5.0.
-- **Aggregate mitigation for forged source floods.** A per host victim limit
-  (`victim_limit_*`) caps a protected host after three DDoS windows with no source
-  blocked, and the per source block bar follows a calm source rate as well as the
-  calm host rate (`block_rate_source_multiplier`), so a paced attack source is
-  blocked. Validated live on 27 Dec 2026: the limit was in place within 2 seconds of a
-  forged flood, dropped 982,134 packets and cut forwarded traffic by 92%, and a
-  paced attack had 33 sources blocked where the earlier gap drew none.
-  Released in 2.5.0.
-- **Single TTL forged flood detection, heat map and correlation view.** The models
-  were retrained with 12 more forged source sessions (one TTL and window, and a
-  second attack tool); a source by protected host heat map is on the Traffic page and
-  a feature correlation view on the Auto Label page; the DDoS trim drops the most
-  redundant sessions first, previews and backs up. The single TTL flood drew a verdict
-  on 99.1% (kernel) and 73.3% (libpcap) of flagged windows alone, up from 33.6% and
-  7.0%, one run per backend. Released in 2.6.0.
-- **Lab Control.** A local web console (`labctl/`) that orchestrates the lab
-  scripts and VMs. See [labctl.md](labctl.md).
+| Mark | Meaning |
+|-|-|
+| ✅ | Done and validated |
+| 🔄 | In progress, or running now |
+| ⏳ | Pending, not started or waiting on something listed beside it |
+| ➖ | Skipped or dropped by the owner |
 
-## In progress
+All results quoted here come from the simulated lab environment.
 
-Everything currently open, laid out as numbered stages: priority,
-difficulty, and what each stage needs before it can start. A stage with an
-open dependency is blocked until that dependency's row is done.
+## Summary
 
-| # | Stage | What it delivers | Priority | Difficulty | Needs |
-|-|-|-|-|-|-|
-| V15 | Multi interface aggregation | Released as 2.8.0, per interface baselines in 2.8.1, see below | - | - | - |
+| Milestone | Release | State |
+|-|-|-|
+| V1 to V5 | 0.1 to 0.5.5 | ✅ |
+| V6, XDP and eBPF | 1.0.0 | ✅ |
+| V7, evasion resistant features | 1.2.0 | ✅ |
+| V8, confidence gated labeling | 1.3.0 to 1.6.1 | ✅ |
+| V9, relative sigma floors | 1.7.0 | ✅ |
+| V10, playbooks, reports, redesign | 1.8.0 | ✅ |
+| V11, dual time scale baseline | released | ✅ |
+| V12, loss aware correction | 2.2.0 | ✅ |
+| V13, attacker resistant source counting | 2.5.0 | ✅ |
+| V14, firewall backend abstraction | 2.7.0 | ✅ |
+| V15, multi interface aggregation | 2.8.0, 2.8.1 | ✅ |
+| Benchmark coverage mode | 2.9.0 | ✅ |
+| Closure work after V15 (30 Dec) | not released | 🔄 |
+| V16, connection and flow state | branch `v16` | 🔄 part one built, validation pending |
+| V17, kernel space inference | not started | ⏳ |
+| V18, federated peer signalling | not started | ⏳ blocked on a second gateway |
+| V19, out of band mirror port | not started | ⏳ blocked on SPAN hardware |
+| Security milestones, model lifecycle, tooling | various | mostly ✅ |
 
-Closed stages: A, B, C, D, E, G, I and M are done. F is skipped (no second lab at a
-different traffic scale). J did not reproduce on 24 Dec (the `attacker` phase drew
-1,223 to 1,856 verdicts in all three runs). K is done: the block bar has a
-ceiling that is a multiple of the victim's calm rate (2.3.0). L is dropped by the
-owner, who put IPv6 work out of scope. I is done: the TTL Flash Crowd phase ran three times on each backend on 27 Dec 2026 and drew 0 to 1 DDoS verdicts. M is done: the kernel parser check passed 5 of 5 on the gateway, and the libpcap parser has host tests for options, both fragment cases and a short header length (the libpcap backend has no port map to read live).
+## Done milestones
 
-Nothing is open. Every known gap in [known-gaps.md](known-gaps.md) that no milestone owns is accepted
-or needs hardware the lab does not have; the gaps tied to a milestone (V16) wait for it.
+### ✅ V1 to V5, the first pipeline (0.1 to 0.5.5)
 
-## Planned
+- ✅ **Stage: pipeline and baselines**
+  - ✅ Step: V1, initial pipeline
+    - ✅ Task: feature extraction
+    - ✅ Task: first dashboard
+  - ✅ Step: V2, adaptive baselines
+    - ✅ Task: entropy guided thresholds
+    - ✅ Task: cluster rate limiting
+    - ✅ Task: baseline poisoning defences
+  - ✅ Step: V3, multi target scaling
+    - ✅ Task: several protected hosts on one ingress interface, each with its own baseline
+  - ✅ Step: V4, baseline persistence
+    - ✅ Task: baselines saved and restored across restarts
+  - ✅ Step: V5, egress processing
+    - ✅ Task: a second capture thread on egress, so drop effectiveness is measured
+    - ✅ Task: NAT safe enforcement, shared addresses are throttled and never hard blocked
 
-V12 through V17 below are ordered by difficulty, easiest first; the number
-is a build-order estimate. V18 and V19 sit
-last because neither has a path to
-validate against yet: V18 needs a second gateway to test federation with,
-V19 needs mirror/SPAN-capable hardware.
+### ✅ V6, XDP and eBPF acceleration (1.0.0)
 
-Four security milestones come first, in this order, except where noted. They separate three properties that are easy to run together: data
-integrity (can someone modify the datasets without detection), model integrity
-(can a compromised model reach enforcement), and datapath integrity (can
-someone manipulate, bypass or disrupt the XDP enforcement). A checksum covers
-only the first, and a poisoned dataset still has a valid checksum when the
-poisoning happens before the hash. Each milestone adds its own
-`scripts/validate_*.sh` adversarial experiment with a measurable outcome.
+- ✅ **Stage: kernel capture backend**
+  - ✅ Step: packet counting in the driver path
+    - ✅ Task: `--capture-mode kernel` beside the libpcap backend
+    - ✅ Task: detection stays in user space
+  - ✅ Step: measured tuning
+    - ✅ Task: `scripts/calibrate.py` derives tuning from measured traffic
 
-- **Training data trust.** A provenance record for every dataset (session,
-  sensor version, label source, reviewer, checksum), the raw captures kept
-  unchanged, and trusted, candidate and rejected tiers so an automatically
-  labelled sample never becomes trusted because two models agree. Then
-  statistical screens for poisoning: distribution drift, label consistency,
-  class balance and unusual concentrations of near identical samples.
-  Built on the merge ledger and the staged capture files: the ledger records
-  a batch checksum, sensor version, label source and reviewer, the merge screens
-  reject label conflicts and label disagreement and warn on distribution drift
-  and duplicate concentration, and every batch is archived read only in the
-  trusted or rejected tier (see
-  [training.md](training.md#provenance-and-poisoning-screens)). Done.
-- **Model integrity.** A signed manifest for published and deployed models,
-  verified at load, and research into a serialization that cannot execute code
-  on load (the models are joblib files today). Builds on the `models-*` release
-  assets and the promotion gate. Started: released models are signed (1.15.0),
-  and every promoted model records a SHA-256 that Stage 2 checks at load (see
-  [security.md](security.md)), and a `models.manifest.json` covers the
-  deployed set, checked at load and by `verify_models.sh --manifest`. Still to
-  build: a format that cannot execute code on load.
-- **Parser hardening.** Safe handling of IPv4 fragments, IPv6 extension
-  headers and unsupported packets in both capture backends, with malformed
-  header tests. Touches the same capture code as V13 and V16. Built: IPv4
-  options and fragments, IPv6 extension headers and raw protocol bytes in the
-  kernel backend, with host tests for the offset rules and the pcap parser (see
-  [architecture.md](architecture.md)). The eBPF change is compiled and loaded on
-  the gateway before release, since this repository's CI has no eBPF toolchain.
-  The remaining work is stages L and M in the table above.
-- **Datapath integrity.** Access control on the BPF maps and pinned objects,
-  restrictions on who can load or attach programs, validation of user space
-  updates to enforcement maps, and logging of every enforcement change. Placed
-  just before V14, because V14's XDP block path makes that map enforcement
-  critical, and V17 raises the stakes again. Stage 1 pins no maps, so they are
-  reachable only by the sensor process and holders of `CAP_BPF`. Built on the
-  `security-datapath-integrity` branch: the V7 histogram maps are sized from
-  the host count, per target state is capped under a victim subnet
-  (`--max-targets`), the IPC socket is created private from the start, windows
-  with a non finite value are dropped, the Stage 2 unit is sandboxed, and the
-  dashboard bind address is configurable (`FLOD_BIND_HOST`).
-  `scripts/validate_datapath_integrity.sh` passed on the gateway on 23 Dec
-  2026, and an error in one window no longer ends the Stage 2 connection.
+### ✅ V7, evasion resistant features and a second model (1.2.0)
 
-- **V12, loss-aware rate and entropy correction.** Measures receive-path
-  packet loss (free from libpcap's `pcap_stats()`, a small new per-CPU
-  counter for the kernel backend) and uses it to down-weight lossy windows
-  and correct the measured rate upward. Built: the libpcap backend reads
-  `pcap_stats()`, the kernel backend measures the share of packets missing from
-  its source histogram, the rate is scaled up (`--loss-max-correction`), and a
-  window over `--loss-quarantine-ratio` skips the entropy check and the baseline
-  update. The loss ratio is on the wire (version 3) and the dashboard. See
-  [detection.md](detection.md#receive-path-loss). Validated live on the gateway
-  on 24 Dec 2026 (`scripts/validate_v12_loss.sh`, 8 of 8) and released in 2.2.0.
-- **V14, firewall backend abstraction.** Detects the firewall that actually
-  manages the host and enforces through it. Today enforcement is hardwired to
-  `ipset` plus `iptables`. Backends planned, in the order they are built:
-  `nftables` (native sets with timeouts), `iptables` with `ipset` (the current
-  path, kept), `iptables-nft` (the compatibility layer, detected so the right
-  tool is called), `firewalld` (rich rules and its own ipsets), `ufw` (a front
-  end for iptables or nftables) and an XDP block path as a conditional extra
-  when the kernel capture backend is active. Others to consider after these:
-  Shorewall, CSF/APF and Cilium or other eBPF dataplanes. `pf` and `ipfw` are
-  BSD only and out of scope. Two constraints shape the design. First, a
-  front end such as `ufw` or `firewalld` rewrites or reloads its own ruleset
-  and can drop rules added behind its back, so FLOD hooks in through the
-  front end's own supported mechanism, or through a separate table or chain it
-  does not manage, and re-checks the hook after a reload. Second, detection
-  reports what it found and what it chose, and a host with several active
-  managers needs an explicit operator choice rather than a guess. Each
-  backend gets a validation script on the gateway. Built on branch `v14`: all
-  six backends and the XDP block map, the selection harness (`auto`, `all`,
-  `ask`, a list), the dashboard card and CLI. Each backend passed its live self
-  test on the gateway on 27 Dec 2026, and
-  `scripts/validate_firewall_backends.sh` compares them under the same flood
-  (six setups passed on 27 and 28 Dec 2026). Released in 2.7.0.
-- **V15, multi interface aggregation.** Captures several ingress interfaces
-  at once and merges them into one window per protected host, with each
-  interface keeping its own reading beside the merged one. Built on branch
-  `v15` in three releases. Release 1: capture on several ingress and egress
-  interfaces on both backends, the per interface report on the wire
-  (`docs/ipc.md`), the Interfaces page and `scripts/validate_v15_interfaces.sh`,
-  against a third lab network (`lab3`). Release 2: per interface anomaly flags
-  as an early warning. Release 3: several egress interfaces measured
-  separately, on a second victim network (`lab4`, checked by
-  `scripts/validate_v15_egress.sh`). Releases 1 and 3 are built and deployed to
-  the gateway and validated (`scripts/validate_v15_interfaces.sh`,
-  `scripts/validate_v15_egress.sh` and `scripts/validate_v15_counts.sh`), and the
-  full benchmark of 28 Dec ran on two ingress and two egress interfaces on both
-  backends. The interface history, the full operations report and per interface loss
-  from the NIC counters are in. Released in 2.8.0 with Releases 1 and 3. Release 2
-  (per interface baselines and anomaly flags) shipped in 2.8.1 after the
-  cross-interface isolation run showed merged detection holds but could not say
-  which interface carried an attack.
-- **Benchmark coverage mode, released as 2.9.0.** Extends
-  `scripts/benchmark_live.sh` so one session covers every scenario the capture
-  campaigns generate (the spoof modes, TTL diverse crowds, wide crowd surges, mixed
-  Normal plus Flash Crowd and the attack variants), each as its own short phase
-  on both capture backends, with the benchmark's own measurements: verdicts,
-  enforcement, latency, loss and client availability, plus the interfaces that ran
-  above their own normal. The campaigns keep their job of
-  capturing labelled training data.
-- **V16, connection and flow state pressure detection.** Tracks flow state
-  and duration to catch low-rate, distributed connection/flow exhaustion
-  that volume-only features miss. Two parts: capture backend and wire
-  format changes, then new traffic generators and retraining. Not started.
-  First experiment for V16: a cross-interface attack-isolation test. Attack one
-  ingress interface while legitimate traffic runs on another, then reverse the
-  arrangement. Measure detection recall, false positives, time to first verdict,
-  enforcement and client availability, to learn whether merged detection holds
-  when the interfaces carry very different traffic.
-- **V17, kernel space inference and enforcement.** Compiles the trained
-  model into an eBPF program so classification and the drop both happen at
-  XDP, with the user space classifier kept as an automatic fallback.
-  Placed after V16 since it depends on a fixed feature set and reuses
-  V14's XDP path. Design only, not started. The two ways to build it (hybrid
-  detection and kernel side inference), what each needs and the evidence that
-  would close it are in [kernel-inference-scope.md](kernel-inference-scope.md).
-- **V18, federated peer signalling.** Cooperating gateways exchange
-  authenticated advisory reports so the peer that owns an address acts
-  locally instead of the receiving gateway blackholing it. Needs a new
-  wire protocol and a peer trust model, and needs a second gateway to
-  test federation against, which does not exist yet. Not started.
-- **Model lifecycle.** No milestone number. Splits model
-  improvement from log analysis and gives retraining a controlled path. Built
-  in stages:
-  1. Atomic model saves with a `.prev` copy, rollback, and a `.meta.json`
-     sidecar (`stage2/model_registry.py`). Done.
-  2. A retrain trigger on the count of new rows, alongside the timer
-     (`stage2/retrain_check.py`). Done.
-  3. An evaluation gate: a candidate replaces the deployed model only when it
-     passes. The RandomForest and the second model are gated on session held
-     out accuracy, the Isolation Forest on its benign and DDoS outlier rates.
-     The first model on a fresh install is always accepted. Done.
-  4. A merge ledger recording the sigma floor regime of each batch, with a
-     warning when a batch differs from the existing set
-     (`stage2/training_ledger.py`). Done.
-  5. A tuning tag written by `scripts/calibrate.py` and settable with
-     `install.sh` and `update.sh --tuning-tag`, with a merge warning when it
-     changes. Done.
-  6. A class share warning on merge and an operator labelled marker in the
-     ledger. Done. The CSV is not rebalanced at merge, because `train.py`
-     already balances classes when it fits.
-  7. A path from log analysis into the review queue
-     (`/api/auto-label/stage-range`, with a panel on the Auto Label page).
-     Done.
-  8. The swept hyperparameter is cached only after a candidate is promoted.
-     Done.
+- ✅ **Stage: features that survive address forgery**
+  - ✅ Step: value keyed histograms
+    - ✅ Task: source port entropy, TTL variance, TCP fingerprint diversity
+- ✅ **Stage: second model**
+  - ✅ Step: unsupervised Isolation Forest beside the RandomForest
+    - ✅ Task: an `Anomalous` state for traffic unlike the training set
 
-  The hyperparameter cache was validated for all three scripts in the
-  simulated lab environment: a second run reused the cached value and was
-  promoted. Released as 1.12.0 and deployed to the sensor VM, where
-  `scripts/validate_model_lifecycle.sh` passed 16 of 16 checks.
-  No new hardware needed, so it can be built ahead of V12.
-- **V19, out-of-band mirror-port deployment.** A second deployment mode:
-  a switch mirrors traffic to FLOD, which returns a mitigation policy
-  instead of enforcing locally. Blocked on mirror/SPAN-capable hardware to
-  validate against.
-- **A portable feature set, experimental.** No milestone number yet.
-  Baseline-relative features (`rate_z`, `rate_ratio`, `entropy_z`) instead
-  of raw rate/entropy, for generalization across networks of different
-  scale. In progress on `experiment/generalized-training`. See
-  [training.md](training.md#portable-features).
-- **Traffic scenarios beyond rate.** Generators that hold rate fixed and
-  vary other features, so a model can't learn "high rate" as a shortcut
-  for "attack." Ongoing, generators live in `traffic-gen/`.
-- **A possible future as a plugin for other platforms.** No milestone
-  number, not a commitment. Packaging FLOD for firewall platforms such as
-  OPNsense or pfSense would need a capture and enforcement backend for
-  each (both are FreeBSD/pf based); detection would carry over unchanged.
-  Undecided.
+See [detection.md](detection.md) and [training.md](training.md#the-isolation-forest).
+
+### ✅ V8, confidence gated automatic labeling (1.3.0 to 1.6.1)
+
+- ✅ **Stage: automatic labeling**
+  - ✅ Step: label passively captured traffic after a configurable delay
+    - ✅ Task: RandomForest and a structurally different model must agree and clear a confidence threshold
+    - ✅ Task: ambiguous rows go to a human reviewed queue
+
+See [training.md](training.md#confidence-gated-automatic-labeling).
+
+### ✅ V9, relative sigma floors (1.7.0)
+
+- ✅ **Stage: sigma floors**
+  - ✅ Step: the rate sigma floor scales against each target's own mean
+    - ✅ Task: absolute floor as a backstop during warm-up
+
+### ✅ V10, operator playbooks, incident reporting, web redesign (1.8.0)
+
+- ✅ **Stage: operator tools**
+  - ✅ Step: playbooks sequence staged responses on a trigger ([playbooks.md](playbooks.md))
+  - ✅ Step: incident reports with a timeline and per source breakdown
+  - ✅ Step: whole web interface redesigned
+  - ✅ Step: Telegram and webhook alerting
+
+### ✅ V11, dual time scale adaptive baseline
+
+- ✅ **Stage: drift versus attack**
+  - ✅ Step: a second Welford accumulator per target at a longer decay constant
+    - ✅ Task: it updates every window, including while the fast one is frozen
+    - ✅ Task: a sustained narrow gap between the two accepts a frozen baseline sooner than the freeze escape cap alone
+  - ✅ Step: live validation
+    - ✅ Task: `traffic-gen/scenarios/poison_ramp` against a warmed up target, under test only tuning
+    - ✅ Task: the ramp stayed frozen, a small ordinary deviation converged within 20 windows
+    - ✅ Task: reproducible with `scripts/validate_v11_drift.sh`
+
+See [detection.md](detection.md), section V11.
+
+### ✅ V12, loss aware rate and entropy correction (2.2.0)
+
+- ✅ **Stage: measure receive path loss**
+  - ✅ Step: libpcap backend reads `pcap_stats()`
+  - ✅ Step: kernel backend measures the share of packets missing from its source histogram
+- ✅ **Stage: use the loss**
+  - ✅ Step: the rate is scaled up (`--loss-max-correction`)
+  - ✅ Step: a window over `--loss-quarantine-ratio` skips the entropy check and the baseline update
+  - ✅ Step: the loss ratio is on the wire (version 3) and the dashboard
+- ✅ **Stage: validation**
+  - ✅ Step: `scripts/validate_v12_loss.sh`, 8 of 8 on the gateway on 24 Dec 2026
+
+See [detection.md](detection.md#receive-path-loss).
+
+### ✅ V13, attacker resistant source counting (2.5.0)
+
+- ✅ **Stage: sketch backed counting**
+  - ✅ Step: exact counts up to `--max-sources`, then a Count-Min Sketch and a heavy hitter set
+    - ✅ Task: eBPF maps `SKETCH`, `HEAVY`, `SOURCE_TAIL`, `TAIL_BY_VICTIM`
+    - ✅ Task: `stage1/src/sketch.rs` for libpcap
+    - ✅ Task: a full source table is no longer read as V12 loss
+- ✅ **Stage: validation**
+  - ✅ Step: `scripts/validate_v13_sketch.sh`, 8 of 8 on 27 Dec 2026, plus a full kernel and libpcap benchmark
+- ✅ **Stage: aggregate mitigation for forged source floods (2.5.0)**
+  - ✅ Step: a per host victim limit after three DDoS windows with no source blocked
+  - ✅ Step: the per source block bar follows a calm source rate as well
+  - ✅ Step: validated live: limit in place within 2 seconds, 982,134 packets dropped, forwarded traffic cut by 92%, 33 sources blocked on a paced attack
+- ✅ **Stage: single TTL forged flood (2.6.0)**
+  - ✅ Step: models retrained with 12 more forged source sessions
+  - ✅ Step: heat map on the Traffic page, feature correlation view on the Auto Label page
+  - ✅ Step: the single TTL flood drew a verdict on 99.1% (kernel) and 73.3% (libpcap) of flagged windows alone, one run per backend
+
+### ✅ V14, firewall backend abstraction (2.7.0)
+
+- ✅ **Stage: backends**
+  - ✅ Step: nftables, iptables with ipset, iptables-nft, firewalld, ufw, and the XDP block map
+  - ✅ Step: selection harness (`auto`, `all`, `ask`, a list), dashboard card and CLI
+- ✅ **Stage: validation**
+  - ✅ Step: each backend passed its live self test on 27 Dec 2026
+  - ✅ Step: `scripts/validate_firewall_backends.sh` compares them under the same flood, six setups passed on 27 and 28 Dec 2026
+- ⏳ **Stage: backends to consider later**
+  - ⏳ Step: Shorewall, CSF and APF, Cilium or other eBPF dataplanes (`pf` and `ipfw` are out of scope)
+
+### ✅ V15, multi interface aggregation (2.8.0, 2.8.1)
+
+- ✅ **Stage: release 1, capture on several interfaces**
+  - ✅ Step: several ingress and egress interfaces on both backends
+  - ✅ Step: per interface report on the wire, the Interfaces page, `scripts/validate_v15_interfaces.sh`
+- ✅ **Stage: release 3, several egress interfaces**
+  - ✅ Step: measured separately on a second victim network (`scripts/validate_v15_egress.sh`, `scripts/validate_v15_counts.sh`)
+  - ✅ Step: full benchmark of 28 Dec on two ingress and two egress interfaces, both backends
+- ✅ **Stage: release 2, per interface baselines (2.8.1)**
+  - ✅ Step: per interface anomaly flags as an early warning
+  - ✅ Step: cross interface isolation run (steady traffic mix): merged detection holds
+- ⏳ **Stage: other isolation mixes**
+  - ⏳ Step: bursty, sparse and NAT mixes, about 35 minutes each (see the closure work below)
+
+### ✅ Benchmark coverage mode (2.9.0)
+
+- ✅ **Stage: one session, every scenario**
+  - ✅ Step: `scripts/benchmark_live.sh` covers the spoof modes, TTL diverse crowds, wide crowd surges, mixed Normal plus Flash Crowd and the attack variants as short phases on both backends
+  - ✅ Step: verdicts, enforcement, latency, loss, client availability and interfaces above their own normal are measured
+
+## Closure work after V15 (30 Dec 2026)
+
+Work that closes the open gaps before V16 and V17. Nothing here is released yet.
+
+### 🔄 Stage: legitimate crowds are not slowed (service preservation)
+
+- ✅ **Step: find the cause**
+  - ✅ Task: 34 to 50% of sparse legitimate windows were called DDoS by the model itself
+  - ✅ Task: the verdict origin was always the model, the override rules fired on none
+  - ✅ Task: Tiers 3 and 4 act on one DDoS verdict with no hysteresis, so probe clients were rate limited
+- ✅ **Step: capture the missing traffic shapes**
+  - ✅ Task: TTL mixed campaign (8 sessions plus a 2 session supplement)
+  - ✅ Task: probe mix campaign (3,034 rows)
+  - ✅ Task: NAT mixed campaign (4,102 rows)
+  - ✅ Task: data release `lab-datasets-20261230`
+- ✅ **Step: retrain and deploy v13 models**
+  - ✅ Task: 142,172 rows, held out matrix [[25691, 2784, 949], [708, 15287, 147], [768, 252, 19634]]
+  - ✅ Task: gate passed against the deployed models, deployed with backups in `/root/model_backups_20261230`
+  - ✅ Task: confusion limits (Normal called DDoS at most 2%, DDoS called Normal at most 2%, Flash Crowd called DDoS at most 1%) are not met yet: 3.23%, 3.72% and 0.91%
+- ✅ **Step: service validation with the v13 models, one run per backend**
+  - ✅ Task: kernel, 24 passed and 0 failed
+  - ✅ Task: libpcap, 22 passed and 2 failed (NAT dense crowd request success 0.978 against a 0.02 limit, 2 probe addresses hard blocked)
+- 🔄 **Step: retrain v14 and gate the deploy**
+  - 🔄 Task: v14 training set (146,274 rows), retrain running at low priority
+  - ⏳ Task: deploy only if each held out rate is no worse than v13 plus 0.5 point
+  - ⏳ Task: service validation on both backends after the deploy
+- ⏳ **Step: repeat service runs and close**
+  - ⏳ Task: repeat each backend before calling it closed
+  - ⏳ Task: if hard blocks or throughput loss persist, add hysteresis on Tiers 3 and 4 and rerun
+- ⏳ **Step: held out error rates above the limits**
+  - ⏳ Task: find which held out sessions cause the misses
+  - ⏳ Task: cap Normal by whole sessions if needed, no duplication
+  - ⏳ Task: record what may need V16 features
+
+### 🔄 Stage: guarded baseline (empty windows)
+
+- ✅ **Step: validation script fixed**
+  - ✅ Task: analysis restricted to the protected hosts, entropy flags counted for the false positive share
+- ✅ **Step: first live runs, both backends**
+  - ✅ Task: established, cold start and trickle scenarios passed
+- ✅ **Step: compare scenario, kernel**
+  - ✅ Task: 5 passed and 0 failed on 30 Dec
+- 🔄 **Step: compare scenario, libpcap**
+  - 🔄 Task: running now
+
+### 🔄 Stage: loss test (receive path loss)
+
+- ✅ **Step: first live run**
+  - ✅ Task: 20 passed and 1 failed, no lossy regime reached
+- ✅ **Step: stronger lossy setup**
+  - ✅ Task: busy loops pinned beside the sensor, sensor niced, mean loss compared between buffer sizes, pushed
+- ⏳ **Step: live rerun**
+  - ⏳ Task: run when the lab is free, tune the nice level and the number of busy loops if no loss appears or the sensor starves
+
+### ⏳ Stage: backend comparison and final benchmark
+
+- ⏳ **Step: other isolation mixes** (bursty, sparse, NAT), kernel
+- ⏳ **Step: repeated backend comparison** with shared floors, several sessions per backend
+- ⏳ **Step: final benchmark after 22:00**
+  - ⏳ Task: full phase set on both backends
+  - ⏳ Task: pcap recording on `enp2s0` and `enp8s0` with a phase manifest, rotated and compressed, because the gateway has about 2.9 GB free
+  - ⏳ Task: replay harness and a pcap data release afterwards, as a regression test for detection
+
+### 🔄 Stage: Lab Control reference and benchmark reports
+
+- ✅ **Step: Lab Control reference**
+  - ✅ Task: `scripts/make_labctl_reference.py` writes the wiki page and `docs/labctl-reference.md` from the manifest and the script headers
+  - ✅ Task: a test keeps the docs table in sync
+- 🔄 **Step: benchmark PDF report**
+  - 🔄 Task: generator `scripts/make_benchmark_report.py`, one PDF per run in the style of the incident reports on a lighter theme (built by a helper, not merged)
+  - 🔄 Task: backfill, one PDF per earlier benchmark and date, as the validation of the generator
+  - ⏳ Task: Download button on the Lab Control Results page and a playbook card
+  - ⏳ Task: the benchmark scripts call it as their last step
+  - ⏳ Task: dataset download in Lab Control (a new route with an allow list, sizes and SHA-256), done in the V16 era
+
+### 🔄 Stage: housekeeping
+
+- ✅ Step: `label` is the last column of every training and capture CSV (the anomalous capture file reorders itself)
+- ✅ Step: plain language page, Incident Logs and defence practice page updated
+- ⏳ Step: Live Benchmark and Roadmap Doc artifacts, after the final benchmark
+- ⏳ Step: Stage 2 banner reads 2.9.0, version bump at release
+- ⏳ Step: retrain sweep cost, gateway disk space
+- ⏳ Step: release after the validation passes (2.12.0 expected, no release until the owner says)
+
+## V16, connection and flow state pressure detection
+
+Tracks flow state and duration to catch low rate, distributed connection exhaustion that volume only features miss.
+Design: `docs/flow-state-scope.md` on branch `v16`, not merged.
+
+### 🔄 Stage: part one, capture and wire format
+
+- ✅ **Step: design** (`docs/flow-state-scope.md` on the branch)
+- ✅ **Step: six per host measures on both backends**
+  - ✅ Task: `syn_ratio`, `teardown_ratio`, `flow_count`, `flow_density`, `flow_persistence`, `flow_long_lived_share`
+  - ✅ Task: the same flow slot hash for both backends, memory bounded by `--flow-slots`
+  - ✅ Task: wire format 4 (272 bytes), Stage 2 parsing, Connection State panel
+  - ✅ Task: four traffic generators, a capture campaign and a validation script, with Lab Control entries
+  - ✅ Task: Rust 178 and Stage 2 1,224 tests passed, `label` kept last in the training CSV
+- ⏳ **Step: kernel side**
+  - ⏳ Task: build the eBPF object (`scripts/build-ebpf.sh` checks the new map symbols)
+  - ⏳ Task: load it by hand as root on the gateway and confirm the verifier accepts it
+- ⏳ **Step: validation on the gateway**
+  - ⏳ Task: `scripts/validate_v16_flow_state.sh` on both backends (four scenarios and a backend agreement check)
+  - ⏳ Task: tune the starting thresholds and `FLOW_HIST` occupancy under distributed attacks
+
+### ⏳ Stage: part two, data and protocols
+
+- ⏳ **Step: more protocols**
+  - ⏳ Task: ICMP, UDP, SCTP, GRE and ESP generators (`hping3` raw IP for the rare ones), Normal and Flash Crowd examples for each
+  - ⏳ Task: a protocol test through both backends comparing the shares
+  - ⏳ Task: per protocol share features, merging the rare ones only if they prove noisy
+- ⏳ **Step: new training set**
+  - ⏳ Task: campaigns per backend, including Flash Crowd with long lived flows
+  - ⏳ Task: dataset downloads in Lab Control
+- ⏳ **Step: retrain and benchmark**
+  - ⏳ Task: add the six flow columns and the protocol shares to the trainers and the capture headers
+  - ⏳ Task: held out matrix, importance check, benchmark on both backends, PDF report
+- ⏳ **Step: merge and release**
+  - ⏳ Task: merge master into `v16` (conflicts expected in the manifest and docs), regenerate the Lab Control reference
+  - ⏳ Task: validate the merged result, tag, wiki
+
+## Planned milestones
+
+### ⏳ V17, kernel space inference and enforcement
+
+Compiles the trained model into an eBPF program so classification and the drop both happen at XDP, with the user space classifier kept as an automatic fallback. Depends on a fixed feature set (after V16) and reuses V14's XDP path.
+
+- ⏳ **Stage: choose the approach**
+  - ⏳ Step: hybrid detection or kernel side inference, the owner chooses ([kernel-inference-scope.md](kernel-inference-scope.md))
+  - ⏳ Step: choose a model format that cannot execute code on load (see model integrity)
+- ⏳ **Stage: build and validate** after the approach is chosen
+
+### ⏳ V18, federated peer signalling
+
+Cooperating gateways exchange authenticated advisory reports so the peer that owns an address acts locally. Needs a new wire protocol, a peer trust model and a second gateway to test against, which does not exist yet.
+
+### ⏳ V19, out of band mirror port deployment
+
+A second deployment mode: a switch mirrors traffic to FLOD, which returns a mitigation policy instead of enforcing locally. Blocked on mirror or SPAN capable hardware.
+
+## Security milestones
+
+Four milestones separate three properties that are easy to run together: data integrity, model integrity and datapath integrity. Each adds its own `scripts/validate_*.sh` experiment.
+
+- ✅ **Training data trust**
+  - ✅ Step: provenance record for every dataset (session, sensor version, label source, reviewer, checksum)
+  - ✅ Step: trusted, candidate and rejected tiers, archived read only
+  - ✅ Step: merge screens reject label conflicts and disagreement, warn on drift and duplicate concentration ([training.md](training.md#provenance-and-poisoning-screens))
+- 🔄 **Model integrity**
+  - ✅ Step: released models are signed (1.15.0)
+  - ✅ Step: every promoted model records a SHA-256 that Stage 2 checks at load, and `models.manifest.json` covers the deployed set ([security.md](security.md))
+  - ⏳ Step: a serialization that cannot execute code on load (the models are joblib files today), format chosen when V17 starts
+- ✅ **Parser hardening**
+  - ✅ Step: IPv4 options and fragments, IPv6 extension headers and raw protocol bytes in the kernel backend, with host tests ([architecture.md](architecture.md))
+  - ✅ Step: stage M, the kernel parser check passed 5 of 5 on the gateway
+  - ➖ Step: stage L, IPv6 work, dropped by the owner as out of scope
+- ✅ **Datapath integrity**
+  - ✅ Step: histogram maps sized from the host count, per target state capped under a victim subnet (`--max-targets`)
+  - ✅ Step: IPC socket private from creation, non finite windows dropped, Stage 2 unit sandboxed, dashboard bind address configurable
+  - ✅ Step: `scripts/validate_datapath_integrity.sh` passed on the gateway on 23 Dec 2026
+
+Closed stages from the earlier plan: A, B, C, D, E, G, I and M are done. F is skipped (no second lab at a different traffic scale). J did not reproduce on 24 Dec. K is done (the block bar has a ceiling that is a multiple of the victim's calm rate, 2.3.0). L is dropped.
+
+## Model lifecycle (no milestone number)
+
+- ✅ **Stage: controlled retraining** (released as 1.12.0, `scripts/validate_model_lifecycle.sh` passed 16 of 16)
+  - ✅ Step: atomic model saves with a `.prev` copy, rollback and a `.meta.json` sidecar (`stage2/model_registry.py`)
+  - ✅ Step: retrain trigger on the count of new rows, beside the timer (`stage2/retrain_check.py`)
+  - ✅ Step: evaluation gate, a candidate replaces the deployed model only when it passes
+  - ✅ Step: merge ledger recording the sigma floor regime of each batch (`stage2/training_ledger.py`)
+  - ✅ Step: tuning tag written by `scripts/calibrate.py`, settable with `--tuning-tag`
+  - ✅ Step: class share warning on merge and an operator labelled marker
+  - ✅ Step: path from log analysis into the review queue (`/api/auto-label/stage-range`)
+  - ✅ Step: the swept hyperparameter is cached only after promotion
+- ⏳ **Stage: retrain sweep cost**
+  - ⏳ Step: the retrain timer resweeps hyperparameters every cycle, hours and growing, needs a fix
+
+## Ongoing work with no milestone number
+
+- ✅ **`experiment/generalized-training` merged to master.** Lab capture campaign, retrained models and the portable feature set's early work.
+- 🔄 **A portable feature set, experimental.** Baseline relative features (`rate_z`, `rate_ratio`, `entropy_z`) for generalization across networks of different scale ([training.md](training.md#portable-features)).
+  - ✅ Step: G, CIC-DDoS2019 replay. RandomForest 100.0% attack recall and 0.6% false positive rate, GradientBoosting 100.0% and 1.4%, Isolation Forest 30.5% and 0.5%, zero shot on a public dataset the models never saw ([benchmark-results.md](benchmark-results.md#cic-ddos2019-zero-shot-portability)). Only tests Normal against DDoS, that dataset has no Flash Crowd class.
+  - ✅ Step: E, Isolation Forest held out evaluation on the portable set. Found and fixed the `rate_ratio` denominator bug (`FLOD_RATE_FLOOR_PPS`). After the fix: precision 67.9%, recall 30.0%, F1 41.7%, false positive rate 4.7%, Flash Crowd left alone 99.3%. Recall stays below the local feature set's 51.1% ([known-gaps.md](known-gaps.md)).
+- 🔄 **Traffic scenarios beyond rate.** Generators that hold rate fixed and vary other features, so a model cannot learn "high rate" as a shortcut for "attack". Generators live in `traffic-gen/`.
+- ✅ **Lab Control.** A local web console (`labctl/`) that orchestrates the lab scripts and VMs ([labctl.md](labctl.md), [labctl-reference.md](labctl-reference.md)).
+- ⏳ **A possible plugin for other platforms.** Not a commitment. Packaging FLOD for OPNsense or pfSense would need a capture and enforcement backend for each; detection would carry over unchanged. Undecided.
 
 ## Known Gaps
 
@@ -346,7 +392,7 @@ against a fixed threshold, offline against already-captured data, scored
 under Leave-One-Session-Out for both the RandomForest and the Isolation
 Forest. Latest run (60,891 rows, 21 sessions): RandomForest precision
 99.7%, recall 99.2%, false positive rate 0.1%, against the fixed
-threshold's 43.5% / 98.9% / 52.5%. Of real Flash Crowd traffic, FLOD and
+threshold's 43.5% / 98.9% / 52.5%. Of Flash Crowd traffic, FLOD and
 the Isolation Forest both left 100% alone; the fixed threshold flagged all
 of it. Full methodology and results: [Benchmark Results](benchmark-results.md).
 
