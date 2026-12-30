@@ -261,11 +261,12 @@ Work that closes the open gaps before V16 and V17. Nothing here is released yet.
 - ✅ **Step: Lab Control reference**
   - ✅ Task: `scripts/make_labctl_reference.py` writes the wiki page and `docs/labctl-reference.md` from the manifest and the script headers
   - ✅ Task: a test keeps the docs table in sync
-- 🔄 **Step: benchmark PDF report**
-  - 🔄 Task: generator `scripts/make_benchmark_report.py`, one PDF per run in the style of the incident reports on a lighter theme (not merged yet)
-  - 🔄 Task: backfill, one PDF per earlier benchmark and date, as the validation of the generator
-  - ⏳ Task: Download button on the Lab Control Results page and a playbook card
-  - ⏳ Task: the benchmark scripts call it as their last step
+- 🔄 **Step: benchmark PDF report** (built and merged, waiting for its first live run)
+  - ✅ Task: generator `scripts/make_benchmark_report.py`, one PDF per run in the style of the incident reports on a lighter theme (merged)
+  - ✅ Task: backfill, one PDF per earlier benchmark and date, as the validation of the generator (65 earlier benchmarks rendered, none failed to render, the PDFs themselves still to be reviewed)
+  - ✅ Task: Report (PDF) button on the Lab Control Results page and two playbook cards that ask for the date (route and tests built, not yet clicked in a browser)
+  - ✅ Task: the benchmark scripts call it as their last step (checked for syntax only)
+  - ⏳ Task: first PDF from a live benchmark run, then switch it on for every run
   - ⏳ Task: dataset download in Lab Control (a new route with an allow list, sizes and SHA-256), done in the V16 era
 
 ### 🔄 Stage: housekeeping
@@ -388,7 +389,9 @@ since closed live in [Lessons Learned](lessons-learned.md).
 `scripts/benchmark_fixed_threshold.py` compares FLOD's adaptive boundary
 against a fixed threshold, offline against already-captured data, scored
 under Leave-One-Session-Out for both the RandomForest and the Isolation
-Forest. Latest run (60,891 rows, 21 sessions): RandomForest precision
+Forest. This is an earlier offline test, not the current result: it used
+60,891 rows from 21 sessions, captured before the recent training sets and
+the live benchmarks. RandomForest precision
 99.7%, recall 99.2%, false positive rate 0.1%, against the fixed
 threshold's 43.5% / 98.9% / 52.5%. Of Flash Crowd traffic, FLOD and
 the Isolation Forest both left 100% alone; the fixed threshold flagged all
