@@ -55,6 +55,10 @@ pub struct Counters {
     pub gre: u64,
     pub esp: u64,
     pub other: u64,
+    /// V16: TCP packets with SYN set and ACK clear (connection attempts).
+    pub tcp_syn: u64,
+    /// V16: TCP packets with FIN or RST set (connection teardown).
+    pub tcp_teardown: u64,
 }
 
 /// Key for the per source histogram that entropy is computed from.
@@ -142,6 +146,86 @@ pub struct FingerprintKey {
     pub bucket: u8,
 }
 
+/// Key for the per flow slot histogram, V16's flow state features. The slot is
+/// a hash of the flow reduced modulo the slot count, so its range is fixed by
+/// `--flow-slots` regardless of how many addresses or ports a flood uses.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct FlowSlotKey {
+    pub victim: Addr,
+    pub slot: u16,
+}
+
+/// TCP flag bits as they sit in the flags byte of the header.
+pub const TCP_FIN: u8 = 0x01;
+pub const TCP_SYN: u8 = 0x02;
+pub const TCP_RST: u8 = 0x04;
+pub const TCP_ACK: u8 = 0x10;
+
+/// What a TCP packet's flags say about connection state, V16.
+pub const TCP_STATE_NONE: u8 = 0;
+/// SYN set, ACK clear: a connection attempt.
+pub const TCP_STATE_SYN: u8 = 1;
+/// FIN or RST set: a connection ending.
+pub const TCP_STATE_TEARDOWN: u8 = 2;
+
+/// Classify a TCP flags byte. A SYN with RST set counts as teardown.
+#[inline(always)]
+pub fn tcp_state(flags: u8) -> u8 {
+    if flags & (TCP_FIN | TCP_RST) != 0 {
+        TCP_STATE_TEARDOWN
+    } else if flags & TCP_SYN != 0 && flags & TCP_ACK == 0 {
+        TCP_STATE_SYN
+    } else {
+        TCP_STATE_NONE
+    }
+}
+
+/// Eight bytes of an address starting at `half * 8`, little endian.
+/// Written with constant indices so the BPF verifier sees no bounds checks.
+#[inline(always)]
+fn addr_word(a: &Addr, half: usize) -> u64 {
+    let o = half * 8;
+    (a[o] as u64)
+        | (a[o + 1] as u64) << 8
+        | (a[o + 2] as u64) << 16
+        | (a[o + 3] as u64) << 24
+        | (a[o + 4] as u64) << 32
+        | (a[o + 5] as u64) << 40
+        | (a[o + 6] as u64) << 48
+        | (a[o + 7] as u64) << 56
+}
+
+/// Slot number of one flow toward one protected host, V16.
+///
+/// Both capture backends call this, so the same traffic lands in the same slot
+/// on either. `seed` is drawn at random when the sensor starts so an attacker
+/// cannot aim flows at one slot. `slots` must be at least 1.
+#[inline(always)]
+pub fn flow_slot(
+    victim: &Addr,
+    source: &Addr,
+    source_port: u16,
+    dest_port: u16,
+    proto: u8,
+    seed: u64,
+    slots: u32,
+) -> u16 {
+    let mut h = seed ^ 0x9E37_79B9_7F4A_7C15;
+    h = (h ^ addr_word(victim, 0)).wrapping_mul(0xFF51_AFD7_ED55_8CCD);
+    h ^= h >> 32;
+    h = (h ^ addr_word(victim, 1)).wrapping_mul(0xFF51_AFD7_ED55_8CCD);
+    h ^= h >> 32;
+    h = (h ^ addr_word(source, 0)).wrapping_mul(0xFF51_AFD7_ED55_8CCD);
+    h ^= h >> 32;
+    h = (h ^ addr_word(source, 1)).wrapping_mul(0xFF51_AFD7_ED55_8CCD);
+    h ^= h >> 32;
+    let tail = (source_port as u64) | (dest_port as u64) << 16 | (proto as u64) << 32;
+    h = (h ^ tail).wrapping_mul(0xFF51_AFD7_ED55_8CCD);
+    h ^= h >> 32;
+    (((h >> 16) as u32) % slots) as u16
+}
+
 // Safety: all key types are plain data with no padding and no invalid bit
 // patterns, which is what aya requires to move them through a map.
 #[cfg(feature = "user")]
@@ -156,6 +240,8 @@ unsafe impl aya::Pod for PortKey {}
 unsafe impl aya::Pod for TtlKey {}
 #[cfg(feature = "user")]
 unsafe impl aya::Pod for FingerprintKey {}
+#[cfg(feature = "user")]
+unsafe impl aya::Pod for FlowSlotKey {}
 
 /// IP protocol numbers, compared as raw bytes. Wire bytes are never loaded
 /// into an enum, since a value outside its variants is undefined behaviour.
@@ -296,6 +382,78 @@ mod sketch_tests {
         for n in 0..6400u32 {
             let s = v4_mapped(n.wrapping_mul(2654435761).to_be_bytes());
             cells[sketch_cell(&SourceKey { victim: v, source: s }, 99, 64) as usize] += 1;
+        }
+        assert!(cells.iter().all(|c| *c > 50 && *c < 160));
+    }
+}
+
+#[cfg(test)]
+mod flow_state_tests {
+    use super::*;
+
+    #[test]
+    fn a_syn_without_ack_is_a_connection_attempt() {
+        assert_eq!(tcp_state(TCP_SYN), TCP_STATE_SYN);
+    }
+
+    #[test]
+    fn a_syn_ack_is_not_a_connection_attempt() {
+        assert_eq!(tcp_state(TCP_SYN | TCP_ACK), TCP_STATE_NONE);
+    }
+
+    #[test]
+    fn fin_and_rst_both_count_as_teardown() {
+        assert_eq!(tcp_state(TCP_FIN | TCP_ACK), TCP_STATE_TEARDOWN);
+        assert_eq!(tcp_state(TCP_RST), TCP_STATE_TEARDOWN);
+        assert_eq!(tcp_state(TCP_SYN | TCP_RST), TCP_STATE_TEARDOWN);
+    }
+
+    #[test]
+    fn a_plain_ack_carries_no_connection_state() {
+        assert_eq!(tcp_state(TCP_ACK), TCP_STATE_NONE);
+        assert_eq!(tcp_state(0), TCP_STATE_NONE);
+    }
+
+    #[test]
+    fn the_same_flow_always_lands_in_the_same_slot() {
+        let v = v4_mapped([192, 0, 2, 1]);
+        let s = v4_mapped([198, 51, 100, 7]);
+        let a = flow_slot(&v, &s, 40000, 443, PROTO_TCP, 5, 16_384);
+        let b = flow_slot(&v, &s, 40000, 443, PROTO_TCP, 5, 16_384);
+        assert_eq!(a, b);
+    }
+
+    #[test]
+    fn a_slot_stays_below_the_slot_count() {
+        let v = v4_mapped([192, 0, 2, 1]);
+        for n in 0..2000u32 {
+            let s = v4_mapped(n.to_be_bytes());
+            assert!((flow_slot(&v, &s, n as u16, 80, PROTO_UDP, 9, 100) as u32) < 100);
+        }
+    }
+
+    #[test]
+    fn changing_any_part_of_the_flow_changes_the_slot_for_most_flows() {
+        let v = v4_mapped([192, 0, 2, 1]);
+        let mut moved = [0u32; 4];
+        for n in 0..200u32 {
+            let s = v4_mapped(n.wrapping_mul(2654435761).to_be_bytes());
+            let base = flow_slot(&v, &s, 1000, 80, PROTO_TCP, 3, 65_536);
+            moved[0] += (flow_slot(&v, &s, 1001, 80, PROTO_TCP, 3, 65_536) != base) as u32;
+            moved[1] += (flow_slot(&v, &s, 1000, 81, PROTO_TCP, 3, 65_536) != base) as u32;
+            moved[2] += (flow_slot(&v, &s, 1000, 80, PROTO_UDP, 3, 65_536) != base) as u32;
+            moved[3] += (flow_slot(&v, &s, 1000, 80, PROTO_TCP, 4, 65_536) != base) as u32;
+        }
+        assert!(moved.iter().all(|m| *m > 190), "{moved:?}");
+    }
+
+    #[test]
+    fn flows_spread_evenly_across_slots() {
+        let v = v4_mapped([192, 0, 2, 1]);
+        let mut cells = [0u32; 64];
+        for n in 0..6400u32 {
+            let s = v4_mapped(n.wrapping_mul(2654435761).to_be_bytes());
+            cells[flow_slot(&v, &s, 1234, 80, PROTO_TCP, 99, 64) as usize] += 1;
         }
         assert!(cells.iter().all(|c| *c > 50 && *c < 160));
     }
