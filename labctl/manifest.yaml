@@ -80,6 +80,17 @@ entries:
     params:
       - {name: conf, type: path, position: 1, default: lab/lab.conf, help: Lab configuration file}
       - {name: csv_out, type: path, position: 2, default: lab/nat_mixed_training.csv, help: Where the capture CSV is written}
+  - id: run-flow-state-campaign
+    title: Capture connection and flow state sessions
+    group: capture
+    kind: script
+    command: lab/run_flow_state_campaign.sh
+    description: Captures sessions where many real sources hold connections open, send a slow trickle of new connections or send single UDP packets, plus a Normal set of long lived clients, each on top of Normal traffic (about 70 minutes for twelve sessions).
+    needs: [gateway, crowd, victim]
+    dangerous: true
+    params:
+      - {name: conf, type: path, position: 1, default: lab/lab.conf, help: Lab configuration file}
+      - {name: csv_out, type: path, position: 2, default: lab/flow_state_training.csv, help: Where the capture CSV is written}
   - id: run-balance-campaign
     title: Capture extra DDoS sessions and TTL diverse Flash Crowd sessions
     group: capture
@@ -199,7 +210,8 @@ entries:
   - {id: campaign-ttl, title: Campaign TTL diverse phase, group: capture, kind: script, command: lab/campaign/ttl.sh, hidden: true}
   - {id: campaign-ttl-mixed, title: Campaign TTL diverse mixed phase, group: capture, kind: script, command: lab/campaign/ttl_mixed.sh, hidden: true}
   - {id: campaign-probe-mix, title: Campaign extra legitimate clients phase, group: capture, kind: script, command: lab/campaign/probe_mix.sh, hidden: true}
-  - {id: campaign-nat-mixed, title: Campaign NAT dense crowd mixed phase, group: capture, kind: script, command: lab/campaign/nat_mixed.sh, hidden: true}
+  - {id: campaign-flow-state, title: Campaign connection and flow state phase, group: capture, kind: script, command: lab/campaign/flow_state.sh, hidden: true}
+  - {id: campaign-nat-mixed,title: Campaign NAT dense crowd mixed phase, group: capture, kind: script, command: lab/campaign/nat_mixed.sh, hidden: true}
   - {id: replay-window-verdicts, title: Replay capture windows through the deployed model, group: validate, kind: script, command: scripts/replay_window_verdicts.py, hidden: true}
 
   # ---- benchmark ----
@@ -416,6 +428,14 @@ entries:
     kind: script
     command: scripts/validate_v15_counts.sh
     needs: [gateway, attacker, victim]
+    dangerous: true
+  - id: validate-v16-flow-state
+    title: Validate the connection and flow state readings
+    description: On each capture backend, run Normal traffic and then each of four flow shapes (held connections, single UDP packets, a slow trickle of new connections, long lived Normal clients) and check that the connection and flow readings move as expected and that the two backends agree (about 90 minutes for both backends).
+    group: validate
+    kind: script
+    command: scripts/validate_v16_flow_state.sh
+    needs: [gateway, crowd, victim]
     dangerous: true
   - id: validate-single-ttl-spoof
     title: Validate forged flood detection with one TTL

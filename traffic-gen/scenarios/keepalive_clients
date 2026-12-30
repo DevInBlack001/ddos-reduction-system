@@ -1,0 +1,66 @@
+#!/usr/bin/env python3
+"""
+Normal label. Legitimate long lived clients: each real source address holds
+one persistent HTTP connection and sends a small request every 5 to 20
+seconds, reading the answer. Flows are long lived and returning, like the
+distributed connection hold attack, but the connections complete real
+requests and close cleanly when the session ends. Gives the models a benign
+example of long lived flows.
+
+Usage: python3 ./keepalive_clients [targets_file] [source_ips_file] [duration_s] [clients]
+"""
+import random
+import socket
+import sys
+import time
+
+TARGETS_FILE = sys.argv[1] if len(sys.argv) > 1 else "/tmp/targets.txt"
+SOURCES_FILE = sys.argv[2] if len(sys.argv) > 2 else "/tmp/normal_source_ips.txt"
+DURATION = float(sys.argv[3]) if len(sys.argv) > 3 else 300.0
+CLIENTS = int(sys.argv[4]) if len(sys.argv) > 4 else 30
+
+with open(TARGETS_FILE) as f:
+    TARGETS = [line.strip() for line in f if line.strip()]
+with open(SOURCES_FILE) as f:
+    SOURCES = [line.strip() for line in f if line.strip()]
+
+
+def connect(n):
+    ip, port = random.choice(TARGETS).rsplit(":", 1)
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        s.settimeout(5)
+        s.bind((SOURCES[n % len(SOURCES)], 0))
+        s.connect((ip, int(port)))
+        return s, ip
+    except OSError:
+        return None, ip
+
+
+end = time.time() + DURATION
+clients = []
+for n in range(min(CLIENTS, len(SOURCES))):
+    s, ip = connect(n)
+    clients.append([s, ip, n, time.time() + random.uniform(5, 20)])
+print(f"Started {len(clients)} keep alive clients.")
+
+while time.time() < end:
+    now = time.time()
+    for c in clients:
+        if now < c[3]:
+            continue
+        if c[0] is None:
+            c[0], c[1] = connect(c[2])
+        if c[0] is not None:
+            try:
+                c[0].send(f"GET / HTTP/1.1\r\nHost: {c[1]}\r\nConnection: keep-alive\r\n\r\n".encode())
+                c[0].recv(4096)
+            except OSError:
+                c[0].close()
+                c[0] = None
+        c[3] = now + random.uniform(5, 20)
+    time.sleep(0.5)
+for c in clients:
+    if c[0] is not None:
+        c[0].close()
+print("Done.")
