@@ -39,6 +39,6 @@ session_probe_mix() {
 
 run_probe_mix_sessions() {
     for n in $(seq 1 "${PROBE_MIX_SESSIONS:-8}"); do
-        session_probe_mix "$n" "$(jitter 100 30)" "$(rand_range 3 9)"
+        session_probe_mix "$n" "$(jitter 25 30)" "$(rand_range 6 18)"
     done
 }
