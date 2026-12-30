@@ -154,7 +154,7 @@ from `scripts/test.sh`. After `scripts/labctl.sh` has created the venv:
 labctl/.venv/bin/python -m pytest labctl/tests
 ```
 
-It runs 185 tests.
+It runs 188 tests.
 
 ## Safety
 

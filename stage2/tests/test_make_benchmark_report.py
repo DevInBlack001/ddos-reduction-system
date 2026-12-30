@@ -307,9 +307,24 @@ class BackfillTests(FixtureCase):
     def test_the_date_list_names_each_day_with_its_benchmark_count(self):
         src = self.make_source()
         write_json(os.path.join(src, "session_20261002T180000Z", "results.json"), [run("pcap")])
-        self.assertEqual(mbr.list_dates([src]), [{"date": "2026-10-01", "count": 1},
+        self.assertEqual(mbr.list_dates([src]), [{"date": "2026-10-03", "count": 1},
                                                 {"date": "2026-10-02", "count": 2},
-                                                {"date": "2026-10-03", "count": 1}])
+                                                {"date": "2026-10-01", "count": 1}])
+
+    def test_a_tilde_output_folder_is_expanded_and_allowed_when_it_is_the_export_folder(self):
+        src, home = self.make_source(), self.path("home")
+        downloads = os.path.join(home, "Downloads")
+        os.makedirs(downloads)
+        old_home, old_export = os.environ.get("HOME"), os.environ.pop("FLOD_REPORT_EXPORT_DIR", None)
+        os.environ["HOME"] = home
+        try:
+            self.assertEqual(mbr.main(["--backfill", "--source", src, "--out", "~/Downloads/reports"]), 0)
+        finally:
+            os.environ["HOME"] = old_home
+            if old_export is not None:
+                os.environ["FLOD_REPORT_EXPORT_DIR"] = old_export
+        pdfs = [n for n in os.listdir(os.path.join(downloads, "reports")) if n.endswith(".pdf")]
+        self.assertEqual(len(pdfs), 3)
 
     def test_a_results_folder_with_two_dates_writes_one_report_per_day(self):
         src = self.make_source()

@@ -1,4 +1,5 @@
 """The list of things the dashboard may run, and argument building for them."""
+import os
 import re
 import shutil
 import sys
@@ -15,6 +16,11 @@ _NAME = re.compile(r"^[a-z][a-z0-9_]*$")
 _INT = re.compile(r"^-?\d+$")
 _DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 MAX_VALUE_LEN = 4096
+
+
+def export_dir() -> Path:
+    """The one folder outside the repository a path parameter may name: ~/Downloads, or LABCTL_EXPORT_DIR."""
+    return Path(os.environ.get("LABCTL_EXPORT_DIR") or os.path.expanduser("~/Downloads")).resolve()
 
 
 class ManifestError(ValueError):
@@ -122,8 +128,10 @@ def _check_value(e: Entry, p: Param, value: str, repo_root: Path, extra_roots) -
     if value.startswith("-"):
         raise ManifestError(f"{where}: value may not start with a dash")
     if p.type == "path":
+        if value == "~" or value.startswith("~/"):
+            value = os.path.expanduser(value)
         resolved = (repo_root / value).resolve()
-        roots = [repo_root.resolve(), *(Path(r).resolve() for r in extra_roots)]
+        roots = [repo_root.resolve(), *(Path(r).resolve() for r in extra_roots), export_dir()]
         if not any(resolved == r or r in resolved.parents for r in roots):
             raise ManifestError(f"{where}: path is outside the repository and runs folder")
         return str(resolved)

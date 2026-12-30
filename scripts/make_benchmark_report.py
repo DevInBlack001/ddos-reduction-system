@@ -1222,14 +1222,20 @@ def is_tracked_clear(path):
     return done.returncode == 0
 
 
+def export_dir():
+    """The folder reports may be exported to besides the repository: ~/Downloads, or FLOD_REPORT_EXPORT_DIR."""
+    return os.path.realpath(os.environ.get("FLOD_REPORT_EXPORT_DIR") or os.path.expanduser("~/Downloads"))
+
+
 def allowed_out(out):
     real = os.path.realpath(out)
     tmp = os.path.realpath(tempfile.gettempdir())
-    return any(real == base or real.startswith(base + os.sep) for base in (os.path.realpath(REPO_DIR), tmp, "/tmp"))
+    bases = (os.path.realpath(REPO_DIR), tmp, "/tmp", export_dir())
+    return any(real == base or real.startswith(base + os.sep) for base in bases)
 
 
 def list_dates(sources):
-    """[{"date": "YYYY-MM-DD", "count": n}] for the benchmarks found in the sources, oldest first."""
+    """[{"date": "YYYY-MM-DD", "count": n}] for the benchmarks found in the sources, newest first."""
     counts = {}
     for source in sources:
         try:
@@ -1242,12 +1248,13 @@ def list_dates(sources):
             kind, _, day, _ = classify(source, name)
             if kind is not None and re.fullmatch(r"\d{8}", day or "") and day != "00000000":
                 counts[day] = counts.get(day, 0) + 1
-    return [{"date": f"{d[:4]}-{d[4:6]}-{d[6:]}", "count": n} for d, n in sorted(counts.items())]
+    return [{"date": f"{d[:4]}-{d[4:6]}-{d[6:]}", "count": n} for d, n in sorted(counts.items(), reverse=True)]
 
 
-def backfill(sources, out, force, limits, only_dates=None):
+def backfill(sources, out, force, limits, only_dates=None, to_out=False):
     """Write one PDF per benchmark found in the sources. Returns (rows, skipped).
-    With only_dates (a set of YYYYMMDD) only benchmarks of those days get a PDF."""
+    With only_dates (a set of YYYYMMDD) only benchmarks of those days get a PDF.
+    With to_out every PDF goes into out, not beside the benchmark's data."""
     rows, skipped = [], []
     os.makedirs(out, exist_ok=True)
     for source in sources:
@@ -1268,7 +1275,7 @@ def backfill(sources, out, force, limits, only_dates=None):
             path = os.path.join(source, name)
             row = {"id": ident, "date": f"{date[:4]}-{date[4:6]}-{date[6:]}" + (f" {hms[:2]}:{hms[2:4]}" if hms != "000000" else ""),
                    "files": inventory(kind, path), "rendered": 0, "degraded": 0, "size": "", "result": "", "pdf": ""}
-            in_place = kind != "snapshot" and is_tracked_clear(path)
+            in_place = kind != "snapshot" and not to_out and is_tracked_clear(path)
             pdf = os.path.join(path, OUTPUT_NAME) if in_place else os.path.join(
                 out, f"{date}-{hms}-{re.sub(r'[^A-Za-z0-9_.-]', '_', ident)}.pdf")
             row["pdf"] = pdf
@@ -1314,6 +1321,8 @@ def run_backfill(args, limits):
     sources = args.source or [os.path.join(REPO_DIR, "benchmark-live-results"), os.path.join(REPO_DIR, "docs", "data"),
                               os.path.join(REPO_DIR, "runs")]
     sources = [s.rstrip("/") or "/" for s in sources]
+    if args.out and (args.out == "~" or args.out.startswith("~/")):
+        args.out = os.path.expanduser(args.out)
     for value in sources + [args.out or ""]:
         if value and (not PATH_RE.match(value) or value.startswith("-")):
             print("make_benchmark_report: a path may only use letters, digits and _ . / @ : + -", file=sys.stderr)
@@ -1322,14 +1331,16 @@ def run_backfill(args, limits):
         sources = [s for s in sources if os.path.isdir(s)]
     out = args.out or os.path.join(REPO_DIR, BACKFILL_OUT)
     if not allowed_out(out):
-        print("make_benchmark_report: --out must be inside the repository or the temporary directory", file=sys.stderr)
+        print("make_benchmark_report: --out must be inside the repository, the temporary directory "
+              "or the Downloads folder", file=sys.stderr)
         return 2
     for s in sources:
         if not os.path.isdir(s):
             print(f"make_benchmark_report: {s} is not a directory", file=sys.stderr)
             return 2
     try:
-        rows, skipped = backfill(sources, out, args.force, limits, only_dates=set(args.date or []))
+        rows, skipped = backfill(sources, out, args.force, limits, only_dates=set(args.date or []),
+                                 to_out=bool(args.out))
     except Unavailable as exc:
         print(f"make_benchmark_report: {exc}", file=sys.stderr)
         return exc.code

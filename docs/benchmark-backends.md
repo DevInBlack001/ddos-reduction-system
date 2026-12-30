@@ -399,7 +399,14 @@ logs, and older sessions that lack files show the missing sections as not record
 playbooks in Lab Control list the dates that have benchmarks as tick boxes (with
 Select all and Clear), so several days can be reported in one run. Leaving every box
 unticked covers every date (for the single report playbook, the newest benchmark).
-`--list-dates` prints those dates as JSON.
+The dates are listed newest first. `--list-dates` prints them as JSON.
+
+`--out` names the folder the PDFs go to. It may be inside the repository, the temporary
+directory or the Downloads folder (`~/Downloads`, or the folder named by
+`FLOD_REPORT_EXPORT_DIR`), and a leading `~` is expanded. With `--out`, every PDF is
+written there. Without it, a PDF goes beside the benchmark's own data when that folder
+is git-ignored. Lab Control accepts the same Downloads folder for its path parameters,
+or the folder named by `LABCTL_EXPORT_DIR`.
 Lock files, logs and other loose files are skipped and listed. The PDF goes next to the
 benchmark's data when that folder is inside the repository and ignored by git, otherwise
 into `--out` (default `reports/benchmark-backfill`, named `YYYYMMDD-HHMMSS-<id>.pdf`).
