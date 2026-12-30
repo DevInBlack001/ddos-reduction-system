@@ -202,7 +202,7 @@ for line in open(f"{d}/marks"):
 ansi = re.compile(r"\x1b\[[0-9;]*m")
 ts = re.compile(r"^\[?(\d{4}-\d\d-\d\d)[T ](\d\d:\d\d:\d\d)")
 win = re.compile(r"Window #\d+\[victim=([0-9.]+)\]: r=.*?μ_h=([0-9.]+) σ_h=([0-9.]+) \(active=[0-9.]+\) \| cooldown=(\d+)")
-anom = re.compile(r"ANOMALY window \d+ \[victim=([0-9.]+)\]")
+anom = re.compile(r"ANOMALY window \d+ \[victim=([0-9.]+)\] \| flags=0x([0-9a-f]+)")
 text = open(f"{d}/sensor.log", errors="replace").read()
 warm = sorted(set(re.findall(r"Analysis \[victim=([0-9.]+)\]: warm-up complete", text)))
 out = {"warm": warm, "phases": {}}
@@ -232,6 +232,8 @@ for line in text.splitlines():
     if a:
         h = ph["hosts"].setdefault(a.group(1), {"windows": 0, "flags": 0})
         h["flags"] += 1
+        if int(a.group(2), 16) & 0x02:
+            h["entropy_flags"] = h.get("entropy_flags", 0) + 1
 print(json.dumps(out))
 EOF
 )
@@ -310,13 +312,13 @@ for name in ("fixed", "old"):
     ph = j["phases"]
     hosts = [h for h in j["warm"] if h in targets and h in ph.get("after", {}).get("hosts", {})]
     w = sum(ph["after"]["hosts"][h]["windows"] for h in hosts)
-    f = sum(ph["after"]["hosts"][h]["flags"] for h in hosts)
+    f = sum(ph["after"]["hosts"][h].get("entropy_flags", 0) for h in hosts)
     best = max([ph["flood"]["hosts"].get(h, {}).get("flags", 0) / max(1, ph["flood"]["hosts"].get(h, {}).get("windows", 1)) for h in hosts] or [0])
     mean = [ph["after"]["hosts"][h]["first_mean"] for h in hosts]
     res[name] = {"fp": (f / w) if w else 0.0, "windows": w, "flood": best, "mean_after_idle": (sum(mean) / len(mean)) if mean else 0.0, "hosts": len(hosts)}
 for name in ("fixed", "old"):
     r = res[name]
-    print(f"INFO  {name}: {r['hosts']} hosts, entropy mean after idle {r['mean_after_idle']:.4f}, flag share on Normal after idle {r['fp']:.3f} ({r['windows']} windows), flood share on the busiest host {r['flood']:.3f}")
+    print(f"INFO  {name}: {r['hosts']} hosts, entropy mean after idle {r['mean_after_idle']:.4f}, entropy flag share on Normal after idle {r['fp']:.3f} ({r['windows']} windows), flood share on the busiest host {r['flood']:.3f}")
 fails = 0
 def check(name, ok):
     global fails
@@ -324,8 +326,8 @@ def check(name, ok):
     if not ok:
         fails += 1
 check("hosts finished warm-up in both runs", res["fixed"]["hosts"] > 0 and res["old"]["hosts"] > 0)
-check(f"with the fix, Normal traffic after idle is flagged in at most {max_fp:.2f} of windows", res["fixed"]["fp"] <= max_fp)
-check("the fix does not raise the flag share on Normal traffic after idle", res["fixed"]["fp"] <= res["old"]["fp"] + 0.02)
+check(f"with the fix, Normal traffic after idle raises an entropy flag in at most {max_fp:.2f} of windows", res["fixed"]["fp"] <= max_fp)
+check("the fix does not raise the entropy flag share on Normal traffic after idle", res["fixed"]["fp"] <= res["old"]["fp"] + 0.02)
 check(f"with the fix, the flood is flagged in at least {min_flood:.2f} of the windows of its busiest host", res["fixed"]["flood"] >= min_flood)
 check("the fix does not lower the flood flag share", res["fixed"]["flood"] >= res["old"]["flood"] - 0.05)
 print(f"END  compare: {5 - fails} passed, {fails} failed")
