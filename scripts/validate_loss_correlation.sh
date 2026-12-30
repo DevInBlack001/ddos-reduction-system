@@ -30,7 +30,9 @@
 # Usage: bash scripts/validate_loss_correlation.sh
 # Environment (optional): BUFFERS_KIB (default "64 256 1024 131072"), FLOOD_SECS
 #   (default 60), MAX_CORRECTABLE_LOSS (0.5), RATE_TOLERANCE (0.30),
-#   MIN_FLAG_SHARE (0.5), MIN_DDOS_SHARE (0.5), GATEWAY_HOST, GATEWAY_SSH_KEY,
+#   MIN_FLAG_SHARE (0.5), MIN_DDOS_SHARE (0.5), HOGS_PER_CPU (default 2, busy loops
+#   per gateway CPU during the flood so the capture thread loses the race for the
+#   CPU and the kernel drops packets; 0 turns it off), GATEWAY_HOST, GATEWAY_SSH_KEY,
 #   ATTACK_HOST, ATTACK_SSH_KEY, INGRESS_IFACE (default enp2s0)
 set -uo pipefail
 
@@ -48,6 +50,8 @@ MAX_CORRECTABLE_LOSS="${MAX_CORRECTABLE_LOSS:-0.5}"
 RATE_TOLERANCE="${RATE_TOLERANCE:-0.30}"
 MIN_FLAG_SHARE="${MIN_FLAG_SHARE:-0.5}"
 MIN_DDOS_SHARE="${MIN_DDOS_SHARE:-0.5}"
+HOGS_PER_CPU="${HOGS_PER_CPU:-2}"
+[[ "$HOGS_PER_CPU" =~ ^[0-9]{1,2}$ ]] || { echo "HOGS_PER_CPU must be a whole number" >&2; exit 2; }
 [[ "$INGRESS_IFACE" =~ ^[A-Za-z0-9_.-]{1,15}$ ]] || { echo "INGRESS_IFACE is not an interface name" >&2; exit 2; }
 for b in $BUFFERS_KIB; do
     [[ "$b" =~ ^[0-9]{1,7}$ ]] || { echo "BUFFERS_KIB holds a bad value: $b" >&2; exit 2; }
@@ -66,6 +70,7 @@ FWCLI="/opt/flod/stage2/venv/bin/python /opt/flod/stage2/firewall_cli.py"
 stop_flood() {
     atk "pkill -9 -f '[a]ttack_mp' 2>/dev/null; pkill -9 -x hping3 2>/dev/null; true" >/dev/null 2>&1
     crowd "pkill -9 -f '[l]ocust' 2>/dev/null; true" >/dev/null 2>&1
+    gw "pkill -9 -x yes 2>/dev/null; true" >/dev/null 2>&1
 }
 restore() {
     gw 'pkill -x ddos_stage1 2>/dev/null; pkill -f "[n]ic_sampler" 2>/dev/null; sleep 1; systemctl start ddos-stage1; systemctl start ddos-stage2' >/dev/null 2>&1
@@ -93,8 +98,9 @@ for kib in $BUFFERS_KIB; do
     crowd "pkill -9 -f '[l]ocust' 2>/dev/null; true" >/dev/null 2>&1
     gw "nohup bash -c 'while true; do echo \$(date +%s) \$(cat /sys/class/net/$INGRESS_IFACE/statistics/rx_packets); sleep 1; done' > $D/nic_$kib.txt 2>&1 &
         echo \$! > $D/nic_$kib.pid; date +%s > $D/t0_$kib" >/dev/null 2>&1
+    gw "for i in \$(seq 1 \$(( \$(nproc) * $HOGS_PER_CPU ))); do nohup yes > /dev/null 2>&1 & done; true" >/dev/null 2>&1
     atk "cd /root && timeout $((FLOOD_SECS + 5)) /root/attack_mp /root/targets.txt /root/source.txt $FLOOD_SECS >/dev/null 2>&1; pkill -9 -x hping3 2>/dev/null; true" >/dev/null 2>&1
-    gw "date +%s > $D/t1_$kib; kill \$(cat $D/nic_$kib.pid) 2>/dev/null; pkill -x ddos_stage1; sleep 2" >/dev/null 2>&1
+    gw "pkill -9 -x yes 2>/dev/null; date +%s > $D/t1_$kib; kill \$(cat $D/nic_$kib.pid) 2>/dev/null; pkill -x ddos_stage1; sleep 2" >/dev/null 2>&1
     RES=$(gw "/opt/flod/stage2/venv/bin/python /root/replay_window_verdicts.py $D/rows_$kib.csv \$(cat $D/t0_$kib) \$(cat $D/t1_$kib)" 2>&1 | tail -1)
     echo "$RES" > "$WORK/replay_$kib.json"
     for f in sensor_$kib.log nic_$kib.txt t0_$kib t1_$kib; do
@@ -154,15 +160,18 @@ for kib in buffers:
     entropy_flags = sum(1 for k in quarantined if flags.get(k, 0) & 0x02)
     rate_flagged = sum(1 for k in wins if flags.get(k, 0) & 0x01)
     # corrected rate against the NIC: total across targets per second versus the NIC pps
-    per_sec = {}
+    per_victim = {}
     for (k, v) in wins.items():
-        per_sec.setdefault(v[0], []).append(v)
+        per_victim.setdefault((v[0], k[1]), []).append(v)
+    per_sec = {}
+    for (t, victim), items in per_victim.items():
+        per_sec.setdefault(t, []).append((statistics.mean(i[1] for i in items), max(i[2] for i in items)))
     ratios = []
     for t, items in per_sec.items():
         if t in nic and (t - 1) in nic and nic[t] > nic[t - 1]:
             pps = nic[t] - nic[t - 1]
-            if all(i[2] <= max_loss for i in items):
-                ratios.append(sum(i[1] for i in items) / pps)
+            if all(i[1] <= max_loss for i in items):
+                ratios.append(sum(i[0] for i in items) / pps)
     ratio = statistics.median(ratios) if ratios else None
     rp = json.loads(open(f"{work}/replay_{kib}.json").read() or "{}")
     ddos_share = (rp.get("ddos", 0) / rp["windows"]) if rp.get("windows") else 0.0
