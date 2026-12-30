@@ -29,7 +29,13 @@ last_metrics = {
     "proto_icmp": 0.0,
     "proto_sctp": 0.0,
     "proto_gre": 0.0,
-    "proto_esp": 0.0
+    "proto_esp": 0.0,
+    "syn_ratio": 0.0,
+    "teardown_ratio": 0.0,
+    "flow_count": 0.0,
+    "flow_density": 0.0,
+    "flow_persistence": 0.0,
+    "flow_long_lived_share": 0.0,
 }
 
 # victim_ip -> last_metrics dict for that specific victim.

@@ -108,11 +108,11 @@ mark=$(date '+%Y-%m-%d %H:%M:%S')
 python3 -I - "$SOCKET" <<'EOF'
 import socket, struct, sys, time
 nan = float("nan")
-fmt = "<24d16s16s"
-def frame(vals, version=3):
-    return struct.pack("<4sHH", b"FLOD", version, 224) + struct.pack(fmt, *vals, b"\0" * 16, b"\0" * 16)
-bad = frame([nan] * 24)
-good = frame([0.5] * 24)
+fmt = "<30d16s16s"
+def frame(vals, version=4):
+    return struct.pack("<4sHH", b"FLOD", version, 272) + struct.pack(fmt, *vals, b"\0" * 16, b"\0" * 16)
+bad = frame([nan] * 30)
+good = frame([0.5] * 30)
 s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
 s.connect(sys.argv[1])
 s.sendall(bad)
@@ -138,12 +138,12 @@ import socket, struct, sys, time
 def send(header):
     s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     s.connect(sys.argv[1])
-    s.sendall(header + b"\0" * 224)
+    s.sendall(header + b"\0" * 272)
     time.sleep(0.5)
     s.close()
-send(struct.pack("<4sHH", b"FLOD", 99, 224))
-send(b"NOPE" + struct.pack("<HH", 3, 224))
-send(struct.pack("<4sHH", b"FLOD", 3, 100))
+send(struct.pack("<4sHH", b"FLOD", 99, 272))
+send(b"NOPE" + struct.pack("<HH", 4, 272))
+send(struct.pack("<4sHH", b"FLOD", 4, 100))
 EOF
 sleep 1
 log=$(journalctl -u "$STAGE2_UNIT" --since "$mark" --no-pager 2>/dev/null)

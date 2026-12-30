@@ -649,7 +649,7 @@ class WindowErrorTests(unittest.TestCase):
 
 
 class FrameHeaderTests(unittest.TestCase):
-    def header(self, magic=b"FLOD", version=3, length=224):
+    def header(self, magic=b"FLOD", version=4, length=272):
         import struct
         return struct.pack(config.FRAME_HEADER_FORMAT, magic, version, length)
 
@@ -671,7 +671,7 @@ class FrameHeaderTests(unittest.TestCase):
 
     def test_the_header_is_eight_bytes_and_the_payload_unchanged(self):
         self.assertEqual(config.FRAME_HEADER_SIZE, 8)
-        self.assertEqual(config.PAYLOAD_SIZE, 224)
+        self.assertEqual(config.PAYLOAD_SIZE, 272)
 
     def test_reading_exactly_waits_for_split_chunks(self):
         class Chunky:
@@ -695,6 +695,44 @@ class FrameHeaderTests(unittest.TestCase):
                 return b"ab"
 
         self.assertIsNone(ipc_receiver.read_exact(Short(), 4))
+
+
+class FlowStateWireTests(unittest.TestCase):
+    def frame(self, values):
+        import struct
+        return struct.pack(config.FEATURE_VECTOR_FORMAT, *values, b"\0" * 16, b"\0" * 16)
+
+    def test_the_payload_is_272_bytes_with_thirty_numbers_before_the_addresses(self):
+        import struct
+        self.assertEqual(config.PAYLOAD_SIZE, 272)
+        self.assertEqual(config.FEATURE_VECTOR_FORMAT, "<30d16s16s")
+        self.assertEqual(config.WIRE_VERSION, 4)
+        self.assertEqual(struct.calcsize("<30d"), 240)
+
+    def test_the_flow_state_fields_come_after_loss_ratio_in_wire_order(self):
+        import struct
+        values = [float(i) for i in range(30)]
+        values[23] = 0.07
+        values[24:30] = [0.3, 0.02, 812.0, 0.48, 0.85, 0.12]
+        unpacked = struct.unpack(config.FEATURE_VECTOR_FORMAT, self.frame(values))
+        self.assertEqual(unpacked[23], 0.07)
+        self.assertEqual(ipc_receiver.flow_state_fields(unpacked),
+                         (0.3, 0.02, 812.0, 0.48, 0.85, 0.12))
+
+    def test_out_of_range_shares_are_held_to_zero_and_one(self):
+        unpacked = [0.0] * 24 + [1.5, -0.2, -3.0, 2.0, -1.0, 9.0]
+        self.assertEqual(ipc_receiver.flow_state_fields(unpacked),
+                         (1.0, 0.0, 0.0, 1.0, 0.0, 1.0))
+
+    def test_a_window_with_a_non_finite_flow_value_is_dropped(self):
+        values = [0.5] * 30
+        values[26] = float("nan")
+        self.assertFalse(ipc_receiver.window_is_sane(values))
+        self.assertTrue(ipc_receiver.window_is_sane([0.5] * 30))
+
+    def test_the_stage_2_capture_files_keep_their_thirteen_base_columns(self):
+        self.assertEqual(len(ipc_receiver.PRETRAINING_CSV_HEADER), 13)
+        self.assertEqual(ipc_receiver.DDOS_CAPTURE_CSV_HEADER[-1], "label")
 
 
 if __name__ == "__main__":

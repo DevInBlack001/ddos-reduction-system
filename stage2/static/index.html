@@ -373,6 +373,48 @@
                     </div>
                 </div>
 
+                <!-- V16: connection and flow state -->
+                <div class="hud-panel" style="margin-bottom: 25px;">
+                    <div class="hud-panel-header">
+                        <div class="hud-panel-title">Connection State</div>
+                    </div>
+                    <p style="color: var(--text-tertiary); font-size: 0.8rem; margin: 0 0 16px;">
+                        How many connections are open, how new they are and how long they last.
+                    </p>
+                    <div class="stats-grid">
+                        <div class="stat-card">
+                            <span class="stat-label">Connection Attempts</span>
+                            <span id="statSynRatio" class="stat-value">0.0%</span>
+                            <span class="stat-meta">Share of TCP packets opening a connection</span>
+                        </div>
+                        <div class="stat-card">
+                            <span class="stat-label">Connection Endings</span>
+                            <span id="statTeardownRatio" class="stat-value">0.0%</span>
+                            <span class="stat-meta">Share of TCP packets closing a connection</span>
+                        </div>
+                        <div class="stat-card">
+                            <span class="stat-label">Active Flows</span>
+                            <span id="statFlowCount" class="stat-value">0</span>
+                            <span class="stat-meta">Estimated distinct flows this window</span>
+                        </div>
+                        <div class="stat-card">
+                            <span class="stat-label">Flows per Packet</span>
+                            <span id="statFlowDensity" class="stat-value">0.00</span>
+                            <span class="stat-meta">Near 1 means nearly every packet is a new flow</span>
+                        </div>
+                        <div class="stat-card">
+                            <span class="stat-label">Returning Flows</span>
+                            <span id="statFlowPersistence" class="stat-value">0.0%</span>
+                            <span class="stat-meta">Share of flows seen in an earlier window</span>
+                        </div>
+                        <div class="stat-card">
+                            <span class="stat-label">Long Lived Flows</span>
+                            <span id="statFlowLongLived" class="stat-value">0.0%</span>
+                            <span class="stat-meta">Share of flows open for a long time</span>
+                        </div>
+                    </div>
+                </div>
+
                 <!-- V5: ingress vs egress mitigation effectiveness -->
                 <div class="hud-panel">
                     <div class="hud-panel-header">
@@ -1057,6 +1099,13 @@
                 document.getElementById('statTtlVariance').innerText = (data.ttl_variance ?? 0).toFixed(4);
                 document.getElementById('statFingerprintDiversity').innerText = (data.fingerprint_diversity ?? 0).toFixed(4);
                 document.getElementById('statReceiveLoss').innerText = `${((data.loss_ratio ?? 0) * 100).toFixed(1)}%`;
+                const pct = (v) => `${((v ?? 0) * 100).toFixed(1)}%`;
+                document.getElementById('statSynRatio').innerText = pct(data.syn_ratio);
+                document.getElementById('statTeardownRatio').innerText = pct(data.teardown_ratio);
+                document.getElementById('statFlowCount').innerText = Math.round(data.flow_count ?? 0).toLocaleString();
+                document.getElementById('statFlowDensity').innerText = (data.flow_density ?? 0).toFixed(2);
+                document.getElementById('statFlowPersistence').innerText = pct(data.flow_persistence);
+                document.getElementById('statFlowLongLived').innerText = pct(data.flow_long_lived_share);
 
                 if (data.cooldown > 0) {
                     document.getElementById('statSensitivity').innerText = `Cooldown: ${data.cooldown}s`;

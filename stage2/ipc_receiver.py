@@ -453,6 +453,15 @@ def _peer_uid(conn):
 MAX_WINDOW_VALUE = 1e15
 
 
+def flow_state_fields(unpacked):
+    """The six V16 values from an unpacked window, in wire order, with the
+    shares held to 0.0 to 1.0 and the flow count to 0.0 or more."""
+    def share(v):
+        return min(max(v, 0.0), 1.0)
+    return (share(unpacked[24]), share(unpacked[25]), max(unpacked[26], 0.0),
+            share(unpacked[27]), share(unpacked[28]), share(unpacked[29]))
+
+
 def window_is_sane(values):
     """True when every numeric field is finite and below a generous bound.
     The timestamp is the largest legitimate value, near 2e9."""
@@ -645,7 +654,7 @@ def run_ipc_receiver():
                 received_at = time.time()
                 step_secs.update(database=0.0, flows=0.0, enforcement=0.0)
                 unpacked = struct.unpack(config.FEATURE_VECTOR_FORMAT, data)
-                if not window_is_sane(unpacked[:24]):
+                if not window_is_sane(unpacked[:30]):
                     rejected_windows += 1
                     if rejected_windows == 1 or rejected_windows % 100 == 0:
                         logging.warning(
@@ -698,6 +707,11 @@ def run_ipc_receiver():
                 # rather than "still warming up". See docs/detection.md.
                 is_warmup = unpacked[22] != 0.0
                 loss_ratio = min(max(unpacked[23], 0.0), 1.0)
+                # V16: connection and flow state. Shares in 0.0 to 1.0, plus a
+                # flow count. Shown on the dashboard and written to the
+                # training CSV by Stage 1; the classifiers do not read them yet.
+                (syn_ratio, teardown_ratio, flow_count, flow_density,
+                 flow_persistence, flow_long_lived_share) = flow_state_fields(unpacked)
                 ip_str = decode_ip(unpacked[24])
                 victim_ip_str = decode_ip(unpacked[25])
                 victim_ip_str = enforcement.resolve_victim_ip(victim_ip_str)
@@ -899,6 +913,12 @@ def run_ipc_receiver():
                     "ttl_variance": ttl_variance,
                     "fingerprint_diversity": fingerprint_diversity,
                     "loss_ratio": loss_ratio,
+                    "syn_ratio": syn_ratio,
+                    "teardown_ratio": teardown_ratio,
+                    "flow_count": flow_count,
+                    "flow_density": flow_density,
+                    "flow_persistence": flow_persistence,
+                    "flow_long_lived_share": flow_long_lived_share,
                 }
                 state.last_metrics_by_target[victim_ip_str] = state.last_metrics.copy()
 

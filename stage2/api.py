@@ -174,7 +174,13 @@ def get_state(target: Optional[str] = None):
             "proto_esp": 0.0,
             "source_port_entropy": 0.0,
             "ttl_variance": 0.0,
-            "fingerprint_diversity": 0.0
+            "fingerprint_diversity": 0.0,
+            "syn_ratio": 0.0,
+            "teardown_ratio": 0.0,
+            "flow_count": 0.0,
+            "flow_density": 0.0,
+            "flow_persistence": 0.0,
+            "flow_long_lived_share": 0.0,
         })
     # else: no target requested, state.last_metrics is already the most
     # recent window across all targets, correct for the overview view.

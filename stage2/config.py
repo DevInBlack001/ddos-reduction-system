@@ -88,12 +88,12 @@ MODEL_PATH = os.environ.get("MODEL_PATH", os.path.join(_STATE_DIR, "ddos_rf_mode
 # V7: the Isolation Forest, trained separately (train_isolation_forest.py)
 # from the RandomForest above (train.py). Both load and run every window.
 IF_MODEL_PATH = os.environ.get("IF_MODEL_PATH", os.path.join(_STATE_DIR, "ddos_if_model.joblib"))
-FEATURE_VECTOR_FORMAT = "<24d16s16s"  # 24 x f64 (192 bytes) + 16-byte dominant IP + 16-byte victim IP = 224 bytes
+FEATURE_VECTOR_FORMAT = "<30d16s16s"  # 30 x f64 (240 bytes) + 16-byte dominant IP + 16-byte victim IP = 272 bytes
 PAYLOAD_SIZE = struct.calcsize(FEATURE_VECTOR_FORMAT)
 FRAME_HEADER_FORMAT = "<4sHH"  # magic, protocol version, payload length
 FRAME_HEADER_SIZE = struct.calcsize(FRAME_HEADER_FORMAT)
 FRAME_MAGIC = b"FLOD"
-WIRE_VERSION = 3
+WIRE_VERSION = 4
 
 # V15: per interface readings share the socket with the windows above, told
 # apart by their own magic. One record per interface: name, direction
