@@ -211,6 +211,31 @@ rate, because the same test already scored 99% on the old models. The
 labelling defect also repeated: 747 of 1,365 label 0 rows carried flood traffic,
 and one session never received label 2 at all.
 
+## A crowd verdict that depended on the generator's choice of TTL
+
+The 29 Dec benchmark drew 425, 584 and 458 DDoS verdicts in about 1,550 windows per repeat
+of the TTL crowd on the kernel backend, and 116, 1 and 1 on libpcap. The first candidates
+were the floors that calibration derived for the kernel run and the 2.8.2 baseline change.
+A trace on the gateway ruled both out. The crowd generator chose its TTL mode at random
+(natural with probability 0.25, otherwise randomized). With natural TTLs the deployed
+RandomForest called 1 of 4,740 windows DDoS, and with randomized TTLs about 11% of the
+crowd windows. The two backends had simply drawn different modes.
+
+The training set explained the 11%. Windows with a TTL variance above 1,000 and a rate 2 to
+4.5 times the baseline were 243 DDoS rows against 11 Flash Crowd rows, because the TTL
+diverse Flash Crowd captures had been taken at a low rate (median 0.53 times the baseline).
+The model had learned that a spread of TTLs at a raised rate means an attack.
+
+The fix was data. A campaign of TTL diverse Normal sessions that gain a TTL diverse Flash
+Crowd (`lab/run_ttl_mixed_campaign.sh`) added 3,829 rows, the models were retrained, and
+`scripts/validate_ttl_crowd.sh` passed on both backends, two repeats each, with no DDoS verdict
+on the crowd windows and at most 0.8% on the Normal windows (limit 2%). The benchmark now pins
+the randomized mode, so a repeat no longer depends on the draw. The rules: when two runs of
+one scenario disagree, trace the input before blaming the instrument, and a generator that
+randomises a property the model uses needs that property recorded with the run. A campaign
+whose first two sessions ran while stale rate limits throttled the sources was dropped and
+repeated, since the rate is the property being measured.
+
 ## Comparing runs after changing the instrument
 
 Three benchmark reruns in one day each recalibrated the sensor's sigma floors

@@ -56,7 +56,7 @@ cd stage2
 python3 -m unittest discover -s tests -t tests -q
 ```
 
-1206 tests across the model registry, retrain trigger and training merge ledger
+1219 tests across the model registry, retrain trigger and training merge ledger
 (`test_model_registry.py`, `test_training_ledger.py`), storage, configuration, request models, the database schema,
 the interface readings and their API (`test_interface_readings.py`), the system sampler (`test_system_sampler.py`),
 the audit writers, enforcement, authentication, the three capture CSV writers
@@ -64,6 +64,7 @@ the audit writers, enforcement, authentication, the three capture CSV writers
 the deterministic safety overrides, IPC peer verification, the latency summary
 log, the live benchmark's analysis functions
 (`scripts/analyze_live_benchmark.py`, exercised from `test_analyze_live_benchmark.py`, including the latency probe and limit ladder figures),
+the repeated session summary (`scripts/summarize_backend_sessions.py`, from `test_summarize_backend_sessions.py`),
 the benchmark helper's input checks and rollback
 (`test_benchmark_mode_switch.py`, which also checks the limit ladder generator and latency probe inputs, and runs the shell scripts against stubbed
 `systemctl`, `journalctl` and `ipset`), the terminal presenter (`test_present.py`), the model loader's ownership checks
@@ -222,6 +223,16 @@ the pull request what was verified and how:
   latency, switching, the loss of one backend and several backends together.
   `scripts/validate_firewall_backends.sh` runs the same flood against each
   backend and compares them
+- Detection and service outcomes on the live lab, each a committed script with its
+  pass limits in the header, run per capture backend: `scripts/validate_empty_windows.sh`
+  (idle, cold start and trickle windows must not steer the entropy baseline, and the
+  fix must not cost recall), `scripts/validate_ttl_crowd.sh` (a crowd whose clients each
+  keep their own TTL must not be called a DDoS), `scripts/validate_flash_crowd_service.sh`
+  (enforcement during a Flash Crowd must not harm legitimate clients),
+  `scripts/validate_loss_correlation.sh` (capture loss against rate correction,
+  quarantine and detection), `scripts/validate_v15_isolation.sh --legit-mix` (isolation
+  across interfaces under steady, bursty, sparse and NAT heavy legitimate traffic) and
+  `scripts/benchmark_repeat_sessions.sh` (repeated benchmark sessions on shared floors)
 - The dashboard rendering generated traffic
 - Alert delivery to Discord or email
 - Classification accuracy on networks beyond the simulated lab environment

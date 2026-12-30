@@ -277,7 +277,9 @@ poisoning happens before the hash. Each milestone adds its own
   model into an eBPF program so classification and the drop both happen at
   XDP, with the user space classifier kept as an automatic fallback.
   Placed after V16 since it depends on a fixed feature set and reuses
-  V14's XDP path. Design only, not started.
+  V14's XDP path. Design only, not started. The two ways to build it (hybrid
+  detection and kernel side inference), what each needs and the evidence that
+  would close it are in [kernel-inference-scope.md](kernel-inference-scope.md).
 - **V18, federated peer signalling.** Cooperating gateways exchange
   authenticated advisory reports so the peer that owns an address acts
   locally instead of the receiving gateway blackholing it. Needs a new
