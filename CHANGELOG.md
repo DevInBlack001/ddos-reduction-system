@@ -17,6 +17,8 @@ minor bump adds a feature, milestones are numbered separately from tags.
   report, renders with WeasyPrint and shows "Not recorded in this run" for missing data.
   `scripts/benchmark_live.sh` and `scripts/benchmark_repeat_sessions.sh` call it as their last
   step, and a failure to render never fails the benchmark.
+- `--date YYYY-MM-DD` option of the report generator, asked for by both report playbooks in
+  Lab Control: only the benchmarks of that day, or the newest one of that day.
 - `--backfill` mode of the report generator: one PDF per past benchmark from
   `benchmark-live-results`, the saved figures in `docs/data` and the Lab Control benchmark runs,
   with a validation table saved as `backfill_summary.md`.

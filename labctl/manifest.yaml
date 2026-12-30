@@ -235,6 +235,7 @@ entries:
     outputs: ["benchmark-live-results/session_*/benchmark_report.pdf", "benchmark-live-results/compare_*/benchmark_report.pdf"]
     params:
       - {name: run_dir, type: path, position: 1, required: true, default: benchmark-live-results, help: "Session or comparison folder, or the results folder (the newest benchmark in it is used)"}
+      - {name: date, type: str, flag: --date, help: "Which date? Use YYYY-MM-DD. With the results folder, the newest benchmark of that day is used. Leave empty for the newest overall"}
   - id: make-benchmark-report-backfill
     title: PDF reports of all past benchmarks
     description: Writes one PDF for every past benchmark found in the results folders and the saved figures, and a table of what rendered. Existing PDFs are kept unless replace is ticked. Reads local files only.
@@ -244,6 +245,7 @@ entries:
     outputs: [reports/benchmark-backfill/backfill_summary.md]
     params:
       - {name: backfill, type: bool, flag: --backfill, default: "true", help: Backfill mode}
+      - {name: date, type: str, flag: --date, help: "Which date? Use YYYY-MM-DD, for example 2026-12-29. Leave empty for every date"}
       - {name: out, type: path, flag: --out, help: Folder for the PDFs (default reports/benchmark-backfill)}
       - {name: force, type: bool, flag: --force, help: Replace PDFs that already exist}
   - id: summarize-backend-sessions

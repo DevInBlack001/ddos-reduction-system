@@ -282,6 +282,27 @@ class BackfillTests(FixtureCase):
                                 "20261002-100000-session_20261002T100000Z.pdf",
                                 "20261003-100000-session_20261003T100000Z.pdf"])
 
+    def test_backfill_with_a_date_writes_only_the_pdf_of_that_day(self):
+        src, out = self.make_source(), self.path("out")
+        self.assertEqual(mbr.main(self.args(src, out) + ["--date", "2026-10-02"]), 0)
+        pdfs = sorted(n for n in os.listdir(out) if n.endswith(".pdf"))
+        self.assertEqual(pdfs, ["20261002-100000-session_20261002T100000Z.pdf"])
+
+    def test_backfill_with_a_date_that_has_no_benchmark_fails_with_a_message(self):
+        src, out = self.make_source(), self.path("out")
+        self.assertEqual(mbr.main(self.args(src, out) + ["--date", "2026-11-11"]), 1)
+
+    def test_a_date_that_is_not_in_the_year_month_day_form_is_refused(self):
+        src, out = self.make_source(), self.path("out")
+        with self.assertRaises(SystemExit):
+            mbr.main(self.args(src, out) + ["--date", "30/12/2026"])
+
+    def test_a_results_folder_with_a_date_reports_the_newest_benchmark_of_that_day(self):
+        src = self.make_source()
+        write_json(os.path.join(src, "session_20261002T180000Z", "results.json"), [run("pcap")])
+        target = mbr.find_target(src, "20261002")
+        self.assertTrue(target.endswith("session_20261002T180000Z"))
+
     def test_backfill_lists_the_loose_file_as_skipped_in_the_summary(self):
         src, out = self.make_source(), self.path("out")
         mbr.main(self.args(src, out))

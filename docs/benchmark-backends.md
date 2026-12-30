@@ -395,6 +395,9 @@ button on the Results page when the run's files include `benchmark_report.pdf`.
 (`live_model_*.json`, `benchmark_*.json`) and the Lab Control runs of the benchmark
 playbooks. A session whose `results.json` was never written is analysed from its own
 logs, and older sessions that lack files show the missing sections as not recorded.
+`--date YYYY-MM-DD` limits it to one day. Lab Control asks for the date when either
+report playbook runs, and an empty answer covers every date (for the single report
+playbook, the newest benchmark).
 Lock files, logs and other loose files are skipped and listed. The PDF goes next to the
 benchmark's data when that folder is inside the repository and ignored by git, otherwise
 into `--out` (default `reports/benchmark-backfill`, named `YYYYMMDD-HHMMSS-<id>.pdf`).

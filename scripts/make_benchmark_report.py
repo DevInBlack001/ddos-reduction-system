@@ -44,10 +44,13 @@ Backfill
 
 Usage
   python3 scripts/make_benchmark_report.py <run-directory> [--output FILE]
-      [--min-recall PCT] [--max-false-alarm PCT] [--min-capture-share PCT]
-      [--max-probe-loss PCT] [--max-first-block-secs SECS]
-  python3 scripts/make_benchmark_report.py --backfill [--source DIR ...]
-      [--out DIR] [--force]
+      [--date YYYY-MM-DD] [--min-recall PCT] [--max-false-alarm PCT]
+      [--min-capture-share PCT] [--max-probe-loss PCT] [--max-first-block-secs SECS]
+  python3 scripts/make_benchmark_report.py --backfill [--date YYYY-MM-DD]
+      [--source DIR ...] [--out DIR] [--force]
+  --date limits the report to one day: with --backfill only the benchmarks of that
+  day get a PDF, and with a folder of benchmarks the newest one of that day is
+  used. It is empty (all dates) by default. Lab Control asks for it.
   The PDF is written to <run-directory>/benchmark_report.pdf unless --output is
   given. Exit codes: 0 written, 1 other failure, 2 bad arguments or directory,
   3 WeasyPrint is not installed, 4 WeasyPrint is installed but its system
@@ -203,13 +206,18 @@ def pct(value):
 
 # Loading
 
-def find_target(root):
-    """Resolve the directory to report on: a session, a comparison, or the newest of either in root."""
+def find_target(root, date=None):
+    """Resolve the directory to report on: a session, a comparison, or the newest of either in root.
+    With date (YYYYMMDD) only benchmarks of that day are considered."""
     if os.path.exists(os.path.join(root, "results.json")) or os.path.exists(os.path.join(root, "setup.txt")):
         return root
     if any(os.path.exists(os.path.join(root, d, "phase_boundaries.tsv")) for d in real_subdirs(root)):
         return root
     stamped = [(STAMP_RE.match(d).group(2), d) for d in real_subdirs(root) if STAMP_RE.match(d)]
+    if date:
+        stamped = [s for s in stamped if s[0].startswith(date)]
+        if not stamped:
+            raise ReportError(f"no benchmark found on {date[:4]}-{date[4:6]}-{date[6:]} in {root}")
     if stamped:
         return os.path.join(root, max(stamped)[1])
     return root
@@ -323,11 +331,11 @@ def snapshot_runs(data):
 
 
 class Report:
-    def __init__(self, root, limits, analyze_missing=False, snapshot=None):
+    def __init__(self, root, limits, analyze_missing=False, snapshot=None, date=None):
         self.root = root
         self.limits = limits
         self.snapshot = snapshot
-        self.target = os.path.dirname(os.path.abspath(root)) if snapshot is not None else find_target(root)
+        self.target = os.path.dirname(os.path.abspath(root)) if snapshot is not None else find_target(root, date)
         if snapshot is not None:
             self.name = os.path.splitext(os.path.basename(root))[0]
         else:
@@ -1220,8 +1228,9 @@ def allowed_out(out):
     return any(real == base or real.startswith(base + os.sep) for base in (os.path.realpath(REPO_DIR), tmp, "/tmp"))
 
 
-def backfill(sources, out, force, limits):
-    """Write one PDF per benchmark found in the sources. Returns (rows, skipped)."""
+def backfill(sources, out, force, limits, only_date=None):
+    """Write one PDF per benchmark found in the sources. Returns (rows, skipped).
+    With only_date (YYYYMMDD) only benchmarks of that day get a PDF."""
     rows, skipped = [], []
     os.makedirs(out, exist_ok=True)
     for source in sources:
@@ -1236,6 +1245,8 @@ def backfill(sources, out, force, limits):
             kind, ident, date, hms = classify(source, name)
             if kind is None:
                 skipped.append((os.path.join(os.path.basename(source.rstrip("/")), name), ident))
+                continue
+            if only_date and date != only_date:
                 continue
             path = os.path.join(source, name)
             row = {"id": ident, "date": f"{date[:4]}-{date[4:6]}-{date[6:]}" + (f" {hms[:2]}:{hms[2:4]}" if hms != "000000" else ""),
@@ -1301,10 +1312,13 @@ def run_backfill(args, limits):
             print(f"make_benchmark_report: {s} is not a directory", file=sys.stderr)
             return 2
     try:
-        rows, skipped = backfill(sources, out, args.force, limits)
+        rows, skipped = backfill(sources, out, args.force, limits, only_date=args.date)
     except Unavailable as exc:
         print(f"make_benchmark_report: {exc}", file=sys.stderr)
         return exc.code
+    if args.date and not rows:
+        print(f"make_benchmark_report: no benchmark found on {args.date[:4]}-{args.date[4:6]}-{args.date[6:]}", file=sys.stderr)
+        return 1
     text = summary_markdown(rows, skipped)
     print(text)
     summary = os.path.join(out, "backfill_summary.md")
@@ -1312,6 +1326,16 @@ def run_backfill(args, limits):
         with open(summary, "w", encoding="utf-8") as fh:
             fh.write(text)
     return 1 if any(r["result"].startswith("failed") for r in rows) else 0
+
+
+def _date_arg(value):
+    """YYYY-MM-DD as the YYYYMMDD used in benchmark names; an empty value means no date."""
+    if value in (None, ""):
+        return None
+    m = re.fullmatch(r"(\d{4})-(\d{2})-(\d{2})", value)
+    if not m:
+        raise argparse.ArgumentTypeError("the date must look like 2026-12-30")
+    return "".join(m.groups())
 
 
 def parse_args(argv):
@@ -1324,6 +1348,8 @@ def parse_args(argv):
     p.add_argument("--out", help="folder for the PDFs of benchmarks whose own folder is tracked by git "
                    f"(default: {BACKFILL_OUT} in the repository)")
     p.add_argument("--force", action="store_true", help="replace PDFs that already exist")
+    p.add_argument("--date", type=_date_arg, help="only benchmarks of this day, YYYY-MM-DD (default: all dates; "
+                   "for a folder of benchmarks, the newest one of that day)")
     p.add_argument("--min-recall", type=float, default=DEFAULT_LIMITS["min_recall"])
     p.add_argument("--max-false-alarm", type=float, default=DEFAULT_LIMITS["max_false_alarm"])
     p.add_argument("--min-capture-share", type=float, default=DEFAULT_LIMITS["min_capture_share"])
@@ -1353,7 +1379,7 @@ def main(argv=None):
         print(f"make_benchmark_report: {args.run_dir} is not a directory (or is a symlink)", file=sys.stderr)
         return 2
     try:
-        rep = Report(args.run_dir.rstrip("/") or "/", limits)
+        rep = Report(args.run_dir.rstrip("/") or "/", limits, date=args.date)
         output = args.output or os.path.join(rep.target, OUTPUT_NAME)
         html_text, _, _ = build_html(rep)
         render_pdf(html_text, output)
