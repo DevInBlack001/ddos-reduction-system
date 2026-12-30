@@ -18,9 +18,15 @@
 #                threshold) followed by a concentrated flood. The trickle must not
 #                move the baseline or raise a flag, and the flood must still be
 #                flagged.
-#   compare      The same idle, Normal and flood sequence with the fix and with
-#                --entropy-learn-min-packets 0 (the old behaviour). The fix must
-#                not raise the false positive share or lower the flood share.
+#   compare      A trickle, Normal traffic and flood sequence with the default
+#                --entropy-learn-min-packets and with 1 (a window of one packet still
+#                steers the baseline, as before 2.8.2). The flag rejects 0, so the
+#                pre 2.8.2 treatment of completely empty windows cannot be rerun; this
+#                comparison covers trickle windows only. The default must not raise the
+#                false positive share or lower the flood share.
+#
+# The mean and spread checks cover the hosts the Normal traffic reaches (TARGET_IPS).
+# A protected host that receives no traffic has no baseline to hold.
 #
 # Usage: bash scripts/validate_empty_windows.sh [--capture-mode kernel|pcap]
 #   [--scenarios all|established|cold|trickle|compare]
@@ -160,10 +166,10 @@ run_trickle() {
 }
 run_compare_variant() {
     local name="$1" extra="$2" d="/root/vew_compare_$1"
-    echo "== compare ($name): warm-up $WARM_SECS s, idle $IDLE_SECS s, Normal $AFTER_SECS s, flood $FLOOD_SECS s"
+    echo "== compare ($name): warm-up $WARM_SECS s, trickle $IDLE_SECS s, Normal $AFTER_SECS s, flood $FLOOD_SECS s"
     start_sensor $d "$extra"; mark $d warm; normal_on; sleep "$WARM_SECS"
-    normal_off; mark $d idle; sleep "$IDLE_SECS"
-    mark $d after; normal_on; sleep "$AFTER_SECS"
+    normal_off; trickle_on; mark $d idle; sleep "$IDLE_SECS"
+    trickle_off; mark $d after; normal_on; sleep "$AFTER_SECS"
     normal_off; mark $d flood; flood_on; sleep "$FLOOD_SECS"
     flood_off; mark $d end; stop_sensor
     reset_enforcement
@@ -180,7 +186,7 @@ for s in $SCENARIOS; do
         established) run_established ;;
         cold) run_cold ;;
         trickle) run_trickle ;;
-        compare) run_compare_variant fixed ""; run_compare_variant old "--entropy-learn-min-packets 0" ;;
+        compare) run_compare_variant fixed ""; run_compare_variant old "--entropy-learn-min-packets 1" ;;
     esac
 done
 
@@ -235,6 +241,7 @@ import json, os, sys
 sc = sys.argv[1]
 max_drop, max_growth, min_mean = float(sys.argv[2]), float(sys.argv[3]), float(sys.argv[4])
 min_flood, max_fp = float(sys.argv[5]), float(sys.argv[6])
+targets = set(sys.argv[7].split())
 j = json.loads(os.environ["RESULT_JSON"])
 ph = j["phases"]
 fails = 0
@@ -253,7 +260,7 @@ def share(phase, hosts, key):
     w = sum(host(phase, h, "windows", 0) for h in hosts)
     f = sum(host(phase, h, key, 0) for h in hosts)
     return (f / w) if w else 0.0, w
-warm = j["warm"]
+warm = [h for h in j["warm"] if h in targets]
 if sc == "established":
     hosts = [h for h in warm if last("warm", h)[0] is not None and last("idle", h)[0] is not None]
     for h in hosts:
@@ -296,11 +303,12 @@ EOF
 COMPARE=$(cat <<'EOF'
 import json, os, sys
 min_flood, max_fp = float(sys.argv[1]), float(sys.argv[2])
+targets = set(sys.argv[3].split())
 res = {}
 for name in ("fixed", "old"):
     j = json.loads(os.environ["RESULT_" + name.upper()])
     ph = j["phases"]
-    hosts = [h for h in j["warm"] if h in ph.get("after", {}).get("hosts", {})]
+    hosts = [h for h in j["warm"] if h in targets and h in ph.get("after", {}).get("hosts", {})]
     w = sum(ph["after"]["hosts"][h]["windows"] for h in hosts)
     f = sum(ph["after"]["hosts"][h]["flags"] for h in hosts)
     best = max([ph["flood"]["hosts"].get(h, {}).get("flags", 0) / max(1, ph["flood"]["hosts"].get(h, {}).get("windows", 1)) for h in hosts] or [0])
@@ -332,12 +340,12 @@ for s in $SCENARIOS; do
             RESULT_FIXED=$(python3 -I -c "$ANALYSIS" "$WORK/compare_fixed") || exit 2
             RESULT_OLD=$(python3 -I -c "$ANALYSIS" "$WORK/compare_old") || exit 2
             export RESULT_FIXED RESULT_OLD
-            python3 -I -c "$COMPARE" "$MIN_FLOOD_SHARE" "$MAX_FP_SHARE" || STATUS=1
+            python3 -I -c "$COMPARE" "$MIN_FLOOD_SHARE" "$MAX_FP_SHARE" "$TARGET_IPS" || STATUS=1
             ;;
         *)
             RESULT_JSON=$(python3 -I -c "$ANALYSIS" "$WORK/$s") || exit 2
             export RESULT_JSON
-            python3 -I -c "$CHECKS" "$s" "$MAX_MEAN_DROP" "$MAX_SIGMA_GROWTH" "$MIN_MEAN" "$MIN_FLOOD_SHARE" "$MAX_FP_SHARE" || STATUS=1
+            python3 -I -c "$CHECKS" "$s" "$MAX_MEAN_DROP" "$MAX_SIGMA_GROWTH" "$MIN_MEAN" "$MIN_FLOOD_SHARE" "$MAX_FP_SHARE" "$TARGET_IPS" || STATUS=1
             ;;
     esac
 done
