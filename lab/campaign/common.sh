@@ -143,8 +143,8 @@ setup_fixtures() {
     # connection without exiting) plus -e (run a program per connection)
     # needs no wrapping loop at all, confirmed to survive repeated and
     # concurrent connections in testing that the old loop never did.
-    victim "pkill -f 'nc -l' 2>/dev/null
-            nohup nc -lk -p ${VICTIM_PORT} -e /root/http_response.sh >/root/nc_http.log 2>&1 &"
+    victim "pkill -f '[n]c -lk -p ${VICTIM_PORT} ' 2>/dev/null; true"
+    victim "nohup nc -lk -p ${VICTIM_PORT} -e /root/http_response.sh >/root/nc_http.log 2>&1 &"
 }
 
 teardown_fixtures() {
@@ -154,7 +154,7 @@ teardown_fixtures() {
         PREFIX=$(echo "$BASE_IP" | cut -d. -f1-3)
         for i in $(seq 120 199); do ip addr del "${PREFIX}.${i}/32" dev "$IFACE" 2>/dev/null || true; done
     '
-    victim "pkill -f 'nc -l' 2>/dev/null" || true
+    victim "pkill -f '[n]c -lk -p ${VICTIM_PORT} ' 2>/dev/null" || true
     gw "systemctl start ddos-stage2 2>/dev/null || true"
 }
 
