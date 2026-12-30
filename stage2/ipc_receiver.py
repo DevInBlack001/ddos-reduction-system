@@ -395,13 +395,26 @@ def aggregate_fallback_needed(victim_ip, acted_on, per_source_rate, active_limit
     return bool(per_source_rate) and not acted_on and victim_ip not in active_limits
 
 
-def class2_window_message(consecutive, hysteresis, victim_ip, block_ready, block_bar=None):
+def verdict_origin(model_class, final_class, dominant_rate, block_bar):
+    """Where a DDoS verdict came from: the model, the dominant source rate
+    rule, or the entropy and dominance rule. None when the window is not DDoS."""
+    if final_class != 2:
+        return None
+    if model_class == 2:
+        return "model"
+    if dominant_rate > block_bar:
+        return "dominant source rate rule"
+    return "entropy or dominance rule"
+
+
+def class2_window_message(consecutive, hysteresis, victim_ip, block_ready, block_bar=None, origin=None):
     """The log line for one DDoS window, written for every such window so the
     count of verdicts does not depend on whether blocks are held back."""
     held = ("block actions held pending hysteresis, rate-limiting only this window."
             if not block_ready else "block actions enabled.")
     bar = "" if block_bar is None else f" Per-source block bar {block_bar:.1f} pps."
-    return f"[i] Class-2 window {consecutive}/{hysteresis} for victim {victim_ip}, {held}{bar}"
+    source = "" if origin is None else f" Verdict from the {origin}."
+    return f"[i] Class-2 window {consecutive}/{hysteresis} for victim {victim_ip}, {held}{bar}{source}"
 
 
 def error_keeps_connection(window_in_progress, conn):
@@ -770,6 +783,7 @@ def run_ipc_receiver():
                 # is_warmup, see apply_safety_overrides' own docstring.
                 # extreme_dominant_rate_boundary is Tier 2's own block bar
                 # further down, same value, not recomputed there.
+                model_class = pred_class
                 pred_class, extreme_dominant_rate_boundary = apply_safety_overrides(
                     pred_class, ewma_rate, mean_r, sigma_r, mean_h, sigma_h,
                     dominant_rate, entropy, dominant_ip_ratio, k_multiplier, cfg,
@@ -969,7 +983,8 @@ def run_ipc_receiver():
                         if per_source_rate:
                             logging.info(class2_window_message(
                                 state.consecutive_ddos_windows.get(victim_ip_str, 0),
-                                cfg["block_hysteresis_windows"], victim_ip_str, block_ready, block_threshold))
+                                cfg["block_hysteresis_windows"], victim_ip_str, block_ready, block_threshold,
+                                verdict_origin(model_class, pred_class, dominant_rate, extreme_dominant_rate_boundary)))
 
                         # Tier 3, softer rate-limit for sources elevated but
                         # below the hard-block bar (the original Cluster Block

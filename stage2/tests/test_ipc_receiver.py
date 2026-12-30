@@ -620,6 +620,22 @@ class Class2WindowMessageTests(unittest.TestCase):
         self.assertIn("Class-2 window 7/3 for victim 192.0.2.10", line)
         self.assertIn("block actions enabled", line)
 
+    def test_the_line_names_where_the_verdict_came_from_when_it_is_given(self):
+        line = ipc_receiver.class2_window_message(2, 3, "192.0.2.10", True, 300.0, "model")
+        self.assertIn("Verdict from the model.", line)
+
+    def test_a_model_verdict_of_ddos_is_attributed_to_the_model(self):
+        self.assertEqual(ipc_receiver.verdict_origin(2, 2, 10.0, 300.0), "model")
+
+    def test_a_flash_crowd_raised_by_a_fast_dominant_source_names_that_rule(self):
+        self.assertEqual(ipc_receiver.verdict_origin(1, 2, 400.0, 300.0), "dominant source rate rule")
+
+    def test_a_flash_crowd_raised_without_a_fast_source_names_the_entropy_rule(self):
+        self.assertEqual(ipc_receiver.verdict_origin(0, 2, 20.0, 300.0), "entropy or dominance rule")
+
+    def test_a_window_that_is_not_ddos_has_no_verdict_origin(self):
+        self.assertIsNone(ipc_receiver.verdict_origin(1, 1, 400.0, 300.0))
+
 
 class WindowErrorTests(unittest.TestCase):
     def test_an_error_after_a_full_frame_keeps_the_connection(self):
