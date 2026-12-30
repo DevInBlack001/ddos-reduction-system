@@ -63,7 +63,10 @@ takes a `--legit-mix` option (steady, bursty, sparse or nat) for the shape of th
 legitimate traffic. `benchmark_repeat_sessions.sh` repeats the live benchmark with one set
 of floors on both backends, alternating which goes first, and reports the mean, spread and
 every session. The Capture group adds `run_ttl_mixed_campaign.sh`, TTL diverse Normal
-sessions that gain a TTL diverse Flash Crowd.
+sessions that gain a TTL diverse Flash Crowd, `run_probe_mix_campaign.sh`, light Normal
+sessions that gain a handful of extra legitimate clients, `run_nat_mixed_campaign.sh`,
+Normal sessions that gain a crowd behind two shared addresses, and
+`run_balance_campaign.sh`, extra DDoS sessions of varied shapes.
 
 ## Machines and backends
 
