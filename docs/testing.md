@@ -65,6 +65,9 @@ the deterministic safety overrides, IPC peer verification, the latency summary
 log, the live benchmark's analysis functions
 (`scripts/analyze_live_benchmark.py`, exercised from `test_analyze_live_benchmark.py`, including the latency probe and limit ladder figures),
 the repeated session summary (`scripts/summarize_backend_sessions.py`, from `test_summarize_backend_sessions.py`),
+the benchmark PDF report and its backfill (`scripts/make_benchmark_report.py`, from `test_make_benchmark_report.py`,
+which builds small fixture session folders of full, partial, empty and repeated data and asserts that a PDF is written and that
+missing sections degrade; it needs WeasyPrint and skips the rendering tests without it),
 the benchmark helper's input checks and rollback
 (`test_benchmark_mode_switch.py`, which also checks the limit ladder generator and latency probe inputs, and runs the shell scripts against stubbed
 `systemctl`, `journalctl` and `ipset`), the terminal presenter (`test_present.py`), the model loader's ownership checks

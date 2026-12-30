@@ -31,7 +31,7 @@ from the address bar after loading. Restart the script to get a new link.
 | Overview | Machines online, tools ready, what is running now, the last run |
 | Machines | Start, stop, snapshot, restore and force stop each VM |
 | Playbooks | Every lab script as a card, with search and group filters, a short description and the last run status. Run opens a short form |
-| Results | Past runs, their tables and charts, and a comparison of two runs |
+| Results | Past runs, their tables and charts, and a comparison of two runs. A run that produced a benchmark report shows a Report (PDF) button that downloads `benchmark_report.pdf` |
 | Settings | Tool check, connection test per machine, edit `lab.conf` |
 
 Only one job runs at a time. A running job streams its output and can be
@@ -121,6 +121,17 @@ starting a `task` entry is refused. Parameter types are `str`, `int`, `float`, `
 `choice`. A parameter has either a `flag` or a `position`, and may be `required`
 or `multiple`. Mark an entry `dangerous: true` to require a confirmation, or
 `hidden: true` to keep it off the Playbooks page.
+
+An entry may list `outputs`, repository relative files copied into the run folder when the
+job ends. A pattern with `*` copies the newest matching file written during the job, which is
+how the benchmark entries bring `benchmark_report.pdf` into their run. The run file download
+route, `GET /api/runs/<run>/download/<file>`, serves any file of a run as an attachment with
+a content type chosen from its extension (a PDF as `application/pdf`), refuses symlinks and
+caps the size at 64 MB.
+
+Two playbooks in the benchmark group write the PDF report (see
+[benchmark-backends.md](benchmark-backends.md#pdf-report)): `make-benchmark-report` for one
+benchmark folder, and `make-benchmark-report-backfill` for every past benchmark.
 
 A script can report progress by printing a line like this:
 

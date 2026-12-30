@@ -355,6 +355,54 @@ The backend comparison puts the peak and loss-free figures side by side. The
 ladder has not run yet in the simulated lab environment, so this page holds no
 limit figures.
 
+## PDF report
+
+When a session finishes, `benchmark_live.sh` writes `benchmark_report.pdf` into the
+session folder, and `benchmark_repeat_sessions.sh` writes one into its `compare_<time>`
+folder after the `END` line. A failure to render (for example WeasyPrint missing) logs a
+warning and never fails the benchmark. Set `BENCHMARK_REPORT_PYTHON` to run the generator
+with another interpreter, such as the Stage 2 virtual environment, which already has
+WeasyPrint.
+
+The report is a portrait A4 PDF in the look of the incident report on a light theme. It
+holds a plain summary, the backends and settings (versions, floors, key run settings),
+pass or fail checks, the detection and per phase tables, the cost of running, diagrams
+with a short caption each, the gateway limit ladder and the client view when they were
+recorded, and for repeated sessions the spread across sessions. A section with no data
+shows "Not recorded in this run" and the rest renders. The footer states that all results
+come from a simulated lab environment and that single runs are not proven figures.
+
+The checks use starting points, not proven values, that can be changed with options:
+
+| Check | Default limit | Option |
+|-|-|-|
+| Attack windows given a DDoS verdict | at least 90% | `--min-recall` |
+| Benign windows given a DDoS verdict | at most 5% | `--max-false-alarm` |
+| Packets dropped by the network card | none | none |
+| Interface packets seen by the sensor | at least 99% | `--min-capture-share` |
+| Probe packets lost through the gateway | at most 1% | `--max-probe-loss` |
+| Time from attack start to the first block | at most 60s | `--max-first-block-secs` |
+
+Make or remake a report for an existing run with
+`python3 scripts/make_benchmark_report.py benchmark-live-results/session_<time>`, or with
+the Lab Control playbook "PDF report of a benchmark". Lab Control shows a "Report (PDF)"
+button on the Results page when the run's files include `benchmark_report.pdf`.
+
+### Backfill for earlier benchmarks
+
+`python3 scripts/make_benchmark_report.py --backfill` writes one PDF per past benchmark
+(never a combined one) from `benchmark-live-results`, the saved figures in `docs/data`
+(`live_model_*.json`, `benchmark_*.json`) and the Lab Control runs of the benchmark
+playbooks. A session whose `results.json` was never written is analysed from its own
+logs, and older sessions that lack files show the missing sections as not recorded.
+Lock files, logs and other loose files are skipped and listed. The PDF goes next to the
+benchmark's data when that folder is inside the repository and ignored by git, otherwise
+into `--out` (default `reports/benchmark-backfill`, named `YYYYMMDD-HHMMSS-<id>.pdf`).
+Existing PDFs are kept unless `--force` is given. The run prints a validation table and
+saves it as `backfill_summary.md`: benchmark, date, input files found, sections rendered
+and degraded, PDF size and result. The exit code is 1 when a benchmark failed to render
+at all. The Lab Control playbook is "PDF reports of all past benchmarks".
+
 ## Reading the results
 
 - Figures are per phase, averaged over runs of the same backend.

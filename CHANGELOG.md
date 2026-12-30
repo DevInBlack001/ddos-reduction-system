@@ -6,6 +6,25 @@ Notable changes to the FLOD System, starting from this file's introduction at
 in this repository's own contribution conventions: a patch bump is a fix, a
 minor bump adds a feature, milestones are numbered separately from tags.
 
+## Unreleased
+
+### Added
+
+- Benchmark PDF report. `scripts/make_benchmark_report.py` writes `benchmark_report.pdf` into a
+  finished benchmark folder: a plain summary, the backends and settings, pass or fail checks,
+  result tables, diagrams with short captions, the limit ladder and client view when recorded,
+  and the spread across sessions for repeated runs. It uses the light theme of the incident
+  report, renders with WeasyPrint and shows "Not recorded in this run" for missing data.
+  `scripts/benchmark_live.sh` and `scripts/benchmark_repeat_sessions.sh` call it as their last
+  step, and a failure to render never fails the benchmark.
+- `--backfill` mode of the report generator: one PDF per past benchmark from
+  `benchmark-live-results`, the saved figures in `docs/data` and the Lab Control benchmark runs,
+  with a validation table saved as `backfill_summary.md`.
+- Lab Control shows a Report (PDF) button on the Results page, served by a new run file
+  download route. Two playbooks, `make-benchmark-report` and `make-benchmark-report-backfill`,
+  run the generator, and playbook outputs may use a `*` pattern that copies the newest match
+  written during the job.
+
 ## 2.9.0, 2026-12-29
 
 ### Added
