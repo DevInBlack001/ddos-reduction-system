@@ -58,6 +58,8 @@ command line, the parameters and how each script works. This file is written by
 |-|-|-|
 | Live benchmark (kernel and libpcap backends) | `scripts/benchmark_live.sh` | Drives the seven phase set, the attack sweep and the coverage sweep (every traffic type the capture campaigns generate) against each capture backend and collects the session. Reports each interface that ran above its own normal. |
 | Repeated backend comparison on shared floors | `scripts/benchmark_repeat_sessions.sh` | Run the live benchmark several times with the same floors and model files on both backends, alternating which goes first, and report the mean, spread and every session. Leaves out the coverage sweep, attack sweep and path shift unless asked (about 2 hours per session). |
+| PDF report of a benchmark | `scripts/make_benchmark_report.py` | Writes benchmark_report.pdf into a finished benchmark folder, with the summary, checks, tables and diagrams. Reads local files only. The same report is written automatically when a benchmark ends. |
+| PDF reports of all past benchmarks | `scripts/make_benchmark_report.py` | Writes one PDF for every past benchmark found in the results folders and the saved figures, and a table of what rendered. Existing PDFs are kept unless replace is ticked. Reads local files only. |
 | Summarise repeated benchmark sessions | `scripts/summarize_backend_sessions.py` | Mean, spread and every session of the window level figures per backend, from the reports of several sessions. |
 | Offline benchmark against a fixed threshold | `scripts/benchmark_fixed_threshold.py` | Compare FLOD with a fixed threshold on saved data. |
 | Analyze a live benchmark session | `scripts/analyze_live_benchmark.py` | Summarise a finished live benchmark. |

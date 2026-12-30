@@ -482,10 +482,50 @@ function fileLabel(name) {
   return name.replace(/^outputs\//, "");
 }
 
+const REPORT_NAME = "benchmark_report.pdf";
+
+function isReport(name) {
+  return name === REPORT_NAME || name.endsWith("/" + REPORT_NAME);
+}
+
+async function downloadFile(runId, name, button) {
+  const label = button.textContent;
+  button.disabled = true;
+  try {
+    const res = await fetch("/api/runs/" + encodeURIComponent(runId) + "/download/" + name.split("/").map(encodeURIComponent).join("/"), { headers: { "X-Labctl-Token": token } });
+    if (!res.ok) throw new Error("Download failed (" + res.status + ")");
+    const url = URL.createObjectURL(await res.blob());
+    const a = h("a", { href: url, download: name.split("/").pop() });
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+  } catch (err) {
+    button.textContent = "Download failed";
+    setTimeout(() => (button.textContent = label), 3000);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+function reportButton(runId, files) {
+  const report = files.find((f) => isReport(f.name));
+  if (!report) return null;
+  const btn = h("button", { type: "button", class: "primary small" }, "Report (PDF)");
+  btn.addEventListener("click", () => downloadFile(runId, report.name, btn));
+  return btn;
+}
+
 async function showFile(target, runId, name) {
   put(target, h("p", { class: "muted" }, "Loading..."));
   try {
     const f = await api("/api/runs/" + encodeURIComponent(runId) + "/files/" + name.split("/").map(encodeURIComponent).join("/"));
+    if (f.kind === "binary") {
+      const btn = h("button", { type: "button", class: "small" }, "Download");
+      btn.addEventListener("click", () => downloadFile(runId, name, btn));
+      put(target, h("p", { class: "muted" }, "This file is not shown here."), btn);
+      return;
+    }
     if (f.kind === "text") {
       put(target, h("pre", { class: "log" }, f.text), f.truncated ? h("p", { class: "muted small" }, "Showing the first part only.") : null);
       return;
@@ -535,7 +575,7 @@ async function viewResults(root) {
       const { files } = await api("/api/runs/" + encodeURIComponent(r.id) + "/files");
       const view = h("div", {});
       const wanted = files.find((f) => f.name.endsWith(".csv")) || files.find((f) => f.name === "log.txt");
-      put(detail, h("h2", {}, title + ", " + when(r.started)), h("div", { class: "actions field" }, files.filter((f) => f.name !== "params.json").map((f) => h("button", { type: "button", class: "small", onclick: () => showFile(view, r.id, f.name) }, fileLabel(f.name)))), view);
+      put(detail, h("h2", {}, title + ", " + when(r.started)), reportButton(r.id, files), h("div", { class: "actions field" }, files.filter((f) => f.name !== "params.json").map((f) => h("button", { type: "button", class: "small", onclick: () => showFile(view, r.id, f.name) }, fileLabel(f.name)))), view);
       if (wanted) showFile(view, r.id, wanted.name);
     } catch (err) {
       put(detail, errorCard(err));
