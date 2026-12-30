@@ -30,7 +30,8 @@ use aya_ebpf::{
 use core::mem;
 use ddos_stage1_common::{
     ipv4_carries_transport, ipv4_header_len, sketch_cell, SKETCH_ROWS, ipv6_ext_len, ipv6_fragment_carries_transport,
-    v4_mapped, Addr, Counters, FingerprintKey, FlowKey, PortKey, SourceKey, TtlKey, PROTO_AH,
+    flow_slot, tcp_state, v4_mapped, Addr, Counters, FingerprintKey, FlowKey, FlowSlotKey, PortKey,
+    SourceKey, TtlKey, PROTO_AH, TCP_ACK, TCP_FIN, TCP_RST, TCP_STATE_SYN, TCP_STATE_TEARDOWN, TCP_SYN,
     PROTO_DSTOPTS, PROTO_ESP, PROTO_FRAGMENT, PROTO_GRE, PROTO_HOPOPTS, PROTO_ICMP,
     PROTO_ICMPV6, PROTO_ROUTING, PROTO_SCTP, PROTO_TCP, PROTO_UDP,
 };
@@ -202,6 +203,19 @@ static TTL_HIST: PerCpuHashMap<TtlKey, u64> = PerCpuHashMap::with_max_entries(25
 /// map at 64 per protected host when it loads.
 #[map]
 static FINGERPRINT_HIST: PerCpuHashMap<FingerprintKey, u64> = PerCpuHashMap::with_max_entries(64, 0);
+
+/// V16: per host, per flow slot packet counts. User space marks each present
+/// slot active and derives flow count, density, persistence and age from them.
+/// A slot is a hash of the flow modulo `FLOW_CONF[1]`, so one host uses at
+/// most `--flow-slots` entries (65,536 at the most). The map is shared by every
+/// protected host; user space sets the real size at load (`--max-flow-entries`).
+#[map]
+static FLOW_HIST: PerCpuHashMap<FlowSlotKey, u64> = PerCpuHashMap::with_max_entries(262_144, 0);
+
+/// V16: [0] random seed for the slot hash, [1] slots per host. Written by user
+/// space at load.
+#[map]
+static FLOW_CONF: Array<u64> = Array::with_max_entries(2, 0);
 
 /// A single zeroed `Counters`, used only to seed a new entry.
 ///
@@ -516,6 +530,31 @@ unsafe fn fingerprint_bucket(start: usize, end: usize, p: &Parsed) -> Option<u8>
     Some(presence | (window_bucket << 4))
 }
 
+/// V16: the TCP connection state of a packet, as `TCP_STATE_*` from the common
+/// crate. 0 for anything that is not TCP, has no readable header, or carries
+/// neither a connection attempt nor a teardown.
+#[inline(always)]
+unsafe fn tcp_flags_state(start: usize, end: usize, p: &Parsed) -> u8 {
+    if !p.has_l4 || p.proto != PROTO_TCP {
+        return 0;
+    }
+    let Some(tcp) = ptr_at::<TcpHdr>(start, end, p.l4_offset) else { return 0 };
+    let mut flags = 0u8;
+    if (*tcp).fin() != 0 {
+        flags |= TCP_FIN;
+    }
+    if (*tcp).syn() != 0 {
+        flags |= TCP_SYN;
+    }
+    if (*tcp).rst() != 0 {
+        flags |= TCP_RST;
+    }
+    if (*tcp).ack() != 0 {
+        flags |= TCP_ACK;
+    }
+    tcp_state(flags)
+}
+
 /// Whether this address is one of the hosts being protected.
 ///
 /// Excluded addresses are checked here rather than left out of PROTECTED at
@@ -529,7 +568,7 @@ fn is_protected(addr: &Addr) -> bool {
 }
 
 #[inline(always)]
-fn bump_counters(victim: &Addr, proto: u8, ingress_side: bool) {
+fn bump_counters(victim: &Addr, proto: u8, ingress_side: bool, state: u8) {
     // Seed the entry on first sight. The zeroed value comes from a map the
     // kernel zero initialises, because building one on the stack compiles to
     // a memset and BPF has no implementation of it.
@@ -547,6 +586,11 @@ fn bump_counters(victim: &Addr, proto: u8, ingress_side: bool) {
 
     if ingress_side {
         c.ingress_packets += 1;
+        if state == TCP_STATE_SYN {
+            c.tcp_syn += 1;
+        } else if state == TCP_STATE_TEARDOWN {
+            c.tcp_teardown += 1;
+        }
         match proto {
             PROTO_TCP => c.tcp += 1,
             PROTO_UDP => c.udp += 1,
@@ -673,6 +717,25 @@ fn bump_fingerprint(key: &FingerprintKey) {
     let _ = FINGERPRINT_HIST.insert(key, &next, 0);
 }
 
+/// V16: count a packet against its flow slot. Reads the seed and slot count
+/// user space wrote; without them (map unset) the packet is not counted.
+#[inline(always)]
+fn bump_flow_slot(victim: &Addr, source: &Addr, source_port: u16, dest_port: u16, proto: u8) {
+    let (Some(seed), Some(slots)) = (FLOW_CONF.get(0), FLOW_CONF.get(1)) else { return };
+    if *slots == 0 {
+        return;
+    }
+    let key = FlowSlotKey {
+        victim: *victim,
+        slot: flow_slot(victim, source, source_port, dest_port, proto, *seed, *slots as u32),
+    };
+    let next = match unsafe { FLOW_HIST.get(&key) } {
+        Some(n) => *n + 1,
+        None => 1,
+    };
+    let _ = FLOW_HIST.insert(&key, &next, 0);
+}
+
 #[inline(always)]
 fn bump_iface(map: &PerCpuHashMap<u32, u64>, ifindex: u32) {
     let next = match unsafe { map.get(&ifindex) } {
@@ -693,7 +756,8 @@ fn observe_ingress(ctx: &XdpContext) -> Option<Addr> {
 
     bump_iface(&IFACE_IN, ctx.ingress_ifindex() as u32);
 
-    bump_counters(&parsed.dest, parsed.proto, true);
+    let tcp_conn_state = unsafe { tcp_flags_state(start, end, &parsed) };
+    bump_counters(&parsed.dest, parsed.proto, true, tcp_conn_state);
     bump_source(
         &SourceKey {
             victim: parsed.dest,
@@ -708,12 +772,21 @@ fn observe_ingress(ctx: &XdpContext) -> Option<Addr> {
         _pad: 0,
     });
 
+    let sport = unsafe { source_port(start, end, &parsed) };
+    bump_flow_slot(
+        &parsed.dest,
+        &parsed.source,
+        sport,
+        unsafe { dest_port(start, end, &parsed) },
+        parsed.proto,
+    );
+
     // V7: port entropy and TTL variance are computed on every ingress
     // packet, matching the pcap backend, where a protocol with no port
     // reads as 0. Fingerprint diversity is SYN only.
     bump_port(&PortKey {
         victim: parsed.dest,
-        port: unsafe { source_port(start, end, &parsed) },
+        port: sport,
     });
     bump_ttl(&TtlKey {
         victim: parsed.dest,
@@ -740,7 +813,7 @@ fn observe_egress(ctx: &TcContext) -> Option<()> {
 
     // Egress answers how much got through and nothing else, so it touches no
     // map that feeds detection.
-    bump_counters(&parsed.dest, parsed.proto, false);
+    bump_counters(&parsed.dest, parsed.proto, false, 0);
     let ifindex = unsafe { (*(ctx.as_ptr() as *const __sk_buff)).ifindex };
     bump_iface(&IFACE_OUT, ifindex);
     Some(())
