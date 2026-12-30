@@ -120,6 +120,8 @@ PATH_SHIFT_APPLIED=0
 : "${CALIBRATE_TIMEOUT_MINS:=30}"
 : "${CALIBRATE_ACCEPT_FLAGGED:=0}"
 : "${CALIBRATE_MAX_APPLIES:=3}"
+: "${CALIBRATE_FIXED_FLAGS:=}"
+FLOORS_LINE_RE='^--rate-sigma-floor [0-9]+(\.[0-9]+)?( --entropy-sigma-floor [0-9]+(\.[0-9]+)?)?( --rate-sigma-floor-ratio [0-9]+(\.[0-9]+)?)?( --entropy-sigma-ceiling [0-9]+(\.[0-9]+)?)?$'
 : "${NORMAL_SOURCE_FILE:=}"
 : "${FLASHCROWD_SOURCE_FILE:=}"
 : "${IDLE_INGRESS_MAX_PPS:=300}"
@@ -193,7 +195,10 @@ validate_config() {
     for mode in $CAPTURE_MODES; do
         [[ "$mode" =~ ^(pcap|kernel|off)$ ]] || config_error "CAPTURE_MODES holds '$mode', expected pcap, kernel or off (the unprotected control)"
     done
-    [[ "$CALIBRATE" =~ ^(off|measure|apply)$ ]] || config_error "CALIBRATE is '$CALIBRATE', expected off, measure or apply"
+    [[ "$CALIBRATE" =~ ^(off|measure|apply|fixed)$ ]] || config_error "CALIBRATE is '$CALIBRATE', expected off, measure, apply or fixed"
+    if [ "$CALIBRATE" = fixed ] && ! [[ "$CALIBRATE_FIXED_FLAGS" =~ $FLOORS_LINE_RE ]]; then
+        config_error "CALIBRATE=fixed needs CALIBRATE_FIXED_FLAGS in the form '--rate-sigma-floor N [--entropy-sigma-floor N] [--rate-sigma-floor-ratio N] [--entropy-sigma-ceiling N]'"
+    fi
     for name in CALIBRATE_WINDOWS CALIBRATE_TIMEOUT_MINS; do
         check_value "$name" "${!name}" '^[0-9]{1,6}$'
     done
@@ -1004,9 +1009,38 @@ wait_for_warmup() {
 # written to calibration.txt, calibration.log and calibration_apply.txt.
 CALIBRATE_LOCAL="$(dirname "$0")/calibrate.py"
 CALIBRATE_REMOTE="$REMOTE_DIR/calibrate.py"
-FLOORS_LINE_RE='^--rate-sigma-floor [0-9]+(\.[0-9]+)?( --entropy-sigma-floor [0-9]+(\.[0-9]+)?)?( --rate-sigma-floor-ratio [0-9]+(\.[0-9]+)?)?( --entropy-sigma-ceiling [0-9]+(\.[0-9]+)?)?$'
+# CALIBRATE=fixed applies the one set of floors in CALIBRATE_FIXED_FLAGS to every
+# backend run and measures nothing, so a comparison between backends (or between
+# sessions) runs every backend on identical floors.
+run_fixed_floors() {
+    local mode="$1" dir="$2" apply_since status="failed" rewarm_ok=0 rewarm_secs=0
+    log "Applying the shared floors ($CALIBRATE_FIXED_FLAGS) without calibrating..."
+    $GW_SSH "$HELPER_REMOTE apply-floors '$CALIBRATE_FIXED_FLAGS' $STAGE1_UNIT $REMOTE_DIR/calibration_apply.txt $mode" >/dev/null 2>&1
+    $GW_SCP "$GATEWAY_HOST:$REMOTE_DIR/calibration_apply.txt" "$dir/calibration_apply.txt" >/dev/null 2>&1
+    apply_since=$(sed -n 's/^t_started=//p' "$dir/calibration_apply.txt")
+    if [ -n "$apply_since" ]; then
+        wait_for_warmup "@${apply_since%.*}"
+        rewarm_ok="$WARM_OK"; rewarm_secs="$WARM_SECS"
+        status="applied"
+    else
+        log "WARNING: the helper did not report the floors restart"
+    fi
+    {
+        echo "mode=$CALIBRATE"
+        echo "status=$status"
+        echo "recommended_flags=$CALIBRATE_FIXED_FLAGS"
+        echo "rewarm_ok=$rewarm_ok"
+        echo "rewarm_secs=$rewarm_secs"
+    } > "$dir/calibration.txt"
+    log "Shared floors $status"
+}
+
 run_calibration() {
     local mode="$1" dir="$2" status="failed" rc=0 started ended flags="" apply_since rewarm_ok=0 rewarm_secs=0 two_pass=0 verify_rc="" applies=0
+    if [ "$CALIBRATE" = fixed ]; then
+        run_fixed_floors "$mode" "$dir"
+        return
+    fi
     log "Calibrating the sigma floors under this run's Normal traffic ($CALIBRATE, $CALIBRATE_WINDOWS windows per target, up to $CALIBRATE_TIMEOUT_MINS minutes)..."
     if ! $GW_SCP "$CALIBRATE_LOCAL" "$GATEWAY_HOST:$CALIBRATE_REMOTE" >/dev/null 2>&1; then
         log "WARNING: could not copy calibrate.py to the gateway, skipping calibration"
