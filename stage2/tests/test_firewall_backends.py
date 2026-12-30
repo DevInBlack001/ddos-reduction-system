@@ -831,6 +831,20 @@ class FlushAndCliTests(unittest.TestCase):
         with mock.patch("builtins.print"):
             self.assertEqual(firewall_cli.main(["cli", "count", "bogus"]), 2)
 
+    def test_the_cli_lists_the_enforced_addresses_one_per_line(self):
+        import firewall_cli
+        with mock.patch.object(firewall.manager, "adopt", return_value=["stub"]), \
+                mock.patch.object(firewall.manager, "members",
+                                  return_value=[{"ip": "198.51.100.7"}, {"ip": "198.51.100.8"}]), \
+                mock.patch("builtins.print") as shown:
+            self.assertEqual(firewall_cli.main(["cli", "members", "ratelimit"]), 0)
+        self.assertEqual([c.args[0] for c in shown.call_args_list], ["198.51.100.7", "198.51.100.8"])
+
+    def test_the_cli_rejects_a_bad_members_kind(self):
+        import firewall_cli
+        with mock.patch("builtins.print"):
+            self.assertEqual(firewall_cli.main(["cli", "members", "bogus"]), 2)
+
 
 class ChoicePayloadTests(unittest.TestCase):
     def test_a_known_mode_is_accepted(self):

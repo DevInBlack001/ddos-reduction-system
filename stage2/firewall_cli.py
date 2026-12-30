@@ -7,9 +7,10 @@ firewall_cli.py: inspect and choose the firewalls FLOD enforces through.
     python3 firewall_cli.py select all      or auto, all, or names like nftables,xdp
     python3 firewall_cli.py flush           empty every block and rate cap
     python3 firewall_cli.py count block     entries enforced (block or ratelimit)
+    python3 firewall_cli.py members block   the addresses enforced, one per line
 
-`detect`, `status`, `flush` and `count` change nothing but the entries they
-are asked to empty, and work while Stage 2 is stopped.
+`detect`, `status`, `flush`, `count` and `members` change nothing but the
+entries they are asked to empty, and work while Stage 2 is stopped.
 """
 
 import json
@@ -84,6 +85,16 @@ def main(argv):
             return 2
         manager.adopt()
         print(manager.count(kind))
+        return 0
+
+    if command == "members":
+        kind = argv[2] if len(argv) > 2 else KIND_BLOCK
+        if kind not in (KIND_BLOCK, KIND_RATELIMIT):
+            print("members takes block or ratelimit", file=sys.stderr)
+            return 2
+        manager.adopt()
+        for member in manager.members(kind):
+            print(member["ip"])
         return 0
 
     print(__doc__)
