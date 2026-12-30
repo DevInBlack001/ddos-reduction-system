@@ -82,3 +82,5 @@ if [ "${#REPORTS[@]}" -gt 0 ]; then
     python3 -I "$REPO/scripts/summarize_backend_sessions.py" "${REPORTS[@]}" | tee "$OUT/summary.txt"
 fi
 echo "END  ${#REPORTS[@]} of $SESSIONS sessions reported, results in $OUT"
+"${BENCHMARK_REPORT_PYTHON:-python3}" "$REPO/scripts/make_benchmark_report.py" "$OUT" \
+    || echo "WARNING: the PDF report was not written (the benchmark itself finished)" >&2

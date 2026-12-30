@@ -1315,3 +1315,6 @@ log "Running analysis..."
 python3 "$(dirname "$0")/analyze_live_benchmark.py" "$SESSION_DIR" | tee "$SESSION_DIR/report.txt"
 log "Running the victim and client metrics analysis..."
 python3 "$(dirname "$0")/analyze_victim_metrics.py" "$SESSION_DIR" | tee "$SESSION_DIR/victim_report.txt"
+log "Writing the PDF report..."
+"${BENCHMARK_REPORT_PYTHON:-python3}" "$(dirname "$0")/make_benchmark_report.py" "$SESSION_DIR" \
+    || log "WARNING: the PDF report was not written (the benchmark itself finished)"
