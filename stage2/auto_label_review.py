@@ -340,14 +340,14 @@ def collect_range_rows(paths, start, end, limit=STAGE_RANGE_ROW_LIMIT):
         if header is None:
             continue
         for row in rows:
+            by_name = dict(zip(header, row))
             try:
-                ts = float(row[11])
-            except (IndexError, ValueError):
+                ts = float(by_name["timestamp"])
+                base = [by_name[name] for name in BASE_CSV_HEADER]
+            except (KeyError, ValueError):
                 continue
             if start <= ts <= end:
-                base = row[:len(BASE_CSV_HEADER)]
-                if len(base) == len(BASE_CSV_HEADER):
-                    found.setdefault((base[11], base[0], base[1]), base)
+                found.setdefault((base[11], base[0], base[1]), base)
     ordered = sorted(found.values(), key=lambda r: float(r[11]))
     return ordered[:limit]
 

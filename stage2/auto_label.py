@@ -311,7 +311,8 @@ def _score_rows(rows, header, clf, second_clf, model_mtimes):
                 continue
             # row may carry anomalous_capture.csv's extra 3 context columns;
             # the staging file is always the 13-column BASE_CSV_HEADER.
-            labeled_row = list(row[:len(BASE_CSV_HEADER)])
+            by_name = dict(zip(header, row))
+            labeled_row = [by_name[name] for name in BASE_CSV_HEADER]
             labeled_row[BASE_CSV_HEADER.index("label")] = str(label)
             labeled.append(labeled_row)
     if corrupt:

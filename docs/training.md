@@ -538,15 +538,19 @@ Every window the Isolation Forest flags is appended to
 `anomalous_capture.csv` in the state directory, created on the first flagged
 window. The state directory is `stage2/` in a checkout and `/var/lib/flod` in an
 installed host, and `FLOD_STATE_DIR` overrides both. Its
-first thirteen columns are in the exact order `training.csv` uses:
+columns are:
 
 ```
 entropy,ewma_rate,mean_h,mean_r,sigma_h,sigma_r,proto_ratio,dominant_ip_ratio,
-source_port_entropy,ttl_variance,fingerprint_diversity,timestamp,label
+source_port_entropy,ttl_variance,fingerprint_diversity,timestamp,
+victim_ip,if_score,rf_verdict,label
 ```
 
-`label` is always written blank. Nothing fills it in automatically. Three
-further columns carry context for the review itself, not for training:
+`label` is the last column, always written blank. Nothing fills it in
+automatically. A file written by an earlier release has the three context
+columns after `label`: Stage 2 reorders it on the next append, and the
+reviewing tools read columns by name. Three
+columns carry context for the review itself, not for training:
 `victim_ip`, the protected host; `if_score`, the Isolation Forest's own
 anomaly score for that window, more negative is more unlike training; and
 `rf_verdict`, what the RandomForest called it before the Isolation Forest

@@ -93,7 +93,7 @@ def apply_safety_overrides(pred_class, ewma_rate, mean_r, sigma_r, mean_h, sigma
 ANOMALOUS_CSV_HEADER = [
     "entropy", "ewma_rate", "mean_h", "mean_r", "sigma_h", "sigma_r",
     "proto_ratio", "dominant_ip_ratio", "source_port_entropy", "ttl_variance",
-    "fingerprint_diversity", "timestamp", "label", "victim_ip", "if_score", "rf_verdict",
+    "fingerprint_diversity", "timestamp", "victim_ip", "if_score", "rf_verdict", "label",
 ]
 
 # V8: windows captured before any RandomForest model exists. Same 13 base
@@ -124,6 +124,28 @@ DDOS_CAPTURE_CSV_HEADER = [
 # for it, so a row that cannot be written now waits here for the next append.
 _pending_capture_rows = {}
 _capture_file_lock_warned = set()
+
+
+def _reorder_to_header(path, header):
+    """Rewrite an existing capture file whose columns are the same as header
+    but in another order (an older layout), so appended rows line up."""
+    try:
+        with open(path, newline="") as f:
+            rows = list(csv.reader(f))
+    except OSError:
+        return
+    if not rows or rows[0] == header or sorted(rows[0]) != sorted(header):
+        return
+    order = [rows[0].index(name) for name in header]
+    tmp = f"{path}.reorder"
+    try:
+        with open(tmp, "w", newline="") as f:
+            w = csv.writer(f)
+            w.writerow(header)
+            w.writerows([r[i] for i in order] for r in rows[1:] if len(r) == len(header))
+        os.replace(tmp, path)
+    except OSError as e:
+        logging.error(f"[-] Could not reorder the columns of {path}: {e}")
 
 
 def _append_csv_row(path, header, row):
@@ -172,6 +194,7 @@ def _append_csv_row(path, header, row):
                 # File doesn't exist yet, so write will create it.
                 pass
 
+            _reorder_to_header(path, header)
             write_header = not os.path.exists(path)
             try:
                 with open(path, "a", newline="") as f:
@@ -248,12 +271,12 @@ def _write_anomalous_row(victim_ip, if_score, rf_verdict, **feature_values):
     """Append one Anomalous window to config.ANOMALOUS_CSV_PATH for later
     review. label is left blank: nothing here knows what this traffic
     actually is, only that it looked unlike anything in training. The
-    first 13 columns match training.csv's own order exactly, so a row
-    can be copied straight across once a human fills in the label and
-    drops the victim_ip/if_score/rf_verdict columns on the end."""
+    columns are training.csv's own, with victim_ip/if_score/rf_verdict
+    placed before label, which stays last. Drop those three once a human
+    fills in the label."""
     if all(feature_values[field] == 0.0 for field in ZERO_TRAFFIC_FIELDS):
         return
-    row = _base_feature_row(feature_values) + [victim_ip, f"{if_score:+.4f}", rf_verdict]
+    row = _base_feature_row(feature_values)[:-1] + [victim_ip, f"{if_score:+.4f}", rf_verdict, ""]
     _append_csv_row(config.ANOMALOUS_CSV_PATH, ANOMALOUS_CSV_HEADER, row)
 
 
