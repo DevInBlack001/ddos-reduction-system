@@ -10,10 +10,10 @@ sudo ddos_stage1 --interface <IFACE> --victim-ips <IP> --label 0 --train-csv <PA
 
 In this mode every window is written, not only the flagged ones.
 
-Since V16 the file has six more columns after `label`: `syn_ratio`,
+Since V16 the file has six more columns between `timestamp` and `label`: `syn_ratio`,
 `teardown_ratio`, `flow_count`, `flow_density`, `flow_persistence` and
-`flow_long_lived_share` (see [flow-state-scope.md](flow-state-scope.md)). The first
-thirteen columns keep their order. The sensor does not append to a file whose header
+`flow_long_lived_share` (see [flow-state-scope.md](flow-state-scope.md)). `label` is
+always the last column. The sensor does not append to a file whose header
 differs from its own: it logs a warning and leaves training off, so start a new file
 after an upgrade. The trainers do not read the new columns yet.
 

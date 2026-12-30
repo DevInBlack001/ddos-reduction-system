@@ -107,8 +107,8 @@ sets them.
 
 ## Training columns
 
-`--train-csv` appends the six columns after `label`, so the first 13 columns
-keep their order and position. A file whose header differs from the current one
+`--train-csv` writes the six columns between `timestamp` and `label`, and `label`
+is always the last column. A file whose header differs from the current one
 is not appended to: Stage 1 logs a warning and leaves training off, so rows with
 a different column count never mix into an older file.
 
@@ -130,7 +130,7 @@ fields, shows them on the dashboard and reports them through the metrics API.
 
 - The new wire fields sit before the address fields, matching how earlier fields
   were added,.
-- The six columns come after `label` in the Stage 1 training CSV.
+- The six columns come before `label` in the Stage 1 training CSV, so `label` stays last.
 - The Stage 2 capture files and the trainers are untouched until part two.
 - Flow identity uses source address, source port, destination port and
   protocol. A host behind NAT shares a source address, so many connections from

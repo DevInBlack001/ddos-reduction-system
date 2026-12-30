@@ -28,7 +28,7 @@ minor bump adds a feature, milestones are numbered separately from tags.
 
 - The sensor to Stage 2 message grows from 224 to 272 bytes and its protocol version goes
   from 3 to 4. Update Stage 1 and Stage 2 together, and rebuild the eBPF object.
-- The `--train-csv` file gains six columns after `label`. The sensor refuses to append to a
+- The `--train-csv` file gains six columns before `label`, which stays the last column. The sensor refuses to append to a
   file with a different header.
 
 ## 2.9.0, 2026-12-29
