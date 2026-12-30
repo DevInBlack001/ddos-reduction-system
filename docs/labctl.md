@@ -66,7 +66,11 @@ every session. The Capture group adds `run_ttl_mixed_campaign.sh`, TTL diverse N
 sessions that gain a TTL diverse Flash Crowd, `run_probe_mix_campaign.sh`, light Normal
 sessions that gain a handful of extra legitimate clients, `run_nat_mixed_campaign.sh`,
 Normal sessions that gain a crowd behind two shared addresses, and
-`run_balance_campaign.sh`, extra DDoS sessions of varied shapes.
+`run_flow_state_campaign.sh`, sessions of held connections, single UDP packets, a slow
+trickle of new connections and long lived Normal clients, and
+`run_balance_campaign.sh`, extra DDoS sessions of varied shapes. The Validate group adds
+`validate_v16_flow_state.sh`, which checks that the connection and flow readings move as
+expected on both backends, about 90 minutes.
 
 ## Machines and backends
 

@@ -6,6 +6,31 @@ Notable changes to the FLOD System, starting from this file's introduction at
 in this repository's own contribution conventions: a patch bump is a fix, a
 minor bump adds a feature, milestones are numbered separately from tags.
 
+## Unreleased
+
+### Added
+
+- V16 part one, connection and flow state pressure. Both capture backends now measure six
+  values per window and host: the share of TCP packets that open a connection, the share
+  that close one, an estimate of distinct flows, flows per packet, the share of flows
+  already alive in an earlier window and the share alive for a long time. The kernel
+  backend gains the `FLOW_HIST` and `FLOW_CONF` maps and two TCP counters; the libpcap
+  backend computes the same values with the same slot hash. Tunables: `--flow-slots`,
+  `--flow-idle-windows`, `--flow-long-age-windows` and `--max-flow-entries`.
+- The values are shown on the dashboard under Connection State and returned by the
+  metrics API.
+- Four traffic generators (`flow_hold`, `udp_pseudo_flows`, `syn_trickle`,
+  `keepalive_clients`), `lab/run_flow_state_campaign.sh` and
+  `scripts/validate_v16_flow_state.sh`, all in Lab Control.
+- `docs/flow-state-scope.md`.
+
+### Changed
+
+- The sensor to Stage 2 message grows from 224 to 272 bytes and its protocol version goes
+  from 3 to 4. Update Stage 1 and Stage 2 together, and rebuild the eBPF object.
+- The `--train-csv` file gains six columns after `label`. The sensor refuses to append to a
+  file with a different header.
+
 ## 2.9.0, 2026-12-29
 
 ### Added

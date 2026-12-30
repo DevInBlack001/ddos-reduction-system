@@ -43,9 +43,11 @@ connections, or an equivalent build up of low rate UDP pseudo flows,
 spread across many real, non spoofed sources reads as normal rate and
 high entropy today, the same numbers a legitimate high traffic period
 produces. Nothing in the current feature set measures accumulation over
-more than one window or the completion state of a flow. Closing this
-needs the wire format and capture backend changes V16 already plans;
-blocked on that milestone and is not open on its own.
+more than one window or the completion state of a flow. V16 part one now
+measures flow state (see [flow-state-scope.md](flow-state-scope.md)), but the
+deployed models do not read the new values yet. This stays open until part two
+captures labelled flow state traffic in the simulated lab environment, retrains
+and validates.
 
 **A new institution with no prior logs starts on published models.** The
 cold start path is documented in

@@ -267,7 +267,12 @@ poisoning happens before the hash. Each milestone adds its own
 - **V16, connection and flow state pressure detection.** Tracks flow state
   and duration to catch low-rate, distributed connection/flow exhaustion
   that volume-only features miss. Two parts: capture backend and wire
-  format changes, then new traffic generators and retraining. Not started.
+  format changes, then new traffic generators and retraining. Part one is built
+  (flow slot tables on both backends, six new wire fields, wire version 4, Stage 2
+  parsing, training columns, generators and a validation script; design in
+  [flow-state-scope.md](flow-state-scope.md)). Validation in the simulated lab
+  environment is pending, and part two (capture, retraining and enabling the models
+  on the new features) is not started.
   First experiment for V16: a cross-interface attack-isolation test. Attack one
   ingress interface while legitimate traffic runs on another, then reverse the
   arrangement. Measure detection recall, false positives, time to first verdict,

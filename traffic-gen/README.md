@@ -28,6 +28,10 @@ scenario showed.
 | `concentrated_flood` | DDoS | A handful of fixed, unspoofed sources at flood rate, the shape where entropy itself is the signal | `lab/campaign/ddos.sh` |
 | `concentrated_low_rate` | DDoS | The same concentrated sources paced to a low rate, so rate alone cannot answer | `lab/campaign/ddos.sh`, `lab/campaign/flash_crowd.sh` |
 | `slowloris` | DDoS | A Layer 7 slow headers attack with real handshaken connections from the host's own address | `lab/campaign/ddos.sh` |
+| `flow_hold` | DDoS | Many real sources each hold a handshaked connection open with one small header every 10 to 15 seconds, so rate and entropy stay ordinary and only flow state shows it | `lab/campaign/flow_state.sh` |
+| `udp_pseudo_flows` | DDoS | Low rate UDP where every datagram is a new flow from a new source port | `lab/campaign/flow_state.sh` |
+| `syn_trickle` | DDoS | A slow trickle of SYNs from many real sources that never complete a handshake | `lab/campaign/flow_state.sh` |
+| `keepalive_clients` | Normal | Legitimate clients holding persistent connections with a request every 5 to 20 seconds, the benign counterpart of `flow_hold` | `lab/campaign/flow_state.sh` |
 | `poison_ramp` | DDoS | Rate climbs in small steps over a long session, to test the baseline freeze and its escape | `scripts/validate_v11_drift.sh` |
 | `nat_crowd` | Flash Crowd | Real HTTP clients behind a handful of addresses, so entropy and dominance read like a concentrated flood even though the traffic is legitimate | `lab/campaign/flash_crowd.sh` |
 | `nat_crowd_dense` | Flash Crowd | Two NAT addresses and enough clients to push rate and dominance into the range of a concentrated flood | `lab/campaign/flash_crowd.sh` |

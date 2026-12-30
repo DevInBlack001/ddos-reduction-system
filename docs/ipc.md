@@ -9,8 +9,8 @@ Stage 1 serialises a feature vector and sends it over a Unix domain socket at
 `/run/ddos_stage1/stage1.sock`. It reports when a window is flagged, and on a
 heartbeat otherwise so a quiet target keeps updating.
 
-Each message is an 8 byte frame header followed by a 224 byte payload, little
-endian. The header carries the marker `FLOD`, the protocol version (3) and the
+Each message is an 8 byte frame header followed by a 272 byte payload, little
+endian. The header carries the marker `FLOD`, the protocol version (4) and the
 payload length, so Stage 2 can tell a sensor from another release or another
 program apart from a valid one. A frame with a wrong marker, version or length
 is refused and the connection is closed with a log line naming the cause. Any
@@ -19,8 +19,8 @@ change to the field table raises the version.
 | Offset | Size | Field | Description |
 |-|-|-|-|
 | 0 | 4 | `magic` | The bytes `FLOD` |
-| 4 | 2 | `version` | Protocol version, `u16` (3 in this release) |
-| 6 | 2 | `length` | Payload length in bytes, `u16` (224) |
+| 4 | 2 | `version` | Protocol version, `u16` (4 in this release) |
+| 6 | 2 | `length` | Payload length in bytes, `u16` (272) |
 
 The payload offsets below start at the first byte after this header.
 
@@ -50,10 +50,16 @@ The payload offsets below start at the first byte after this header.
 | 168 | 8 | `fingerprint_diversity` | Shannon entropy of TCP SYN fingerprint buckets, V7 |
 | 176 | 8 | `is_warmup` | `1.0` if this window's mean/sigma are still from Stage 1's warm-up period, `0.0` otherwise, V7 |
 | 184 | 8 | `loss_ratio` | Share of the window's packets lost on the receive path, 0.0 to 1.0. `ewma_rate` is already scaled up for it, V12 |
-| 192 | 16 | `dominant_ip` | Busiest source, IPv6 or mapped IPv4 |
-| 208 | 16 | `victim_ip` | The protected host this window describes |
+| 192 | 8 | `syn_ratio` | TCP packets with SYN set and ACK clear, over TCP packets, V16 |
+| 200 | 8 | `teardown_ratio` | TCP packets with FIN or RST set, over TCP packets, V16 |
+| 208 | 8 | `flow_count` | Estimated distinct flows in the window, V16 |
+| 216 | 8 | `flow_density` | Flows per packet, at most 1.0, V16 |
+| 224 | 8 | `flow_persistence` | Share of the window's flows already alive in an earlier window, V16 |
+| 232 | 8 | `flow_long_lived_share` | Share of the window's flows alive for at least `--flow-long-age-windows` windows, V16 |
+| 240 | 16 | `dominant_ip` | Busiest source, IPv6 or mapped IPv4 |
+| 256 | 16 | `victim_ip` | The protected host this window describes |
 
-Python unpacks it with `struct.unpack('<24d16s16s', data)`.
+Python unpacks it with `struct.unpack('<30d16s16s', data)`. Version 4 added the six V16 fields after `loss_ratio`; the design is in [flow-state-scope.md](flow-state-scope.md).
 
 ## V15: The Interface Report
 

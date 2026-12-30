@@ -193,10 +193,12 @@ described in [detection.md](detection.md). The programs only accumulate:
 | `PORT_HIST` | V7: per host, per source port counts, source port entropy | 262144 | `--max-port-entries` |
 | `TTL_HIST` | V7: per host, per TTL / hop limit counts, TTL variance | 256 per protected host | `--max-protected-hosts` |
 | `FINGERPRINT_HIST` | V7: per host, per TCP SYN fingerprint bucket counts | 64 per protected host | `--max-protected-hosts` |
+| `FLOW_HIST` | V16: per host, per flow slot counts, flow count, persistence and age | 262144 | `--max-flow-entries` |
+| `FLOW_CONF` | V16: random slot hash seed and slots per host | 2 | `--flow-slots` |
 | `IFACE_IN`, `IFACE_OUT` | V15: packets per ingress and egress interface, keyed by interface index | 32 each | `--max-interfaces` (up to 256) |
 
 One host can use at most 65,536 port entries, 256 TTL entries and 64
-fingerprint entries, so these maps do not grow with the number of addresses a
+fingerprint entries, and at most `--flow-slots` flow slot entries (65,536 at the most), so these maps do not grow with the number of addresses a
 flood forges. They are shared by every protected host, though, so traffic aimed
 at one host can use entries the others need; the maps are sized from the host
 count and the status line warns when one is full.
@@ -451,6 +453,7 @@ stage1/src/
   interface_readings.rs  per interface counters, sent to Stage 2 once a second
   kernel.rs        kernel (eBPF) backend: loads and drains the maps
   sketch.rs        bounded source counting behind the exact table
+  flowstate.rs     V16: per host flow slot table, flow count, persistence and age
   loss.rs          receive path loss, shared by capture and analysis
 
 stage2/

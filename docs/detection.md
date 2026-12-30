@@ -555,3 +555,39 @@ into a busy afternoon. The default is sized for "the process just restarted", so
 **What is saved:** per protected host, both accumulators, the smoothed rate,
 the cooldown counter, and both peacetime references. One JSON file under
 `/var/lib`, chosen so it survives a reboot.
+
+## Connection and Flow State (V16)
+
+Volume, entropy and the V7 header features do not see a low rate build up of
+connection state: many real sources each holding a connection open with
+occasional bytes, a trickle of unfinished TCP handshakes, or single UDP
+packets from many sources that each start a new flow. V16 measures six values
+per window, per protected host, on both capture backends: `syn_ratio`,
+`teardown_ratio`, `flow_count`, `flow_density`, `flow_persistence` and
+`flow_long_lived_share`. The design, the memory bound and the wire change are
+in [flow-state-scope.md](flow-state-scope.md); each field is in
+[ipc.md](ipc.md).
+
+A flow is the source address, source port, destination port and protocol
+toward one host. Both backends reduce it to a slot with the same function
+(`flow_slot()` in `stage1-common`) and a per start random seed. Stage 1 keeps a
+table of `--flow-slots` entries per host (default 16,384) holding each slot's
+age in windows and how many windows it has been silent. A silent flow keeps
+its age for `--flow-idle-windows` windows (default 3) and then starts over. A
+flow counts as long lived from `--flow-long-age-windows` windows (default 30).
+All three are starting points, not measured optima.
+
+Limits:
+
+- Slots collide, so `flow_count` is an estimate that levels off near
+  `slots * ln(slots)` when active flows approach the slot count. A very wide
+  flood reads as a saturated count and not as a larger one.
+- Only ingress is seen, so a half open connection shows through the ratios of
+  SYN and teardown packets and not through the host's replies.
+- Ages are in windows, which close after 0.5 to 1 second, so durations are
+  approximate.
+- A keep alive slower than the idle tolerance restarts at age 1 each time
+  until `--flow-idle-windows` is raised.
+- The six values are on the dashboard and in the `--train-csv` capture. The
+  deployed models do not read them until they are retrained on captured flow
+  data, so V16 part one changes no verdict.

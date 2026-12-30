@@ -293,6 +293,47 @@ calibration, or the run itself) is not separated. The senders are also easy to
 see by eye: the Traffic page draws a heat map of the busiest senders against the
 protected servers they reached.
 
+## Connections That Stay Open
+
+Everything so far looks at how many packets arrive and who sends them. Some
+attacks stay quiet on both counts. A few hundred real clients, each holding a
+connection open and sending a few bytes every ten seconds, add up to almost no
+traffic, from many different senders, and still tie up the server's room for
+connections. A slow trickle of connection requests that are never finished, or
+of single UDP packets that each look like the start of a new conversation, does
+the same. Counting packets cannot see any of this.
+
+FLOD therefore also watches the shape of the conversations. A conversation
+(called a flow) is one sender address and port talking to one port on the
+protected server. Each window the sensor notes which flows were active, and it
+remembers how many windows each one has been alive. Six numbers come out of
+that:
+
+- **Connection attempts** is the share of TCP packets that ask to open a
+  connection. A trickle of requests that are never finished makes it high.
+- **Connection endings** is the share of TCP packets that close a connection. A
+  healthy server sees openings and endings roughly in step; openings with
+  almost no endings point to connections piling up.
+- **Active flows** is an estimate of how many different conversations were
+  active this window.
+- **Flows per packet** is that count divided by the number of packets. Near 1,
+  nearly every packet is a new conversation, which is what single UDP packets
+  from many senders look like. Low means a few conversations carry the
+  packets.
+- **Returning flows** is the share of this window's conversations that were
+  already alive in an earlier window.
+- **Long lived flows** is the share that have been alive for a long time (30
+  windows by default, roughly 15 to 30 seconds).
+
+The sensor keeps a fixed size table per protected server for this, so a flood
+cannot make it grow. When there are far more flows than the table has slots,
+the estimate levels off instead of rising, which is stated as a limit in
+[Detection](detection.md). A conversation may go quiet for a few windows (3 by
+default) and keep its age, so a slow keep alive is not mistaken for a new
+conversation. For now these six numbers are shown on the dashboard and written
+into training captures; the models do not use them until they are retrained on
+captured examples. The design is in [Flow state scope](flow-state-scope.md).
+
 ## More Than One Door
 
 A gateway can have several network cards facing the outside, for example one per
@@ -609,6 +650,12 @@ absurdly large, and the program keeps reading the next one.
 | `fingerprint_diversity` | Diversity of TCP SYN fingerprints this window | [TCP, SYN Packets, and Fingerprinting](#tcp-syn-packets-and-fingerprinting) |
 | `is_warmup` | Whether this window's baseline is still warm up data, not yet trustworthy | [Warm Up](#warm-up), [`is_warmup`](#is_warmup) |
 | `loss_ratio` | What share of this window's packets the sensor lost before counting them, 0.0 to 1.0. The rate is already scaled up for it | [When the Sensor Misses Packets](#when-the-sensor-misses-packets) |
+| `syn_ratio` | What share of this window's TCP packets ask to open a connection | [Connections That Stay Open](#connections-that-stay-open) |
+| `teardown_ratio` | What share of this window's TCP packets close a connection | [Connections That Stay Open](#connections-that-stay-open) |
+| `flow_count` | Estimated number of different conversations active this window | [Connections That Stay Open](#connections-that-stay-open) |
+| `flow_density` | Conversations per packet, at most 1 | [Connections That Stay Open](#connections-that-stay-open) |
+| `flow_persistence` | Share of this window's conversations already alive in an earlier window | [Connections That Stay Open](#connections-that-stay-open) |
+| `flow_long_lived_share` | Share of this window's conversations that have lasted a long time | [Connections That Stay Open](#connections-that-stay-open) |
 | `dominant_ip` | The address of this window's busiest sender | [Diversity of Senders](#diversity-of-senders-and-why-it-matters-more-than-volume) |
 | `victim_ip` | Which protected server this window describes | [The Idea in One Paragraph](#the-idea-in-one-paragraph) |
 
