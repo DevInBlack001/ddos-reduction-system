@@ -20,14 +20,14 @@ in [Beyond Layer 4](roadmap-beyond-l4.md).
 ## How to read this page
 
 Every milestone has stages, every stage has steps, and every step has tasks.
-Status as of 30 Dec 2026, evening.
+Status as of 30 Dec 2026.
 
 | Mark | Meaning |
 |-|-|
 | ✅ | Done and validated |
-| 🔄 | In progress, or running now |
+| 🔄 | In progress |
 | ⏳ | Pending, not started or waiting on something listed beside it |
-| ➖ | Skipped or dropped by the owner |
+| ➖ | Skipped or dropped |
 
 All results quoted here come from the simulated lab environment.
 
@@ -185,7 +185,7 @@ See [detection.md](detection.md#receive-path-loss).
   - ✅ Step: per interface anomaly flags as an early warning
   - ✅ Step: cross interface isolation run (steady traffic mix): merged detection holds
 - ⏳ **Stage: other isolation mixes**
-  - ⏳ Step: bursty, sparse and NAT mixes, about 35 minutes each (see the closure work below)
+  - ⏳ Step: bursty, sparse and NAT mixes (see the closure work below)
 
 ### ✅ Benchmark coverage mode (2.9.0)
 
@@ -210,13 +210,13 @@ Work that closes the open gaps before V16 and V17. Nothing here is released yet.
   - ✅ Task: data release `lab-datasets-20261230`
 - ✅ **Step: retrain and deploy v13 models**
   - ✅ Task: 142,172 rows, held out matrix [[25691, 2784, 949], [708, 15287, 147], [768, 252, 19634]]
-  - ✅ Task: gate passed against the deployed models, deployed with backups in `/root/model_backups_20261230`
+  - ✅ Task: gate passed against the deployed models, deployed with the previous models kept as a backup
   - ✅ Task: confusion limits (Normal called DDoS at most 2%, DDoS called Normal at most 2%, Flash Crowd called DDoS at most 1%) are not met yet: 3.23%, 3.72% and 0.91%
 - ✅ **Step: service validation with the v13 models, one run per backend**
   - ✅ Task: kernel, 24 passed and 0 failed
   - ✅ Task: libpcap, 22 passed and 2 failed (NAT dense crowd request success 0.978 against a 0.02 limit, 2 probe addresses hard blocked)
 - 🔄 **Step: retrain v14 and gate the deploy**
-  - 🔄 Task: v14 training set (146,274 rows), retrain running at low priority
+  - 🔄 Task: v14 training set (146,274 rows), retrain in progress
   - ⏳ Task: deploy only if each held out rate is no worse than v13 plus 0.5 point
   - ⏳ Task: service validation on both backends after the deploy
 - ⏳ **Step: repeat service runs and close**
@@ -236,24 +236,24 @@ Work that closes the open gaps before V16 and V17. Nothing here is released yet.
 - ✅ **Step: compare scenario, kernel**
   - ✅ Task: 5 passed and 0 failed on 30 Dec
 - 🔄 **Step: compare scenario, libpcap**
-  - 🔄 Task: running now
+  - 🔄 Task: validation in progress
 
 ### 🔄 Stage: loss test (receive path loss)
 
 - ✅ **Step: first live run**
   - ✅ Task: 20 passed and 1 failed, no lossy regime reached
 - ✅ **Step: stronger lossy setup**
-  - ✅ Task: busy loops pinned beside the sensor, sensor niced, mean loss compared between buffer sizes, pushed
+  - ✅ Task: CPU load pinned beside the sensor and a lower sensor priority, so the receive buffer overflows; mean loss compared between buffer sizes
 - ⏳ **Step: live rerun**
-  - ⏳ Task: run when the lab is free, tune the nice level and the number of busy loops if no loss appears or the sensor starves
+  - ⏳ Task: run it, and tune the load and the sensor priority if no loss appears or the sensor starves
 
 ### ⏳ Stage: backend comparison and final benchmark
 
 - ⏳ **Step: other isolation mixes** (bursty, sparse, NAT), kernel
 - ⏳ **Step: repeated backend comparison** with shared floors, several sessions per backend
-- ⏳ **Step: final benchmark after 22:00**
+- ⏳ **Step: final benchmark**
   - ⏳ Task: full phase set on both backends
-  - ⏳ Task: pcap recording on `enp2s0` and `enp8s0` with a phase manifest, rotated and compressed, because the gateway has about 2.9 GB free
+  - ⏳ Task: pcap recording of the ingress interfaces with a phase manifest, rotated and compressed
   - ⏳ Task: replay harness and a pcap data release afterwards, as a regression test for detection
 
 ### 🔄 Stage: Lab Control reference and benchmark reports
@@ -262,7 +262,7 @@ Work that closes the open gaps before V16 and V17. Nothing here is released yet.
   - ✅ Task: `scripts/make_labctl_reference.py` writes the wiki page and `docs/labctl-reference.md` from the manifest and the script headers
   - ✅ Task: a test keeps the docs table in sync
 - 🔄 **Step: benchmark PDF report**
-  - 🔄 Task: generator `scripts/make_benchmark_report.py`, one PDF per run in the style of the incident reports on a lighter theme (built by a helper, not merged)
+  - 🔄 Task: generator `scripts/make_benchmark_report.py`, one PDF per run in the style of the incident reports on a lighter theme (not merged yet)
   - 🔄 Task: backfill, one PDF per earlier benchmark and date, as the validation of the generator
   - ⏳ Task: Download button on the Lab Control Results page and a playbook card
   - ⏳ Task: the benchmark scripts call it as their last step
@@ -271,11 +271,9 @@ Work that closes the open gaps before V16 and V17. Nothing here is released yet.
 ### 🔄 Stage: housekeeping
 
 - ✅ Step: `label` is the last column of every training and capture CSV (the anomalous capture file reorders itself)
-- ✅ Step: plain language page, Incident Logs and defence practice page updated
-- ⏳ Step: Live Benchmark and Roadmap Doc artifacts, after the final benchmark
-- ⏳ Step: Stage 2 banner reads 2.9.0, version bump at release
-- ⏳ Step: retrain sweep cost, gateway disk space
-- ⏳ Step: release after the validation passes (2.12.0 expected, no release until the owner says)
+- ⏳ Step: version bump at release
+- ⏳ Step: retrain sweep cost (see model lifecycle)
+- ⏳ Step: release after the validation passes
 
 ## V16, connection and flow state pressure detection
 
@@ -321,7 +319,7 @@ Design: `docs/flow-state-scope.md` on branch `v16`, not merged.
 Compiles the trained model into an eBPF program so classification and the drop both happen at XDP, with the user space classifier kept as an automatic fallback. Depends on a fixed feature set (after V16) and reuses V14's XDP path.
 
 - ⏳ **Stage: choose the approach**
-  - ⏳ Step: hybrid detection or kernel side inference, the owner chooses ([kernel-inference-scope.md](kernel-inference-scope.md))
+  - ⏳ Step: choose between hybrid detection and kernel side inference ([kernel-inference-scope.md](kernel-inference-scope.md))
   - ⏳ Step: choose a model format that cannot execute code on load (see model integrity)
 - ⏳ **Stage: build and validate** after the approach is chosen
 
@@ -348,7 +346,7 @@ Four milestones separate three properties that are easy to run together: data in
 - ✅ **Parser hardening**
   - ✅ Step: IPv4 options and fragments, IPv6 extension headers and raw protocol bytes in the kernel backend, with host tests ([architecture.md](architecture.md))
   - ✅ Step: stage M, the kernel parser check passed 5 of 5 on the gateway
-  - ➖ Step: stage L, IPv6 work, dropped by the owner as out of scope
+  - ➖ Step: stage L, IPv6 work, dropped as out of scope
 - ✅ **Datapath integrity**
   - ✅ Step: histogram maps sized from the host count, per target state capped under a victim subnet (`--max-targets`)
   - ✅ Step: IPC socket private from creation, non finite windows dropped, Stage 2 unit sandboxed, dashboard bind address configurable
