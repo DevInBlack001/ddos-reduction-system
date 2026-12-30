@@ -93,7 +93,8 @@ setup_fixtures() {
     # enforcement state left over from before this run started.
     gw "systemctl stop ddos-stage2 2>/dev/null || true"
     gw "ipset flush ddos_blocklist 2>/dev/null || true
-        ipset flush ddos_ratelimit 2>/dev/null || true"
+        ipset flush ddos_ratelimit 2>/dev/null || true
+        /opt/flod/stage2/venv/bin/python /opt/flod/stage2/firewall_cli.py flush 2>/dev/null || true"
     # Stage 1's --train-csv always appends (by design: a single Stage 1
     # process accumulates across many window closes within one session,
     # and this script itself relies on that same append to accumulate
