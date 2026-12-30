@@ -131,7 +131,11 @@ caps the size at 64 MB.
 
 Two playbooks in the benchmark group write the PDF report (see
 [benchmark-backends.md](benchmark-backends.md#pdf-report)): `make-benchmark-report` for one
-benchmark folder, and `make-benchmark-report-backfill` for every past benchmark.
+benchmark folder, and `make-benchmark-report-backfill` for every past benchmark. Both
+list the dates that have benchmarks as tick boxes, so several days can be reported in
+one run. A parameter can name an option list with `options_from` in the manifest; the
+list comes from a fixed command in `labctl/options.py` and is served at
+`/api/options/<name>`.
 
 A script can report progress by printing a line like this:
 
@@ -150,7 +154,7 @@ from `scripts/test.sh`. After `scripts/labctl.sh` has created the venv:
 labctl/.venv/bin/python -m pytest labctl/tests
 ```
 
-It runs 178 tests.
+It runs 185 tests.
 
 ## Safety
 

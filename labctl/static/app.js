@@ -310,6 +310,27 @@ function paramField(p) {
     const sel = h("select", {}, p.choices.map((c) => h("option", { value: c, selected: c === p.default }, c)));
     return { el: h("div", { class: "field" }, h("label", {}, name), sel, hint), read: () => sel.value };
   }
+  if (p.options_from) {
+    const boxes = [];
+    const list = h("div", { class: "tick-list" }, h("div", { class: "muted small" }, "Loading..."));
+    const setAll = (on) => boxes.forEach((b) => { b.checked = on; });
+    api("/api/options/" + encodeURIComponent(p.options_from)).then((res) => {
+      list.replaceChildren();
+      if (!res.options.length) {
+        list.append(h("div", { class: "muted small" }, "Nothing found yet"));
+        return;
+      }
+      for (const o of res.options) {
+        const box = h("input", { type: "checkbox", value: o.value });
+        boxes.push(box);
+        list.append(h("label", { class: "check" }, box, o.label));
+      }
+    }).catch((e) => { list.replaceChildren(h("div", { class: "muted small" }, e.message)); });
+    const tools = h("div", { class: "actions" },
+      h("button", { type: "button", class: "small", onclick: () => setAll(true) }, "Select all"),
+      h("button", { type: "button", class: "small", onclick: () => setAll(false) }, "Clear"));
+    return { el: h("div", { class: "field" }, h("label", {}, name), tools, list, hint), read: () => boxes.filter((b) => b.checked).map((b) => b.value) };
+  }
   if (p.multiple) {
     const area = h("textarea", { rows: 3, placeholder: "One per line" });
     return { el: h("div", { class: "field" }, h("label", {}, name), area, hint), read: () => area.value.split("\n").map((x) => x.trim()).filter(Boolean) };

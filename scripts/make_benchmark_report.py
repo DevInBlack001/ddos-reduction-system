@@ -1228,9 +1228,26 @@ def allowed_out(out):
     return any(real == base or real.startswith(base + os.sep) for base in (os.path.realpath(REPO_DIR), tmp, "/tmp"))
 
 
-def backfill(sources, out, force, limits, only_date=None):
+def list_dates(sources):
+    """[{"date": "YYYY-MM-DD", "count": n}] for the benchmarks found in the sources, oldest first."""
+    counts = {}
+    for source in sources:
+        try:
+            names = sorted(os.listdir(source))[:MAX_SOURCE_ENTRIES]
+        except OSError:
+            continue
+        for name in names:
+            if name.startswith("."):
+                continue
+            kind, _, day, _ = classify(source, name)
+            if kind is not None and re.fullmatch(r"\d{8}", day or "") and day != "00000000":
+                counts[day] = counts.get(day, 0) + 1
+    return [{"date": f"{d[:4]}-{d[4:6]}-{d[6:]}", "count": n} for d, n in sorted(counts.items())]
+
+
+def backfill(sources, out, force, limits, only_dates=None):
     """Write one PDF per benchmark found in the sources. Returns (rows, skipped).
-    With only_date (YYYYMMDD) only benchmarks of that day get a PDF."""
+    With only_dates (a set of YYYYMMDD) only benchmarks of those days get a PDF."""
     rows, skipped = [], []
     os.makedirs(out, exist_ok=True)
     for source in sources:
@@ -1246,7 +1263,7 @@ def backfill(sources, out, force, limits, only_date=None):
             if kind is None:
                 skipped.append((os.path.join(os.path.basename(source.rstrip("/")), name), ident))
                 continue
-            if only_date and date != only_date:
+            if only_dates and date not in only_dates:
                 continue
             path = os.path.join(source, name)
             row = {"id": ident, "date": f"{date[:4]}-{date[4:6]}-{date[6:]}" + (f" {hms[:2]}:{hms[2:4]}" if hms != "000000" else ""),
@@ -1312,12 +1329,13 @@ def run_backfill(args, limits):
             print(f"make_benchmark_report: {s} is not a directory", file=sys.stderr)
             return 2
     try:
-        rows, skipped = backfill(sources, out, args.force, limits, only_date=args.date)
+        rows, skipped = backfill(sources, out, args.force, limits, only_dates=set(args.date or []))
     except Unavailable as exc:
         print(f"make_benchmark_report: {exc}", file=sys.stderr)
         return exc.code
     if args.date and not rows:
-        print(f"make_benchmark_report: no benchmark found on {args.date[:4]}-{args.date[4:6]}-{args.date[6:]}", file=sys.stderr)
+        print("make_benchmark_report: no benchmark found on " + ", ".join(
+            f"{d[:4]}-{d[4:6]}-{d[6:]}" for d in args.date), file=sys.stderr)
         return 1
     text = summary_markdown(rows, skipped)
     print(text)
@@ -1348,8 +1366,9 @@ def parse_args(argv):
     p.add_argument("--out", help="folder for the PDFs of benchmarks whose own folder is tracked by git "
                    f"(default: {BACKFILL_OUT} in the repository)")
     p.add_argument("--force", action="store_true", help="replace PDFs that already exist")
-    p.add_argument("--date", type=_date_arg, help="only benchmarks of this day, YYYY-MM-DD (default: all dates; "
-                   "for a folder of benchmarks, the newest one of that day)")
+    p.add_argument("--date", type=_date_arg, action="append", help="only benchmarks of this day, YYYY-MM-DD "
+                   "(repeatable; default: all dates; for a folder of benchmarks, the newest one of each day)")
+    p.add_argument("--list-dates", action="store_true", help="print the dates that have benchmarks as JSON and exit")
     p.add_argument("--min-recall", type=float, default=DEFAULT_LIMITS["min_recall"])
     p.add_argument("--max-false-alarm", type=float, default=DEFAULT_LIMITS["max_false_alarm"])
     p.add_argument("--min-capture-share", type=float, default=DEFAULT_LIMITS["min_capture_share"])
@@ -1363,6 +1382,11 @@ def main(argv=None):
     limits = {"min_recall": args.min_recall, "max_false_alarm": args.max_false_alarm,
               "min_capture_share": args.min_capture_share, "max_probe_loss": args.max_probe_loss,
               "max_first_block_secs": args.max_first_block_secs}
+    if args.list_dates:
+        sources = args.source or [os.path.join(REPO_DIR, "benchmark-live-results"),
+                                  os.path.join(REPO_DIR, "docs", "data"), os.path.join(REPO_DIR, "runs")]
+        print(json.dumps(list_dates([s for s in sources if os.path.isdir(s)])))
+        return 0
     if args.backfill:
         return run_backfill(args, limits)
     if not args.run_dir:
@@ -1378,22 +1402,29 @@ def main(argv=None):
     if os.path.islink(args.run_dir.rstrip("/") or "/") or not os.path.isdir(args.run_dir):
         print(f"make_benchmark_report: {args.run_dir} is not a directory (or is a symlink)", file=sys.stderr)
         return 2
-    try:
-        rep = Report(args.run_dir.rstrip("/") or "/", limits, date=args.date)
-        output = args.output or os.path.join(rep.target, OUTPUT_NAME)
-        html_text, _, _ = build_html(rep)
-        render_pdf(html_text, output)
-    except Unavailable as exc:
-        print(f"make_benchmark_report: {exc}", file=sys.stderr)
-        return exc.code
-    except ReportError as exc:
-        print(f"make_benchmark_report: {exc}", file=sys.stderr)
-        return 1
-    except OSError as exc:
-        print(f"make_benchmark_report: could not write the report: {exc}", file=sys.stderr)
-        return 1
-    print(f"wrote {output}")
-    return 0
+    if args.output and len(args.date or []) > 1:
+        print("make_benchmark_report: --output works with one date only", file=sys.stderr)
+        return 2
+    status = 0
+    for day in args.date or [None]:
+        try:
+            rep = Report(args.run_dir.rstrip("/") or "/", limits, date=day)
+            output = args.output or os.path.join(rep.target, OUTPUT_NAME)
+            html_text, _, _ = build_html(rep)
+            render_pdf(html_text, output)
+        except Unavailable as exc:
+            print(f"make_benchmark_report: {exc}", file=sys.stderr)
+            return exc.code
+        except ReportError as exc:
+            print(f"make_benchmark_report: {exc}", file=sys.stderr)
+            status = 1
+            continue
+        except OSError as exc:
+            print(f"make_benchmark_report: could not write the report: {exc}", file=sys.stderr)
+            status = 1
+            continue
+        print(f"wrote {output}")
+    return status
 
 
 if __name__ == "__main__":

@@ -297,6 +297,30 @@ class BackfillTests(FixtureCase):
         with self.assertRaises(SystemExit):
             mbr.main(self.args(src, out) + ["--date", "30/12/2026"])
 
+    def test_backfill_with_two_dates_writes_the_pdfs_of_both_days(self):
+        src, out = self.make_source(), self.path("out")
+        self.assertEqual(mbr.main(self.args(src, out) + ["--date", "2026-10-01", "--date", "2026-10-03"]), 0)
+        pdfs = sorted(n for n in os.listdir(out) if n.endswith(".pdf"))
+        self.assertEqual(pdfs, ["20261001-100000-session_20261001T100000Z.pdf",
+                                "20261003-100000-session_20261003T100000Z.pdf"])
+
+    def test_the_date_list_names_each_day_with_its_benchmark_count(self):
+        src = self.make_source()
+        write_json(os.path.join(src, "session_20261002T180000Z", "results.json"), [run("pcap")])
+        self.assertEqual(mbr.list_dates([src]), [{"date": "2026-10-01", "count": 1},
+                                                {"date": "2026-10-02", "count": 2},
+                                                {"date": "2026-10-03", "count": 1}])
+
+    def test_a_results_folder_with_two_dates_writes_one_report_per_day(self):
+        src = self.make_source()
+        self.assertEqual(mbr.main([src, "--date", "2026-10-01", "--date", "2026-10-02"]), 0)
+        self.assertTrue(os.path.exists(os.path.join(src, "session_20261001T100000Z", "benchmark_report.pdf")))
+        self.assertTrue(os.path.exists(os.path.join(src, "session_20261002T100000Z", "benchmark_report.pdf")))
+
+    def test_output_with_more_than_one_date_is_refused(self):
+        src = self.make_source()
+        self.assertEqual(mbr.main([src, "--output", self.path("x.pdf"), "--date", "2026-10-01", "--date", "2026-10-02"]), 2)
+
     def test_a_results_folder_with_a_date_reports_the_newest_benchmark_of_that_day(self):
         src = self.make_source()
         write_json(os.path.join(src, "session_20261002T180000Z", "results.json"), [run("pcap")])

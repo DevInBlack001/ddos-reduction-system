@@ -7,10 +7,13 @@ from pathlib import Path
 
 import yaml
 
+from labctl.options import PROVIDERS
+
 KINDS = ("script", "task")
-PARAM_TYPES = ("str", "int", "float", "bool", "path", "choice")
+PARAM_TYPES = ("str", "int", "float", "bool", "path", "choice", "date")
 _NAME = re.compile(r"^[a-z][a-z0-9_]*$")
 _INT = re.compile(r"^-?\d+$")
+_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 MAX_VALUE_LEN = 4096
 
 
@@ -29,6 +32,7 @@ class Param:
     position: int | None = None
     required: bool = False
     multiple: bool = False
+    options_from: str | None = None
 
 
 @dataclass
@@ -60,6 +64,8 @@ def _param(raw: dict, entry_id: str) -> Param:
         raise ManifestError(f"{entry_id}.{p.name}: unknown type '{p.type}'")
     if p.type == "choice" and not p.choices:
         raise ManifestError(f"{entry_id}.{p.name}: choice needs choices")
+    if p.options_from is not None and p.options_from not in PROVIDERS:
+        raise ManifestError(f"{entry_id}.{p.name}: unknown option list '{p.options_from}'")
     if p.flag is None and p.position is None:
         raise ManifestError(f"{entry_id}.{p.name}: needs a flag or a position")
     if p.default is not None:
@@ -108,6 +114,10 @@ def _check_value(e: Entry, p: Param, value: str, repo_root: Path, extra_roots) -
     if p.type == "choice":
         if value not in p.choices:
             raise ManifestError(f"{where}: must be one of {', '.join(p.choices)}")
+        return value
+    if p.type == "date":
+        if not _DATE.match(value):
+            raise ManifestError(f"{where}: expected a date like 2026-12-30")
         return value
     if value.startswith("-"):
         raise ManifestError(f"{where}: value may not start with a dash")
