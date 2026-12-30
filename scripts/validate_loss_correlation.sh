@@ -30,9 +30,11 @@
 # Usage: bash scripts/validate_loss_correlation.sh
 # Environment (optional): BUFFERS_KIB (default "64 256 1024 131072"), FLOOD_SECS
 #   (default 60), MAX_CORRECTABLE_LOSS (0.5), RATE_TOLERANCE (0.30),
-#   MIN_FLAG_SHARE (0.5), MIN_DDOS_SHARE (0.5), HOGS_PER_CPU (default 2, busy loops
-#   per gateway CPU during the flood so the capture thread loses the race for the
-#   CPU and the kernel drops packets; 0 turns it off), GATEWAY_HOST, GATEWAY_SSH_KEY,
+#   MIN_FLAG_SHARE (0.5), MIN_DDOS_SHARE (0.5), MIN_SMALL_BUFFER_LOSS (0.005),
+#   SENSOR_CPU (default 0, the gateway CPU the sensor is pinned to), SENSOR_NICE
+#   (default 10), HOGS (default 2, busy loops pinned to the same CPU during the
+#   flood, so the capture thread is descheduled while the small buffer fills and
+#   the kernel drops packets; 0 turns the load off), GATEWAY_HOST, GATEWAY_SSH_KEY,
 #   ATTACK_HOST, ATTACK_SSH_KEY, INGRESS_IFACE (default enp2s0)
 set -uo pipefail
 
@@ -50,8 +52,14 @@ MAX_CORRECTABLE_LOSS="${MAX_CORRECTABLE_LOSS:-0.5}"
 RATE_TOLERANCE="${RATE_TOLERANCE:-0.30}"
 MIN_FLAG_SHARE="${MIN_FLAG_SHARE:-0.5}"
 MIN_DDOS_SHARE="${MIN_DDOS_SHARE:-0.5}"
-HOGS_PER_CPU="${HOGS_PER_CPU:-2}"
-[[ "$HOGS_PER_CPU" =~ ^[0-9]{1,2}$ ]] || { echo "HOGS_PER_CPU must be a whole number" >&2; exit 2; }
+HOGS="${HOGS:-2}"
+SENSOR_CPU="${SENSOR_CPU:-0}"
+SENSOR_NICE="${SENSOR_NICE:-10}"
+MIN_SMALL_BUFFER_LOSS="${MIN_SMALL_BUFFER_LOSS:-0.005}"
+[[ "$HOGS" =~ ^[0-9]{1,2}$ ]] || { echo "HOGS must be a whole number" >&2; exit 2; }
+[[ "$SENSOR_CPU" =~ ^[0-9]{1,3}$ ]] || { echo "SENSOR_CPU must be a CPU number" >&2; exit 2; }
+[[ "$SENSOR_NICE" =~ ^[0-9]{1,2}$ ]] || { echo "SENSOR_NICE must be a whole number from 0 to 19" >&2; exit 2; }
+[[ "$MIN_SMALL_BUFFER_LOSS" =~ ^[0-9]+(\.[0-9]+)?$ ]] || { echo "MIN_SMALL_BUFFER_LOSS must be a number" >&2; exit 2; }
 [[ "$INGRESS_IFACE" =~ ^[A-Za-z0-9_.-]{1,15}$ ]] || { echo "INGRESS_IFACE is not an interface name" >&2; exit 2; }
 for b in $BUFFERS_KIB; do
     [[ "$b" =~ ^[0-9]{1,7}$ ]] || { echo "BUFFERS_KIB holds a bad value: $b" >&2; exit 2; }
@@ -89,7 +97,7 @@ for kib in $BUFFERS_KIB; do
     echo "== libpcap buffer $kib KiB, flood $FLOOD_SECS s"
     gw "DEPLOY=\$(sed -n 's/^FLOD_DEPLOY_FLAGS=//p' /etc/ddos_stage1/deploy.env)
         TUNING=\$(sed -n 's/^FLOD_TUNING=//p' /etc/ddos_stage1/tuning.env)
-        RUST_LOG=debug nohup /usr/local/bin/ddos_stage1 --interface $INGRESS_IFACE --egress-interface enp3s0 \
+        RUST_LOG=debug nohup taskset -c $SENSOR_CPU nice -n $SENSOR_NICE /usr/local/bin/ddos_stage1 --interface $INGRESS_IFACE --egress-interface enp3s0 \
             \$DEPLOY \$TUNING --capture-mode pcap --pcap-buffer-kib $kib --baseline-path $D/baseline_$kib.json \
             --baseline-ttl-secs 3600 --train-csv $D/rows_$kib.csv --label 2 > $D/sensor_$kib.log 2>&1 &
         sleep 8" || { echo "could not start the sensor" >&2; exit 2; }
@@ -98,7 +106,7 @@ for kib in $BUFFERS_KIB; do
     crowd "pkill -9 -f '[l]ocust' 2>/dev/null; true" >/dev/null 2>&1
     gw "nohup bash -c 'while true; do echo \$(date +%s) \$(cat /sys/class/net/$INGRESS_IFACE/statistics/rx_packets); sleep 1; done' > $D/nic_$kib.txt 2>&1 &
         echo \$! > $D/nic_$kib.pid; date +%s > $D/t0_$kib" >/dev/null 2>&1
-    gw "for i in \$(seq 1 \$(( \$(nproc) * $HOGS_PER_CPU ))); do nohup yes > /dev/null 2>&1 & done; true" >/dev/null 2>&1
+    gw "for i in \$(seq 1 $HOGS); do nohup taskset -c $SENSOR_CPU yes > /dev/null 2>&1 & done; true" >/dev/null 2>&1
     atk "cd /root && timeout $((FLOOD_SECS + 5)) /root/attack_mp /root/targets.txt /root/source.txt $FLOOD_SECS >/dev/null 2>&1; pkill -9 -x hping3 2>/dev/null; true" >/dev/null 2>&1
     gw "pkill -9 -x yes 2>/dev/null; date +%s > $D/t1_$kib; kill \$(cat $D/nic_$kib.pid) 2>/dev/null; pkill -x ddos_stage1; sleep 2" >/dev/null 2>&1
     RES=$(gw "/opt/flod/stage2/venv/bin/python /root/replay_window_verdicts.py $D/rows_$kib.csv \$(cat $D/t0_$kib) \$(cat $D/t1_$kib)" 2>&1 | tail -1)
@@ -113,7 +121,7 @@ ANALYSIS=$(cat <<'EOF'
 import json, os, re, statistics, sys, time
 work = sys.argv[1]
 buffers = sys.argv[2].split()
-max_loss, tol, min_flag, min_ddos = [float(x) for x in sys.argv[3:7]]
+max_loss, tol, min_flag, min_ddos, min_small = [float(x) for x in sys.argv[3:8]]
 quarantine = 0.10
 os.environ["TZ"] = "UTC"; time.tzset()
 ts = re.compile(r"^\[?(\d{4}-\d\d-\d\d)[T ](\d\d:\d\d:\d\d)")
@@ -155,7 +163,7 @@ for kib in buffers:
     n = len(wins)
     losses = sorted(v[2] for v in wins.values())
     quarantined = [k for k, v in wins.items() if v[2] > quarantine]
-    med_loss = statistics.median(losses) if losses else 0.0
+    med_loss = statistics.mean(losses) if losses else 0.0
     median_loss[kib] = med_loss
     entropy_flags = sum(1 for k in quarantined if flags.get(k, 0) & 0x02)
     rate_flagged = sum(1 for k in wins if flags.get(k, 0) & 0x01)
@@ -176,7 +184,7 @@ for kib in buffers:
     rp = json.loads(open(f"{work}/replay_{kib}.json").read() or "{}")
     ddos_share = (rp.get("ddos", 0) / rp["windows"]) if rp.get("windows") else 0.0
     flag_share = (rate_flagged / n) if n else 0.0
-    print(f"INFO  buffer {kib} KiB: {n} windows, median loss {med_loss:.3f}, {len(quarantined)} quarantined, "
+    print(f"INFO  buffer {kib} KiB: {n} windows, mean window loss {med_loss:.4f}, {len(quarantined)} quarantined, "
           f"{entropy_flags} entropy flags on them, rate flagged {flag_share:.3f}, RF DDoS {ddos_share:.3f}, "
           f"corrected rate over NIC rate median {('%.2f' % ratio) if ratio is not None else 'n/a'} over {len(ratios)} seconds")
     check(f"buffer {kib} KiB: the flood produced windows", n > 0)
@@ -187,12 +195,13 @@ for kib in buffers:
     check(f"buffer {kib} KiB: at least {min_ddos:.2f} of windows called DDoS ({ddos_share:.3f})", ddos_share >= min_ddos)
 if len(buffers) >= 2:
     small, big = buffers[0], buffers[-1]
-    check(f"the loss at {small} KiB ({median_loss[small]:.3f}) is above the loss at {big} KiB ({median_loss[big]:.3f})", median_loss[small] > median_loss[big])
+    check(f"the {small} KiB buffer lost packets: mean window loss {median_loss[small]:.4f} is at least {min_small}", median_loss[small] >= min_small)
+    check(f"the mean window loss at {small} KiB ({median_loss[small]:.4f}) exceeds the loss at {big} KiB ({median_loss[big]:.4f}) by at least {min_small}", median_loss[small] - median_loss[big] >= min_small)
 print(f"END  loss correlation: {total - fails} passed, {fails} failed")
 sys.exit(1 if fails else 0)
 EOF
 )
-python3 -I -c "$ANALYSIS" "$WORK" "$BUFFERS_KIB" "$MAX_CORRECTABLE_LOSS" "$RATE_TOLERANCE" "$MIN_FLAG_SHARE" "$MIN_DDOS_SHARE"
+python3 -I -c "$ANALYSIS" "$WORK" "$BUFFERS_KIB" "$MAX_CORRECTABLE_LOSS" "$RATE_TOLERANCE" "$MIN_FLAG_SHARE" "$MIN_DDOS_SHARE" "$MIN_SMALL_BUFFER_LOSS"
 STATUS=$?
 rm -rf "$WORK"
 exit "$STATUS"
