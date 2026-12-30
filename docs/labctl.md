@@ -46,9 +46,24 @@ NIC counters), `validate_v15_egress.sh` (several egress
 interfaces, on the second victim network) and `validate_v15_isolation.sh` (an attack
 on one ingress interface while the other carries legitimate traffic, and the reverse,
 which takes about 35 minutes on one backend). All four need the lab set up by
-`scripts/prepare_benchmark_lab.sh`. `validate_empty_windows.sh` (legitimate traffic,
-then an idle period, checking that the entropy baseline does not move, about 18
-minutes) needs the same lab.
+`scripts/prepare_benchmark_lab.sh`. `validate_empty_windows.sh` (idle after warm-up, a
+trickle before Normal traffic, a trickle under the learning threshold followed by a
+flood, and the same sequence with and without the fix, on the capture backend you
+choose, about 2 hours for all four scenarios) needs the same lab. So do three more
+checks of what enforcement does to legitimate traffic and how loss is handled:
+`validate_ttl_crowd.sh` (a Flash Crowd whose clients each keep their own TTL must not
+be called a DDoS, and neither may the Normal traffic before it, about 25 minutes per
+backend), `validate_flash_crowd_service.sh` (the same crowd run once with Stage 2 stopped
+and once with it enforcing, while two client probes measure request success, latency and
+throughput, with its pass limits written in the script's header, about 70 minutes per
+backend for two crowd types) and `validate_loss_correlation.sh` (a flood with a shrinking
+libpcap buffer, comparing the corrected rate with the NIC's own counter and checking that
+quarantined windows raise no entropy flag, about 30 minutes). `validate_v15_isolation.sh`
+takes a `--legit-mix` option (steady, bursty, sparse or nat) for the shape of the
+legitimate traffic. `benchmark_repeat_sessions.sh` repeats the live benchmark with one set
+of floors on both backends, alternating which goes first, and reports the mean, spread and
+every session. The Capture group adds `run_ttl_mixed_campaign.sh`, TTL diverse Normal
+sessions that gain a TTL diverse Flash Crowd.
 
 ## Machines and backends
 

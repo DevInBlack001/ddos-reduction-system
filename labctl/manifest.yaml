@@ -47,6 +47,17 @@ entries:
     params:
       - {name: conf, type: path, position: 1, default: lab/lab.conf, help: Lab configuration file}
       - {name: csv_out, type: path, position: 2, default: lab/mixed_training.csv, help: Where the capture CSV is written}
+  - id: run-ttl-mixed-campaign
+    title: Capture TTL diverse Normal sessions that gain a Flash Crowd
+    group: capture
+    kind: script
+    command: lab/run_ttl_mixed_campaign.sh
+    description: Captures eight sessions of Normal traffic with a Flash Crowd added on top, where every client keeps its own TTL (about 80 minutes).
+    needs: [gateway, crowd, victim]
+    dangerous: true
+    params:
+      - {name: conf, type: path, position: 1, default: lab/lab.conf, help: Lab configuration file}
+      - {name: csv_out, type: path, position: 2, default: lab/ttl_mixed_training.csv, help: Where the capture CSV is written}
   - id: rerun-ddos-only
     title: Rerun the DDoS block only
     description: Capture the DDoS traffic again.
@@ -153,6 +164,8 @@ entries:
   - {id: campaign-normal, title: Campaign Normal phase, group: capture, kind: script, command: lab/campaign/normal.sh, hidden: true}
   - {id: campaign-spoof, title: Campaign randomised source spoofing phase, group: capture, kind: script, command: lab/campaign/spoof.sh, hidden: true}
   - {id: campaign-ttl, title: Campaign TTL diverse phase, group: capture, kind: script, command: lab/campaign/ttl.sh, hidden: true}
+  - {id: campaign-ttl-mixed, title: Campaign TTL diverse mixed phase, group: capture, kind: script, command: lab/campaign/ttl_mixed.sh, hidden: true}
+  - {id: replay-window-verdicts, title: Replay capture windows through the deployed model, group: validate, kind: script, command: scripts/replay_window_verdicts.py, hidden: true}
 
   # ---- benchmark ----
   - id: benchmark-live
@@ -165,6 +178,25 @@ entries:
     dangerous: true
     params:
       - {name: config, type: path, position: 1, required: true, default: scripts/benchmark_live.env, help: Benchmark config file}
+  - id: benchmark-repeat-sessions
+    title: Repeated backend comparison on shared floors
+    description: Run the live benchmark several times with the same floors and model files on both backends, alternating which goes first, and report the mean, spread and every session. Leaves out the coverage sweep, attack sweep and path shift unless asked (about 2 hours per session).
+    group: benchmark
+    kind: script
+    command: scripts/benchmark_repeat_sessions.sh
+    needs: [gateway, attacker, crowd]
+    dangerous: true
+    params:
+      - {name: config, type: path, position: 1, required: true, default: scripts/benchmark_live.env, help: Benchmark config file}
+      - {name: floors, type: str, position: 2, required: true, help: "Sigma floor flags, for example --rate-sigma-floor 5.2 --entropy-sigma-floor 0.3953"}
+  - id: summarize-backend-sessions
+    title: Summarise repeated benchmark sessions
+    description: Mean, spread and every session of the window level figures per backend, from the reports of several sessions.
+    group: benchmark
+    kind: script
+    command: scripts/summarize_backend_sessions.py
+    params:
+      - {name: reports, type: str, position: 1, required: true, help: Path of the first session report}
   - id: benchmark-fixed-threshold
     title: Offline benchmark against a fixed threshold
     description: Compare FLOD with a fixed threshold on saved data.
@@ -285,14 +317,55 @@ entries:
     command: scripts/validate_v15_isolation.sh
     needs: [gateway, attacker, crowd]
     dangerous: true
+    params:
+      - {name: legit_mix, type: choice, choices: [steady, bursty, sparse, nat], flag: --legit-mix, default: steady, help: Shape of the legitimate traffic}
+      - {name: backends, type: str, flag: --backends, default: kernel, help: "Capture backends, kernel and or pcap"}
   - id: validate-empty-windows
-    title: Validate that idle periods do not move the entropy baseline
-    description: Run legitimate traffic until the warm-up is over, stop all traffic, and check that the entropy baseline mean, its spread and the cooldown stay where they were while the sensor is idle (about 18 minutes).
+    title: Validate that idle and trickle periods do not steer the entropy baseline
+    description: On the chosen capture backend, four scenarios. Idle after warm-up, a trickle before Normal traffic, an attacker staying under the learning threshold followed by a flood that must still be flagged, and the same sequence with and without the fix to compare false positives and flood detection (about 2 hours for all four).
     group: validate
     kind: script
     command: scripts/validate_empty_windows.sh
     needs: [gateway, attacker, crowd]
     dangerous: true
+    params:
+      - {name: capture_mode, type: choice, choices: [kernel, pcap], flag: --capture-mode, default: kernel}
+      - {name: scenarios, type: choice, choices: [all, established, cold, trickle, compare], flag: --scenarios, default: all}
+  - id: validate-loss-correlation
+    title: Validate how capture loss relates to rate correction, quarantine and detection
+    description: Run the same flood on the libpcap backend with a shrinking capture buffer, compare the sensor's corrected rate with the NIC's own packet counter, and check that quarantined windows raise no entropy flag and the flood is still flagged and called DDoS at every loss level (about 30 minutes).
+    group: validate
+    kind: script
+    command: scripts/validate_loss_correlation.sh
+    needs: [gateway, attacker, crowd]
+    dangerous: true
+  - id: validate-ttl-crowd
+    title: Validate that a crowd with varied TTLs is not called a DDoS
+    description: On the chosen capture backend, run Normal traffic, add a Flash Crowd whose clients each keep their own TTL, and replay every crowd window through the deployed model. Passes when at most 2 percent of the windows are called DDoS and the crowd really raised the rate (about 25 minutes for two repeats).
+    group: validate
+    kind: script
+    command: scripts/validate_ttl_crowd.sh
+    needs: [gateway, crowd]
+    dangerous: true
+    params:
+      - {name: capture_mode, type: choice, choices: [kernel, pcap], flag: --capture-mode, default: kernel}
+  - id: validate-flash-crowd-service
+    title: Validate that enforcement during a Flash Crowd does not harm legitimate clients
+    description: For each crowd type on the chosen capture backend, run the same Flash Crowd once with Stage 2 stopped and once with it enforcing, while two client probes measure request success, latency and throughput. Fails if enforcement costs the clients more than the limits set in the script, or if any probe address is hard blocked (about 70 minutes per backend for the two default crowd types).
+    group: validate
+    kind: script
+    command: scripts/validate_flash_crowd_service.sh
+    needs: [gateway, crowd, victim]
+    dangerous: true
+    params:
+      - {name: capture_mode, type: choice, choices: [kernel, pcap], flag: --capture-mode, default: kernel}
+      - {name: crowds, type: str, flag: --crowds, default: "ttl nat_dense", help: "Crowd types, any of ttl, nat_dense and even"}
+  - id: probe-clients
+    title: Client probe for the service preservation validation
+    group: validate
+    kind: script
+    command: scripts/probe_clients.py
+    hidden: true
   - id: validate-v15-egress
     title: Validate capture on two egress interfaces
     description: Start the sensor on both egress interfaces, flood the first victim alone, the second victim alone and both together, and check that each interface keeps its own reading. Stage 2 is stopped during the run and its blocks are cleared first.

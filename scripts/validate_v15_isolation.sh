@@ -36,7 +36,8 @@
 #
 # Usage: bash scripts/validate_v15_isolation.sh
 # Environment (optional): GATEWAY_HOST, GATEWAY_SSH_KEY, ATTACK_HOST,
-#   ATTACK_SSH_KEY, CROWD_HOST, CROWD_SSH_KEY, BACKENDS, WARMUP_SECS, LEAD_SECS,
+#   ATTACK_SSH_KEY, CROWD_HOST, CROWD_SSH_KEY, BACKENDS, LEGIT_MIX (steady, bursty,
+#   sparse or nat, the shape of the legitimate traffic), WARMUP_SECS, LEAD_SECS,
 #   RAMP_SECS (start-up burst of the traffic generators, left out of the false
 #   positive counts), ATTACK_SECS, FP_MAX_PERCENT, RECALL_MIN_PERCENT, RECALL_FRACTION,
 #   FIRST_FLAG_SLACK, AVAILABILITY_MIN_PERCENT
@@ -50,6 +51,15 @@ ATTACK_SSH_KEY="${ATTACK_SSH_KEY:-$REPO/.lab-ssh/192.168.15.104}"
 CROWD_HOST="${CROWD_HOST:-root@192.168.15.250}"
 CROWD_SSH_KEY="${CROWD_SSH_KEY:-$REPO/.lab-ssh/192.168.15.10}"
 BACKENDS="${BACKENDS:-kernel}"
+LEGIT_MIX="${LEGIT_MIX:-steady}"
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --legit-mix) LEGIT_MIX="${2:-}"; shift 2 ;;
+        --backends) BACKENDS="${2:-}"; shift 2 ;;
+        *) echo "unknown argument: $1" >&2; exit 2 ;;
+    esac
+done
+[[ "$LEGIT_MIX" =~ ^(steady|bursty|sparse|nat)$ ]] || { echo "LEGIT_MIX takes steady, bursty, sparse or nat" >&2; exit 2; }
 WARMUP_SECS="${WARMUP_SECS:-900}"
 SETTLE_SECS="${SETTLE_SECS:-15}"
 LEAD_SECS="${LEAD_SECS:-85}"
@@ -97,13 +107,29 @@ scp -q -i "$CROWD_SSH_KEY" "${SSH_OPTS[@]}" "$REPO/traffic-gen/crowd/udp_flood.p
 # probe, "epoch ok|fail".
 PROBE='while :; do if curl -s -m 2 -o /dev/null http://10.0.0.20:8080/; then s=ok; else s=fail; fi; echo "$(date +%s) $s"; sleep 0.5; done'
 
+# The legitimate traffic shape, chosen with LEGIT_MIX: steady browsing, bursty
+# polling, sparse (few users), or NAT heavy (many users behind three addresses).
+case "$LEGIT_MIX" in
+    steady) LEGIT_LOCUST="locust -f locust.py --headless -u 150 -r 15"; LEGIT_SOURCES_N=0 ;;
+    bursty) LEGIT_LOCUST="locust -f locust_shapeB.py --headless -u 100 -r 10"; LEGIT_SOURCES_N=0 ;;
+    sparse) LEGIT_LOCUST="locust -f locust.py --headless -u 20 -r 2"; LEGIT_SOURCES_N=0 ;;
+    nat) LEGIT_LOCUST="locust -f locust.py --headless -u 150 -r 15"; LEGIT_SOURCES_N=3 ;;
+esac
+# legit_sources <pool file>: the file the generator draws its addresses from; the
+# NAT mix keeps only the first few addresses of the pool.
+legit_sources() {
+    if [ "$LEGIT_SOURCES_N" -gt 0 ]; then echo "/root/iso_nat_sources.txt"; else echo "$1"; fi
+}
+
 legit_crowd() {
-    crowd "cd /root && SOURCE_IPS_FILE=/root/source_lab3.txt timeout $TOTAL locust -f locust.py --headless -u 150 -r 15 --run-time ${TOTAL}s >/root/iso_crowd.log 2>&1 &
+    crowd "cd /root && head -n $LEGIT_SOURCES_N /root/source_lab3.txt > /root/iso_nat_sources.txt
+           SOURCE_IPS_FILE=$(legit_sources /root/source_lab3.txt) timeout $TOTAL $LEGIT_LOCUST --run-time ${TOTAL}s >/root/iso_crowd.log 2>&1 &
            timeout $TOTAL bash -c '$PROBE' > /root/iso_probe.txt 2>/dev/null &
            wait" >/dev/null 2>&1
 }
 legit_attacker() {
-    atk "cd /root && SOURCE_IPS_FILE=/root/source.txt timeout $TOTAL locust -f locust.py --headless -u 150 -r 15 --run-time ${TOTAL}s >/root/iso_legit.log 2>&1 &
+    atk "cd /root && head -n $LEGIT_SOURCES_N /root/source.txt > /root/iso_nat_sources.txt
+         SOURCE_IPS_FILE=$(legit_sources /root/source.txt) timeout $TOTAL $LEGIT_LOCUST --run-time ${TOTAL}s >/root/iso_legit.log 2>&1 &
          timeout $TOTAL bash -c '$PROBE' > /root/iso_probe.txt 2>/dev/null &
          wait" >/dev/null 2>&1
 }
