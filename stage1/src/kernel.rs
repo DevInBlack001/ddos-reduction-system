@@ -14,7 +14,7 @@ use aya::{
     programs::{tc, SchedClassifier, TcAttachType, Xdp, XdpMode},
     Ebpf, EbpfLoader,
 };
-use ddos_stage1_common::{Addr, Counters, FingerprintKey, FlowKey, PortKey, SourceKey, TtlKey};
+use ddos_stage1_common::{Addr, Counters, FingerprintKey, FlowKey, FlowSlotKey, PortKey, SourceKey, TtlKey};
 use log::{info, warn};
 use std::collections::HashMap;
 use std::net::IpAddr;
@@ -30,6 +30,9 @@ pub const DEFAULT_MAX_SOURCES: u32 = 65_536;
 pub const DEFAULT_MAX_FLOWS: u32 = 8_192;
 pub const DEFAULT_MAX_PROTECTED_HOSTS: u32 = 256;
 pub const DEFAULT_MAX_PORT_ENTRIES: u32 = 262_144;
+/// V16: (host, flow slot) pairs tracked per window. A starting point, set with
+/// `--max-flow-entries`.
+pub const DEFAULT_MAX_FLOW_ENTRIES: u32 = 262_144;
 /// Interfaces per side. A starting point, set with `--max-interfaces`.
 pub const DEFAULT_MAX_INTERFACES: u32 = 32;
 /// Highest value `--max-interfaces` accepts. Both sides together stay within the
@@ -60,6 +63,10 @@ pub struct MapSizes {
     pub sketch_promote: u32,
     /// Interfaces counted per side. Sizes the two per interface counter maps.
     pub interfaces: u32,
+    /// V16: flow slots per host. Must equal the analysis `--flow-slots`.
+    pub flow_slots: u32,
+    /// V16: (host, flow slot) pairs the flow slot histogram can hold.
+    pub flow_entries: u32,
 }
 
 /// Capacity of the exact heavy source set, fixed in the object.
@@ -79,6 +86,8 @@ impl Default for MapSizes {
             sketch_width: crate::sketch::DEFAULT_SKETCH_WIDTH as u32,
             sketch_promote: crate::sketch::DEFAULT_PROMOTE_PACKETS,
             interfaces: DEFAULT_MAX_INTERFACES,
+            flow_slots: crate::state::DEFAULT_FLOW_SLOTS,
+            flow_entries: DEFAULT_MAX_FLOW_ENTRIES,
         }
     }
 }
@@ -109,9 +118,10 @@ impl MapSizes {
         let ports = self.ports as u64 * (24 + 8 * cpus);
         let ttls = self.ttls() as u64 * (24 + 8 * cpus);
         let fingerprints = self.fingerprints() as u64 * (24 + 8 * cpus);
+        let flow_slots = self.flow_entries as u64 * (24 + 8 * cpus);
         let sketch = self.sketch_cells() * 8 * cpus;
         let heavy = HEAVY_ENTRIES as u64 * (32 + 8 * cpus);
-        sources + flows + counters + trie + ports + ttls + fingerprints + sketch + heavy
+        sources + flows + counters + trie + ports + ttls + fingerprints + flow_slots + sketch + heavy
     }
 
     /// Cells in the whole sketch, all rows.
@@ -136,6 +146,13 @@ mod size_tests {
         let sizes = MapSizes { protected_hosts: 6, ..MapSizes::default() };
         assert_eq!(sizes.ttls(), 6 * 256);
         assert_eq!(sizes.fingerprints(), 6 * 64);
+    }
+
+    #[test]
+    fn the_flow_slot_map_has_its_own_documented_size() {
+        let sizes = MapSizes::default();
+        assert_eq!(sizes.flow_entries, DEFAULT_MAX_FLOW_ENTRIES);
+        assert_eq!(sizes.flow_slots, crate::state::DEFAULT_FLOW_SLOTS);
     }
 
     #[test]
@@ -223,6 +240,11 @@ pub struct WindowSample {
     /// computed from. Only SYNs are counted, so a window with no new TCP
     /// connections legitimately has none of these.
     pub fingerprints: HashMap<u8, u64>,
+    /// V16: packets per flow slot. Only the set of active slots is used.
+    pub flow_slots: HashMap<u16, u64>,
+    /// V16: TCP connection attempts and teardowns this window.
+    pub tcp_syn: u64,
+    pub tcp_teardown: u64,
     /// V13: packets from sources the exact map had no room for and the sketch
     /// did not promote, and an estimate of how many distinct sources sent them.
     pub source_tail_packets: u64,
@@ -275,6 +297,7 @@ struct DrainStats {
     port_entries: u64,
     ttl_entries: u64,
     fingerprint_entries: u64,
+    flow_slot_entries: u64,
     drains: u64,
     errors: u64,
 }
@@ -315,13 +338,14 @@ impl KernelCapture {
 
         info!(
             "Kernel: map sizes | sources={} | flows={} | protected hosts={} | ports={} | ttls={} \
-             | fingerprints={} | locked memory ~{} MiB",
+             | fingerprints={} | flow slots={} | locked memory ~{} MiB",
             sizes.sources,
             sizes.flows,
             sizes.protected_hosts,
             sizes.ports,
             sizes.ttls(),
             sizes.fingerprints(),
+            sizes.flow_entries,
             sizes.approx_bytes() / (1024 * 1024)
         );
 
@@ -334,6 +358,7 @@ impl KernelCapture {
             .map_max_entries("PORT_HIST", sizes.ports)
             .map_max_entries("TTL_HIST", sizes.ttls())
             .map_max_entries("FINGERPRINT_HIST", sizes.fingerprints())
+            .map_max_entries("FLOW_HIST", sizes.flow_entries)
             .map_max_entries("SKETCH", sizes.sketch_cells() as u32)
             .map_max_entries("TAIL_BY_VICTIM", sizes.protected_hosts)
             .map_max_entries("COUNTERS", sizes.protected_hosts)
@@ -350,6 +375,7 @@ impl KernelCapture {
         Self::populate_targets(&mut ebpf, targets)?;
         Self::populate_excluded(&mut ebpf, exclude_ips)?;
         Self::populate_sketch(&mut ebpf, sizes)?;
+        Self::populate_flow_config(&mut ebpf, sizes)?;
 
         // XDP first. A driver without native support falls back to the generic
         // hook, which is slower but still correct, so this is worth trying
@@ -438,7 +464,7 @@ impl KernelCapture {
         let fill = (s.source_entries as f64 / self.sizes.sources as f64) * 100.0;
         info!(
             "Kernel: status | interface={} | ingress={} | egress={} | sources={} ({:.1}% of map) \
-             | flows={} | ports={} | ttls={} | fingerprints={} | drains={} | errors={}",
+             | flows={} | ports={} | ttls={} | fingerprints={} | flow slots={} | drains={} | errors={}",
             self.ingress.join(","),
             s.ingress_packets,
             s.egress_packets,
@@ -448,6 +474,7 @@ impl KernelCapture {
             s.port_entries,
             s.ttl_entries,
             s.fingerprint_entries,
+            s.flow_slot_entries,
             s.drains,
             s.errors,
         );
@@ -457,6 +484,7 @@ impl KernelCapture {
             ("port", s.port_entries, self.sizes.ports),
             ("TTL", s.ttl_entries, self.sizes.ttls()),
             ("fingerprint", s.fingerprint_entries, self.sizes.fingerprints()),
+            ("flow slot", s.flow_slot_entries, self.sizes.flow_entries),
         ] {
             if used >= capacity as u64 {
                 warn!(
@@ -562,6 +590,24 @@ impl KernelCapture {
         Ok(())
     }
 
+    /// Give the flow slot hash its random seed and the slot count. The seed is
+    /// random per run so an attacker cannot aim flows at one slot.
+    fn populate_flow_config(ebpf: &mut Ebpf, sizes: MapSizes) -> Result<(), String> {
+        let mut conf: Array<&mut MapData, u64> = ebpf
+            .map_mut("FLOW_CONF")
+            .ok_or("object has no 'FLOW_CONF' map")?
+            .try_into()
+            .map_err(|e| format!("'FLOW_CONF' has an unexpected type: {}", error_chain(&e)))?;
+        for (i, v) in [crate::flowstate::random_seed(), sizes.flow_slots as u64]
+            .into_iter()
+            .enumerate()
+        {
+            conf.set(i as u32, &v, 0)
+                .map_err(|e| format!("could not configure the flow slots: {}", error_chain(&e)))?;
+        }
+        Ok(())
+    }
+
     /// Read and clear every map, returning one sample per host that saw
     /// traffic.
     ///
@@ -583,13 +629,15 @@ impl KernelCapture {
             .and_then(|_| self.drain_flows(&mut out))
             .and_then(|_| self.drain_ports(&mut out))
             .and_then(|_| self.drain_ttls(&mut out))
-            .and_then(|_| self.drain_fingerprints(&mut out));
+            .and_then(|_| self.drain_fingerprints(&mut out))
+            .and_then(|_| self.drain_flow_slots(&mut out));
 
         self.stats.drains += 1;
         if result.is_err() {
             self.stats.errors += 1;
         }
-        let (mut sources, mut flows, mut ports, mut ttls, mut fingerprints) = (0u64, 0u64, 0u64, 0u64, 0u64);
+        let (mut sources, mut flows, mut ports, mut ttls, mut fingerprints, mut flow_slots) =
+            (0u64, 0u64, 0u64, 0u64, 0u64, 0u64);
         for sample in out.values() {
             self.stats.ingress_packets += sample.ingress_packets;
             self.stats.egress_packets += sample.egress_packets;
@@ -598,12 +646,14 @@ impl KernelCapture {
             ports += sample.ports.len() as u64;
             ttls += sample.ttls.len() as u64;
             fingerprints += sample.fingerprints.len() as u64;
+            flow_slots += sample.flow_slots.len() as u64;
         }
         self.stats.source_entries = peak(self.stats.source_entries, sources);
         self.stats.flow_entries = peak(self.stats.flow_entries, flows);
         self.stats.port_entries = peak(self.stats.port_entries, ports);
         self.stats.ttl_entries = peak(self.stats.ttl_entries, ttls);
         self.stats.fingerprint_entries = peak(self.stats.fingerprint_entries, fingerprints);
+        self.stats.flow_slot_entries = peak(self.stats.flow_slot_entries, flow_slots);
 
         result.map(|_| out)
     }
@@ -668,6 +718,8 @@ impl KernelCapture {
                     entry.gre += c.gre;
                     entry.esp += c.esp;
                     entry.other += c.other;
+                    entry.tcp_syn += c.tcp_syn;
+                    entry.tcp_teardown += c.tcp_teardown;
                 }
             }
             let _ = map.remove(&key);
@@ -846,6 +898,28 @@ impl KernelCapture {
                     .or_default()
                     .fingerprints
                     .insert(key.bucket, total);
+            }
+            let _ = map.remove(&key);
+        }
+        Ok(())
+    }
+
+    fn drain_flow_slots(&mut self, out: &mut HashMap<IpAddr, WindowSample>) -> Result<(), String> {
+        let mut map: PerCpuHashMap<&mut MapData, FlowSlotKey, u64> = self
+            .ebpf
+            .map_mut("FLOW_HIST")
+            .ok_or("object has no 'FLOW_HIST' map")?
+            .try_into()
+            .map_err(|e| format!("'FLOW_HIST' has an unexpected type: {}", error_chain(&e)))?;
+
+        let keys: Vec<FlowSlotKey> = map.keys().filter_map(|k| k.ok()).collect();
+        for key in keys {
+            if let Ok(per_cpu) = map.get(&key, 0) {
+                let total: u64 = per_cpu.iter().sum();
+                out.entry(from_addr(&key.victim))
+                    .or_default()
+                    .flow_slots
+                    .insert(key.slot, total);
             }
             let _ = map.remove(&key);
         }

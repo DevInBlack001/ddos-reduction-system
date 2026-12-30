@@ -46,6 +46,15 @@ pub const DEFAULT_MAX_TRACKED_FLOWS: usize = 8192;
 /// Targets tracked when a victim list or subnet is configured. A starting
 /// point sized above a /24, not a measured optimum.
 pub const DEFAULT_MAX_TARGETS: usize = 1024;
+
+/// V16: flow slots per host. Starting points, not measured optima.
+pub const DEFAULT_FLOW_SLOTS: u32 = 16_384;
+pub const MIN_FLOW_SLOTS: u32 = 64;
+pub const MAX_FLOW_SLOTS: u32 = 65_536;
+/// Windows a flow may stay silent and keep its age.
+pub const DEFAULT_FLOW_IDLE_WINDOWS: u32 = 3;
+/// Age in windows at which a flow counts as long lived.
+pub const DEFAULT_FLOW_LONG_AGE_WINDOWS: u32 = 30;
 pub const DEFAULT_EMERGENCY_VOLUME_SIGMA: f64 = 10.0;
 pub const DEFAULT_ENTROPY_K_FALLBACK: f64 = 0.8;
 /// Was 0.2, below `DEFAULT_RATE_SIGMA_FLOOR_RATIO` (0.24), so
@@ -276,6 +285,12 @@ pub struct AnalysisConfig {
     /// deviations, and readings before it can flag. Starting points.
     pub interface_k: f64,
     pub interface_warmup: u32,
+    /// V16: flow slots per host, the size of each host's flow state table.
+    pub flow_slots: u32,
+    /// V16: windows a flow may stay silent and keep its age.
+    pub flow_idle_windows: u32,
+    /// V16: age in windows at which a flow counts as long lived.
+    pub flow_long_age_windows: u32,
 }
 
 impl Default for AnalysisConfig {
@@ -325,6 +340,9 @@ impl Default for AnalysisConfig {
             interface_stats:        Vec::new(),
             interface_k:            crate::interface_readings::WatchConfig::default().k,
             interface_warmup:       crate::interface_readings::WatchConfig::default().warmup_readings,
+            flow_slots:             DEFAULT_FLOW_SLOTS,
+            flow_idle_windows:      DEFAULT_FLOW_IDLE_WINDOWS,
+            flow_long_age_windows:  DEFAULT_FLOW_LONG_AGE_WINDOWS,
         }
     }
 }
@@ -438,6 +456,12 @@ pub struct TargetState {
     /// count, so it reuses the identical entropy math rather than a raw
     /// histogram this file would then have to reduce to entropy itself.
     pub(crate) fingerprint_entropy: EntropyAccumulator<u8>,
+    /// V16: TCP connection attempts and teardowns in the current window.
+    pub(crate) tcp_syn_count: u32,
+    pub(crate) tcp_teardown_count: u32,
+    /// V16: flow state table, created when the first flow is seen. Not
+    /// persisted: it describes live connections, not a baseline.
+    pub(crate) flow_table: Option<crate::flowstate::FlowTable>,
     pub(crate) window_packet_count: usize,
     /// V5: packets seen on the egress side for this victim in the current
     /// window, i.e. what survived filtering. Reset at every window close.
@@ -537,6 +561,9 @@ impl TargetState {
             port_entropy: EntropyAccumulator::new(),
             welford_ttl: WelfordAccumulator::default(),
             fingerprint_entropy: EntropyAccumulator::new(),
+            tcp_syn_count: 0,
+            tcp_teardown_count: 0,
+            flow_table: None,
             window_packet_count: 0,
             egress_packet_count: 0,
             last_window_close: Instant::now(),

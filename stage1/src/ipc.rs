@@ -1,7 +1,7 @@
 //! The feature vector sent to Stage 2 over a Unix domain socket.
 //!
-//! An 8 byte frame header (magic, version, length) then 224 bytes, little
-//! endian, unpacked in Python with `<24d16s16s`. The full
+//! An 8 byte frame header (magic, version, length) then 272 bytes, little
+//! endian, unpacked in Python with `<30d16s16s`. The full
 //! field table is in docs/ipc.md, and any change to it is a change to both
 //! stages in the same commit.
 //!
@@ -31,16 +31,16 @@ use std::{
 pub const SOCKET_PATH: &str = "/run/ddos_stage1/stage1.sock";
 
 /// Wire size of one serialised `FeatureVector` in bytes.
-/// 24 fields × 8 bytes (f64) = 192 bytes + 16 bytes for dominant IP + 16 bytes for victim IP = 224 bytes.
-/// Python format: `struct.unpack('<24d16s16s', data)`
-pub const FEATURE_VECTOR_BYTES: usize = 224;
+/// 30 fields × 8 bytes (f64) = 240 bytes + 16 bytes for dominant IP + 16 bytes for victim IP = 272 bytes.
+/// Python format: `struct.unpack('<30d16s16s', data)`
+pub const FEATURE_VECTOR_BYTES: usize = 272;
 
 /// Every message starts with a frame header: the magic `FLOD`, a `u16`
 /// protocol version and a `u16` payload length, little endian, 8 bytes.
 pub const FRAME_MAGIC: [u8; 4] = *b"FLOD";
 
 /// Version of the payload layout. Raise it with any change to the field table.
-pub const WIRE_VERSION: u16 = 3;
+pub const WIRE_VERSION: u16 = 4;
 
 /// Size of the frame header in bytes.
 pub const FRAME_HEADER_BYTES: usize = 8;
@@ -66,8 +66,8 @@ pub const FLAG_ENTROPY_ANOMALY: u8 = 0x02;
 
 /// The data payload handed to Stage 2 after every anomalous window.
 ///
-/// Wire format: 24 × f64 (little-endian) + 16 bytes dominant IP + 16 bytes victim IP = 224 bytes total.
-/// Python unpacks with: `struct.unpack('<24d16s16s', data)`
+/// Wire format: 30 × f64 (little-endian) + 16 bytes dominant IP + 16 bytes victim IP = 272 bytes total.
+/// Python unpacks with: `struct.unpack('<30d16s16s', data)`
 ///
 /// Field order matches the Python unpack string. Do not reorder.
 #[derive(Debug, Clone)]
@@ -144,6 +144,19 @@ pub struct FeatureVector {
     /// Share of this window's packets lost on the receive path, 0.0 to 1.0.
     /// `ewma_rate` is already scaled up for it; Stage 2 reports it.
     pub loss_ratio: f64,
+    /// V16: TCP packets with SYN set and ACK clear, over TCP packets. 0.0
+    /// when the window had no TCP.
+    pub syn_ratio: f64,
+    /// V16: TCP packets with FIN or RST set, over TCP packets.
+    pub teardown_ratio: f64,
+    /// V16: estimated distinct flows in the window.
+    pub flow_count: f64,
+    /// V16: flows per packet, at most 1.0.
+    pub flow_density: f64,
+    /// V16: share of the window's flows already alive in an earlier window.
+    pub flow_persistence: f64,
+    /// V16: share of the window's flows alive for the long age or more.
+    pub flow_long_lived_share: f64,
     /// The dominant IP address in this window (used for mitigation blocks).
     pub dominant_ip: std::net::IpAddr,
     /// The victim destination IP address.
@@ -154,10 +167,10 @@ impl FeatureVector {
     /// Serialise the feature vector into a fixed-size byte buffer.
     ///
     /// All numeric fields are written as **little-endian f64** to match
-    /// Python's `struct.unpack('<24d16s16s', data)` format string exactly.
+    /// Python's `struct.unpack('<30d16s16s', data)` format string exactly.
     ///
     /// # Returns
-    /// Exactly 224 bytes, no padding.
+    /// Exactly 272 bytes, no padding.
     pub fn to_bytes(&self) -> [u8; FEATURE_VECTOR_BYTES] {
         let mut buf = Vec::with_capacity(FEATURE_VECTOR_BYTES);
 
@@ -210,6 +223,18 @@ impl FeatureVector {
             .expect("write is_warmup");
         buf.write_f64::<LittleEndian>(self.loss_ratio)
             .expect("write loss_ratio");
+        buf.write_f64::<LittleEndian>(self.syn_ratio)
+            .expect("write syn_ratio");
+        buf.write_f64::<LittleEndian>(self.teardown_ratio)
+            .expect("write teardown_ratio");
+        buf.write_f64::<LittleEndian>(self.flow_count)
+            .expect("write flow_count");
+        buf.write_f64::<LittleEndian>(self.flow_density)
+            .expect("write flow_density");
+        buf.write_f64::<LittleEndian>(self.flow_persistence)
+            .expect("write flow_persistence");
+        buf.write_f64::<LittleEndian>(self.flow_long_lived_share)
+            .expect("write flow_long_lived_share");
 
         // Serialize dominant_ip as 16 bytes (IPv6 or IPv6-mapped IPv4 address)
         let ip_v6 = match self.dominant_ip {
@@ -400,6 +425,12 @@ mod tests {
             fingerprint_diversity: 0.44,
             is_warmup: 0.0,
             loss_ratio: 0.07,
+            syn_ratio: 0.31,
+            teardown_ratio: 0.02,
+            flow_count: 812.0,
+            flow_density: 0.48,
+            flow_persistence: 0.85,
+            flow_long_lived_share: 0.12,
             dominant_ip: std::net::IpAddr::V4(std::net::Ipv4Addr::new(192, 168, 1, 4)),
             victim_ip:   std::net::IpAddr::V4(std::net::Ipv4Addr::new(10, 0, 0, 3)),
         }
@@ -410,7 +441,8 @@ mod tests {
     fn serialised_size_is_correct() {
         let bytes = sample_fv().to_bytes();
         assert_eq!(bytes.len(), FEATURE_VECTOR_BYTES);
-        assert_eq!(FEATURE_VECTOR_BYTES, 224);
+        assert_eq!(FEATURE_VECTOR_BYTES, 272);
+        assert_eq!(WIRE_VERSION, 4);
     }
 
     /// The frame header carries the magic, the version and the payload length.
@@ -458,6 +490,12 @@ mod tests {
         let fingerprint_diversity = cur.read_f64::<LittleEndian>().unwrap();
         let is_warmup             = cur.read_f64::<LittleEndian>().unwrap();
         let loss_ratio            = cur.read_f64::<LittleEndian>().unwrap();
+        let syn_ratio             = cur.read_f64::<LittleEndian>().unwrap();
+        let teardown_ratio        = cur.read_f64::<LittleEndian>().unwrap();
+        let flow_count            = cur.read_f64::<LittleEndian>().unwrap();
+        let flow_density          = cur.read_f64::<LittleEndian>().unwrap();
+        let flow_persistence      = cur.read_f64::<LittleEndian>().unwrap();
+        let flow_long_lived_share = cur.read_f64::<LittleEndian>().unwrap();
 
         let mut ip_bytes = [0u8; 16];
         std::io::Read::read_exact(&mut cur, &mut ip_bytes).unwrap();
@@ -491,8 +529,27 @@ mod tests {
         assert!((fingerprint_diversity - 0.44).abs() < 1e-9);
         assert!((is_warmup             - 0.0 ).abs() < 1e-9);
         assert!((loss_ratio            - 0.07).abs() < 1e-9);
+        assert!((syn_ratio             - 0.31).abs() < 1e-9);
+        assert!((teardown_ratio        - 0.02).abs() < 1e-9);
+        assert!((flow_count            - 812.0).abs() < 1e-9);
+        assert!((flow_density          - 0.48).abs() < 1e-9);
+        assert!((flow_persistence      - 0.85).abs() < 1e-9);
+        assert!((flow_long_lived_share - 0.12).abs() < 1e-9);
         assert_eq!(dominant_ip, std::net::IpAddr::V6(std::net::Ipv4Addr::new(192, 168, 1, 4).to_ipv6_mapped()));
         assert_eq!(victim_ip, std::net::IpAddr::V6(std::net::Ipv4Addr::new(10, 0, 0, 3).to_ipv6_mapped()));
+    }
+
+    /// The six V16 fields sit directly after loss_ratio and before the two
+    /// address fields, so the first 24 fields keep their offsets.
+    #[test]
+    fn the_flow_state_fields_follow_loss_ratio_and_precede_the_addresses() {
+        let bytes = sample_fv().to_bytes();
+        let at = |i: usize| f64::from_le_bytes(bytes[i * 8..i * 8 + 8].try_into().unwrap());
+        assert_eq!(at(23), 0.07);
+        assert_eq!(at(24), 0.31);
+        assert_eq!(at(29), 0.12);
+        assert_eq!(&bytes[240 + 10..240 + 12], &[0xff, 0xff]);
+        assert_eq!(&bytes[272 - 6..], &[0xff, 0xff, 10, 0, 0, 3]);
     }
 
     /// FLAG constants must not overlap.

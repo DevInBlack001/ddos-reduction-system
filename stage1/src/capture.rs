@@ -67,6 +67,18 @@ pub struct PacketMeta {
     /// style), and forcing every other packet into some bucket would mix
     /// "not applicable" with a real, if unusual, all zero fingerprint.
     pub fingerprint_bucket: Option<u8>,
+    /// V16: `TCP_STATE_*` from the common crate. `TCP_STATE_NONE` for any
+    /// packet that is not a TCP connection attempt or teardown.
+    pub tcp_state: u8,
+}
+
+/// TCP flags byte for the V16 connection state classification.
+fn tcp_flags_byte(tcp: &TcpSlice) -> u8 {
+    use ddos_stage1_common::{TCP_ACK, TCP_FIN, TCP_RST, TCP_SYN};
+    (if tcp.fin() { TCP_FIN } else { 0 })
+        | (if tcp.syn() { TCP_SYN } else { 0 })
+        | (if tcp.rst() { TCP_RST } else { 0 })
+        | (if tcp.ack() { TCP_ACK } else { 0 })
 }
 
 /// Number of buckets in `FINGERPRINT_HIST` / `stage1-ebpf`'s
@@ -389,14 +401,17 @@ pub fn run_capture_thread(
 
         // V7's port entropy and TCP fingerprint diversity features read the
         // same already parsed transport slice `dst_port` already reads.
-        let (dst_port, source_port, fingerprint_bucket) = match sliced.transport {
+        let (dst_port, source_port, fingerprint_bucket, tcp_state) = match sliced.transport {
             Some(TransportSlice::Tcp(ref slice)) => (
                 slice.destination_port(),
                 slice.source_port(),
                 slice.syn().then(|| fingerprint_bucket(slice)),
+                ddos_stage1_common::tcp_state(tcp_flags_byte(slice)),
             ),
-            Some(TransportSlice::Udp(ref slice)) => (slice.destination_port(), slice.source_port(), None),
-            _ => (0, 0, None),
+            Some(TransportSlice::Udp(ref slice)) => {
+                (slice.destination_port(), slice.source_port(), None, ddos_stage1_common::TCP_STATE_NONE)
+            }
+            _ => (0, 0, None, ddos_stage1_common::TCP_STATE_NONE),
         };
 
         let protocol = match ip_num.0 {
@@ -414,7 +429,7 @@ pub fn run_capture_thread(
         // Forward metadata to the analysis thread via the bounded channel.
         let meta = PacketMeta {
             direction: cfg.direction, src_ip, dst_ip, arrived_at, protocol, dst_port,
-            source_port, ttl, fingerprint_bucket,
+            source_port, ttl, fingerprint_bucket, tcp_state,
         };
 
         // Blocks when the channel is full, which is what keeps memory bounded
@@ -584,5 +599,41 @@ mod tests {
         let raw = synthetic_tcp_frame(64, 51_000, 65_535, false, &[TcpOptionElement::MaximumSegmentSize(1460)]);
         let (_, _, bucket) = parsed_tcp(&raw);
         assert_eq!(bucket, None);
+    }
+
+    fn state_of(configure: impl FnOnce(etherparse::PacketBuilderStep<etherparse::TcpHeader>) -> etherparse::PacketBuilderStep<etherparse::TcpHeader>) -> u8 {
+        let builder = configure(
+            PacketBuilder::ethernet2([0, 1, 2, 3, 4, 5], [6, 7, 8, 9, 10, 11])
+                .ipv4([198, 51, 100, 9], [192, 0, 2, 3], 64)
+                .tcp(51_000, 443, 0, 512),
+        );
+        let mut raw = Vec::new();
+        builder.write(&mut raw, &[]).expect("serialise synthetic frame");
+        let sliced = LaxSlicedPacket::from_ethernet(&raw).expect("parses");
+        match sliced.transport.as_ref().expect("tcp header") {
+            TransportSlice::Tcp(slice) => ddos_stage1_common::tcp_state(tcp_flags_byte(slice)),
+            _ => panic!("expected a TCP transport slice"),
+        }
+    }
+
+    #[test]
+    fn a_syn_segment_is_classified_as_a_connection_attempt() {
+        assert_eq!(state_of(|b| b.syn()), ddos_stage1_common::TCP_STATE_SYN);
+    }
+
+    #[test]
+    fn a_syn_ack_segment_is_not_a_connection_attempt() {
+        assert_eq!(state_of(|b| b.syn().ack(1)), ddos_stage1_common::TCP_STATE_NONE);
+    }
+
+    #[test]
+    fn fin_and_rst_segments_are_classified_as_teardown() {
+        assert_eq!(state_of(|b| b.fin().ack(1)), ddos_stage1_common::TCP_STATE_TEARDOWN);
+        assert_eq!(state_of(|b| b.rst()), ddos_stage1_common::TCP_STATE_TEARDOWN);
+    }
+
+    #[test]
+    fn a_plain_ack_segment_carries_no_connection_state() {
+        assert_eq!(state_of(|b| b.ack(1)), ddos_stage1_common::TCP_STATE_NONE);
     }
 }

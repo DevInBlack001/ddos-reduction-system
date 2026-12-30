@@ -227,6 +227,30 @@ fn ensure_target<'a>(
     targets_map.get_mut(&victim)
 }
 
+/// Column header of the `--train-csv` file. The V16 flow state columns follow
+/// `label`, so the first 13 columns keep their position.
+pub const TRAIN_CSV_HEADER: &str = "entropy,ewma_rate,mean_h,mean_r,sigma_h,sigma_r,\
+proto_ratio,dominant_ip_ratio,source_port_entropy,ttl_variance,fingerprint_diversity,\
+timestamp,label,syn_ratio,teardown_ratio,flow_count,flow_density,flow_persistence,\
+flow_long_lived_share";
+
+/// Whether an existing training file starts with this sensor's header.
+fn csv_header_matches(path: &str) -> bool {
+    use std::io::{BufRead, BufReader, Read};
+    match std::fs::File::open(path) {
+        Ok(f) => {
+            let mut first = String::new();
+            // An empty file has no header to disagree with.
+            match BufReader::new(f).take(4096).read_line(&mut first) {
+                Ok(0) => true,
+                Ok(_) => first.trim_end() == TRAIN_CSV_HEADER,
+                Err(_) => false,
+            }
+        }
+        Err(_) => false,
+    }
+}
+
 /// Whether a window's entropy counts as an anomaly.
 ///
 /// Requires a minimum sample size, because entropy is 0.0 both for an empty
@@ -274,6 +298,11 @@ pub fn log_effective_tuning(cfg: &AnalysisConfig) {
         cfg.max_tracked_flows,
         cfg.loss_max_correction,
         cfg.loss_quarantine_ratio,
+    );
+
+    info!(
+        "Analysis: flow state | slots per host {} | idle tolerance {} windows | long lived at {} windows",
+        cfg.flow_slots, cfg.flow_idle_windows, cfg.flow_long_age_windows
     );
 
     // Bounds are advisory. An operator who means it can still pass anything;
@@ -345,16 +374,20 @@ pub fn run_analysis_thread(cfg: AnalysisConfig, mut source: PacketSource) {
     // Open the CSV training file if --train-csv was passed.
     let mut csv_writer: Option<std::fs::File> = if let Some(ref path) = cfg.train_csv {
         let file_exists = std::path::Path::new(path).exists();
+        let header_matches = !file_exists || csv_header_matches(path);
+        if !header_matches {
+            warn!(
+                "Analysis: '{}' has a different column header than this sensor writes. \
+                 Training disabled, use a new file.",
+                path
+            );
+        }
         match std::fs::OpenOptions::new().create(true).append(true).open(path) {
+            Ok(_) if !header_matches => None,
             Ok(mut f) => {
-                if !file_exists {
-                    // Write CSV header only if the file is new.
-                    let _ = writeln!(
-                        f,
-                        "entropy,ewma_rate,mean_h,mean_r,sigma_h,sigma_r,\
-                         proto_ratio,dominant_ip_ratio,source_port_entropy,\
-                         ttl_variance,fingerprint_diversity,timestamp,label"
-                    );
+                if !file_exists || std::fs::metadata(path).map(|m| m.len() == 0).unwrap_or(false) {
+                    // Write CSV header only if the file is new or empty.
+                    let _ = writeln!(f, "{}", TRAIN_CSV_HEADER);
                 }
                 info!("Analysis: training mode on, writing CSV to '{}' with label={}", path, cfg.train_label);
                 Some(f)
@@ -367,6 +400,9 @@ pub fn run_analysis_thread(cfg: AnalysisConfig, mut source: PacketSource) {
     } else {
         None
     };
+
+    // V16: seed for the flow slot hash, drawn once per run.
+    let flow_seed = crate::flowstate::random_seed();
 
     // Keep track of target states per destination IP
     let mut targets_map: HashMap<IpAddr, TargetState> = HashMap::new();
@@ -511,6 +547,16 @@ pub fn run_analysis_thread(cfg: AnalysisConfig, mut source: PacketSource) {
                             for (bucket, count) in &sample.fingerprints {
                                 target_state.fingerprint_entropy.add_packets(*bucket, *count as u32);
                             }
+                            // V16: the kernel already reduced each flow to a
+                            // slot, so the table only marks the active ones.
+                            let table = target_state.flow_table.get_or_insert_with(|| {
+                                crate::flowstate::FlowTable::new(cfg.flow_slots as usize)
+                            });
+                            for slot in sample.flow_slots.keys() {
+                                table.mark(*slot as usize);
+                            }
+                            target_state.tcp_syn_count += sample.tcp_syn as u32;
+                            target_state.tcp_teardown_count += sample.tcp_teardown as u32;
                             target_state.kernel_counted += sample.ingress_packets;
                             // The sketched tail was seen too: it is a summary, not
                             // packet loss, so the loss figure must not count it.
@@ -591,6 +637,22 @@ pub fn run_analysis_thread(cfg: AnalysisConfig, mut source: PacketSource) {
                 target_state.welford_ttl.update(meta.ttl as f64);
                 if let Some(bucket) = meta.fingerprint_bucket {
                     target_state.fingerprint_entropy.add_packet(bucket);
+                }
+
+                // V16: flow state. The slot is the same hash the kernel
+                // program computes.
+                let slot = crate::flowstate::slot_of(
+                    &meta.dst_ip, &meta.src_ip, meta.source_port, meta.dst_port,
+                    proto_num, flow_seed, cfg.flow_slots,
+                );
+                target_state
+                    .flow_table
+                    .get_or_insert_with(|| crate::flowstate::FlowTable::new(cfg.flow_slots as usize))
+                    .mark(slot);
+                match meta.tcp_state {
+                    ddos_stage1_common::TCP_STATE_SYN => target_state.tcp_syn_count += 1,
+                    ddos_stage1_common::TCP_STATE_TEARDOWN => target_state.tcp_teardown_count += 1,
+                    _ => {}
                 }
 
                 // Increment the Layer 4 protocol counter for the current window.
@@ -741,6 +803,29 @@ pub fn run_analysis_thread(cfg: AnalysisConfig, mut source: PacketSource) {
                 0.0
             };
 
+            // V16: connection state ratios and the flow table's window values.
+            let tcp_total = target_state.tcp_count.max(1) as f64;
+            let syn_ratio = if target_state.tcp_count > 0 {
+                (target_state.tcp_syn_count as f64 / tcp_total).min(1.0)
+            } else {
+                0.0
+            };
+            let teardown_ratio = if target_state.tcp_count > 0 {
+                (target_state.tcp_teardown_count as f64 / tcp_total).min(1.0)
+            } else {
+                0.0
+            };
+            let flow_window = match target_state.flow_table.as_mut() {
+                Some(table) => table.close_window(
+                    target_state.window_packet_count as u64,
+                    cfg.flow_idle_windows,
+                    cfg.flow_long_age_windows,
+                ),
+                None => crate::flowstate::FlowWindow::default(),
+            };
+            target_state.tcp_syn_count = 0;
+            target_state.tcp_teardown_count = 0;
+
             let total_packets = target_state.window_packet_count.max(1) as f64;
             let proto_tcp = target_state.tcp_count as f64 / total_packets;
             let proto_udp = target_state.udp_count as f64 / total_packets;
@@ -838,6 +923,12 @@ pub fn run_analysis_thread(cfg: AnalysisConfig, mut source: PacketSource) {
                     ttl_variance,
                     fingerprint_diversity,
                     loss_ratio: loss,
+                    syn_ratio,
+                    teardown_ratio,
+                    flow_count: flow_window.flow_count,
+                    flow_density: flow_window.flow_density,
+                    flow_persistence: flow_window.persistence,
+                    flow_long_lived_share: flow_window.long_lived_share,
                     is_warmup: 1.0,
                     dominant_ip: IpAddr::V4(std::net::Ipv4Addr::new(0, 0, 0, 0)), // No dominant IP during warmup
                     victim_ip,
@@ -1103,6 +1194,12 @@ pub fn run_analysis_thread(cfg: AnalysisConfig, mut source: PacketSource) {
                     ttl_variance,
                     fingerprint_diversity,
                     loss_ratio: loss,
+                    syn_ratio,
+                    teardown_ratio,
+                    flow_count: flow_window.flow_count,
+                    flow_density: flow_window.flow_density,
+                    flow_persistence: flow_window.persistence,
+                    flow_long_lived_share: flow_window.long_lived_share,
                     is_warmup: 0.0,
                     dominant_ip,
                     victim_ip,
@@ -1127,14 +1224,18 @@ pub fn run_analysis_thread(cfg: AnalysisConfig, mut source: PacketSource) {
             if let Some(ref mut f) = csv_writer {
                 let _ = writeln!(
                     f,
-                    "{:.6},{:.6},{:.6},{:.6},{:.6},{:.6},{:.6},{:.6},{:.6},{:.6},{:.6},{:.3},{}",
+                    "{:.6},{:.6},{:.6},{:.6},{:.6},{:.6},{:.6},{:.6},{:.6},{:.6},{:.6},{:.3},{},\
+                     {:.6},{:.6},{:.3},{:.6},{:.6},{:.6}",
                     h, r,
                     target_state.welford_entropy.mean, target_state.welford_rate.mean,
                     sigma_h, sigma_r,
                     proto_ratio, dominant_ip_ratio,
                     source_port_entropy, ttl_variance, fingerprint_diversity,
                     timestamp,
-                    current_train_label
+                    current_train_label,
+                    syn_ratio, teardown_ratio, flow_window.flow_count,
+                    flow_window.flow_density, flow_window.persistence,
+                    flow_window.long_lived_share
                 );
             }
 
@@ -1223,6 +1324,27 @@ fn write_active_flows(flow_counts: &HashMap<(IpAddr, IpAddr, u16, u8), u32>, tim
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_training_header_lists_the_flow_state_columns_after_the_label() {
+        let cols: Vec<&str> = TRAIN_CSV_HEADER.split(',').collect();
+        assert_eq!(cols[12], "label");
+        assert_eq!(cols.len(), 19);
+        assert_eq!(cols[18], "flow_long_lived_share");
+    }
+
+    #[test]
+    fn a_training_file_with_an_older_header_is_not_appended_to() {
+        let dir = std::env::temp_dir().join(format!("flod_hdr_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let old = dir.join("old.csv");
+        std::fs::write(&old, "entropy,label\n1,0\n").unwrap();
+        assert!(!csv_header_matches(old.to_str().unwrap()));
+        let current = dir.join("new.csv");
+        std::fs::write(&current, format!("{TRAIN_CSV_HEADER}\n")).unwrap();
+        assert!(csv_header_matches(current.to_str().unwrap()));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
     use crate::capture::{Direction, PacketMeta, Protocol};
     use crate::ipc::FEATURE_VECTOR_BYTES;
     // Production code reads these from AnalysisConfig; only the tests need the
@@ -1670,6 +1792,7 @@ mod tests {
             source_port: 51234,
             ttl: 64,
             fingerprint_bucket: None,
+            tcp_state: ddos_stage1_common::TCP_STATE_NONE,
         }
     }
 

@@ -13,6 +13,7 @@ mod analysis;
 mod capture;
 mod entropy;
 mod ewma;
+mod flowstate;
 mod ipc;
 mod kernel;
 mod loss;
@@ -162,6 +163,12 @@ struct CliArgs {
     sketch_promote:       u32,
     max_protected_hosts:  u32,
     max_port_entries:     u32,
+    /// V16: flow state. Slots per host, idle tolerance and long lived age in
+    /// windows, and kernel map entries for (host, slot) pairs.
+    flow_slots:           u32,
+    flow_idle_windows:    u32,
+    flow_long_age_windows: u32,
+    max_flow_entries:     u32,
     /// Interfaces per side, both backends.
     max_interfaces:       u32,
     /// Per interface baseline: boundary in standard deviations, warm-up readings.
@@ -203,6 +210,10 @@ impl CliArgs {
         let mut sketch_promote = crate::sketch::DEFAULT_PROMOTE_PACKETS;
         let mut max_protected_hosts = crate::kernel::DEFAULT_MAX_PROTECTED_HOSTS;
         let mut max_port_entries = crate::kernel::DEFAULT_MAX_PORT_ENTRIES;
+        let mut flow_slots = state::DEFAULT_FLOW_SLOTS;
+        let mut flow_idle_windows = state::DEFAULT_FLOW_IDLE_WINDOWS;
+        let mut flow_long_age_windows = state::DEFAULT_FLOW_LONG_AGE_WINDOWS;
+        let mut max_flow_entries = crate::kernel::DEFAULT_MAX_FLOW_ENTRIES;
         let mut max_interfaces = crate::kernel::DEFAULT_MAX_INTERFACES;
         let mut interface_k = crate::interface_readings::WatchConfig::default().k;
         let mut interface_warmup = crate::interface_readings::WatchConfig::default().warmup_readings;
@@ -320,6 +331,30 @@ impl CliArgs {
                 "--max-port-entries" => {
                     i += 1;
                     max_port_entries = parse_positive_u64(args.get(i), "--max-port-entries") as u32;
+                }
+                "--flow-slots" => {
+                    i += 1;
+                    let n = parse_positive_u64(args.get(i), "--flow-slots");
+                    if n < state::MIN_FLOW_SLOTS as u64 || n > state::MAX_FLOW_SLOTS as u64 {
+                        eprintln!(
+                            "Error: --flow-slots must be between {} and {}, got {n}.",
+                            state::MIN_FLOW_SLOTS, state::MAX_FLOW_SLOTS
+                        );
+                        process::exit(1);
+                    }
+                    flow_slots = n as u32;
+                }
+                "--flow-idle-windows" => {
+                    i += 1;
+                    flow_idle_windows = parse_positive_u64(args.get(i), "--flow-idle-windows").min(255) as u32;
+                }
+                "--flow-long-age-windows" => {
+                    i += 1;
+                    flow_long_age_windows = parse_positive_u64(args.get(i), "--flow-long-age-windows").min(255) as u32;
+                }
+                "--max-flow-entries" => {
+                    i += 1;
+                    max_flow_entries = parse_positive_u64(args.get(i), "--max-flow-entries").min(u32::MAX as u64) as u32;
                 }
                 "--interface-k" => {
                     i += 1;
@@ -556,7 +591,7 @@ impl CliArgs {
 
         Self { interfaces, egress_interfaces, victim_targets, exclude_ips, k, alpha, socket, no_filter, log_file, train_csv, train_label, baseline_path, baseline_ttl_secs, capture_mode, bpf_object,
                entropy_sigma_floor, entropy_sigma_ceiling, rate_sigma_floor, rate_sigma_floor_ratio, distributed_dominance,
-               entropy_min_packets, entropy_learn_min_packets, warmup_max_windows, max_sources, max_flows, sketch_width, sketch_promote, max_protected_hosts, max_port_entries, max_interfaces, interface_k, interface_warmup,
+               entropy_min_packets, entropy_learn_min_packets, warmup_max_windows, max_sources, max_flows, sketch_width, sketch_promote, max_protected_hosts, max_port_entries, flow_slots, flow_idle_windows, flow_long_age_windows, max_flow_entries, max_interfaces, interface_k, interface_warmup,
                emergency_volume_sigma, entropy_k_fallback, rate_sigma_ceiling_ratio, rate_sigma_ceiling_floor,
                outlier_sigma, rate_mean_cap_ratio, rate_mean_cap_floor, cooldown_windows, cooldown_k_factor, peacetime_ewma_weight,
                max_baseline_freeze_windows, welford_max_n, slow_welford_max_n, drift_gap_tolerance, drift_confirm_windows,
@@ -656,6 +691,14 @@ fn print_usage(bin: &str) {
     eprintln!("  --max-protected-hosts <N>  Protected hosts, kernel backend");
     eprintln!("  --max-port-entries <N>     Distinct host and source port pairs per window, kernel backend");
     eprintln!("                         [default: {}]", crate::kernel::DEFAULT_MAX_PROTECTED_HOSTS);
+    eprintln!("  --flow-slots <N>       Flow state slots per host, {} to {}", state::MIN_FLOW_SLOTS, state::MAX_FLOW_SLOTS);
+    eprintln!("                         [default: {}]", state::DEFAULT_FLOW_SLOTS);
+    eprintln!("  --flow-idle-windows <N>  Windows a flow may stay silent and keep its age, at most 255");
+    eprintln!("                         [default: {}]", state::DEFAULT_FLOW_IDLE_WINDOWS);
+    eprintln!("  --flow-long-age-windows <N>  Age in windows at which a flow counts as long lived,");
+    eprintln!("                         at most 255 [default: {}]", state::DEFAULT_FLOW_LONG_AGE_WINDOWS);
+    eprintln!("  --max-flow-entries <N>  Distinct host and flow slot pairs per window, kernel backend");
+    eprintln!("                         [default: {}]", crate::kernel::DEFAULT_MAX_FLOW_ENTRIES);
     eprintln!("  --egress-interface <IFACE>  Egress interface. Enables drop-rate measurement");
     eprintln!("                              by comparing what arrived against what was forwarded.");
     eprintln!("                              Repeat the flag or give a comma list for several");
@@ -963,6 +1006,9 @@ fn main() {
         interface_stats:      all_stats.clone(),
         interface_k:          args.interface_k,
         interface_warmup:     args.interface_warmup,
+        flow_slots:           args.flow_slots,
+        flow_idle_windows:    args.flow_idle_windows,
+        flow_long_age_windows: args.flow_long_age_windows,
     };
 
     // Before the interface check, so a configuration mistake is reported even
@@ -998,6 +1044,8 @@ fn main() {
                 sketch_width: args.sketch_width as u32,
                 sketch_promote: args.sketch_promote,
                 interfaces: args.max_interfaces,
+                flow_slots: args.flow_slots,
+                flow_entries: args.max_flow_entries,
             },
         ) {
             Ok(c) => c,
