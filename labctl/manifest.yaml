@@ -703,6 +703,15 @@ entries:
     command: scripts/build-ebpf.sh
     params:
       - {name: profile, type: choice, choices: [release, debug], position: 1, default: release}
+  - id: make-labctl-reference
+    title: Write the Lab Control reference
+    description: Rebuild the page that lists every card, its command line, its parameters and how its script works, and the short table in the docs.
+    group: install
+    kind: script
+    command: scripts/make_labctl_reference.py
+    params:
+      - {name: detail, type: path, flag: --detail, default: wiki/Lab-Control-Reference.md, help: Where the full reference is written}
+      - {name: summary, type: path, flag: --summary, default: docs/labctl-reference.md, help: Where the short table is written}
   - id: test-all
     title: Run the project test suites
     description: Run every test suite.

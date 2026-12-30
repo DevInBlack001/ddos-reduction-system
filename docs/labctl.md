@@ -69,6 +69,12 @@ sessions that gain a handful of extra legitimate clients, `run_nat_mixed_campaig
 Normal sessions that gain a crowd behind two shared addresses, and
 `run_balance_campaign.sh`, extra DDoS sessions of varied shapes.
 
+[labctl-reference.md](labctl-reference.md) lists every card with its script and what it
+does. It is written by `scripts/make_labctl_reference.py` from the manifest, and a test
+fails when it is out of date. The wiki page *Lab Control reference* adds each card's
+command line, its parameters, the commands behind the Machines buttons and how every
+script works.
+
 ## Machines and backends
 
 Machines are defined in `lab/lab.conf`. With no `VMS=` line, labctl lists the
@@ -133,7 +139,7 @@ from `scripts/test.sh`. After `scripts/labctl.sh` has created the venv:
 labctl/.venv/bin/python -m pytest labctl/tests
 ```
 
-It runs 166 tests.
+It runs 169 tests.
 
 ## Safety
 

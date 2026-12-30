@@ -29,7 +29,7 @@ data it never trained on, not a proxy for it.
 Also covers the Isolation Forest and real performance numbers, both
 absent from the first version. The Isolation Forest's own training
 script, train_isolation_forest.py, evaluates itself on the same data it
-trained on, which is the only option available to it in production (it
+trained on, which is the only option available to it when installed (it
 is unsupervised, there is no held-out label to score against there), but
 a benchmark can and should hold it to the same standard as the
 RandomForest: LOSO, fit on every session but one, scored on the one held

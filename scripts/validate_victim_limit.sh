@@ -4,7 +4,7 @@
 # by the victim limit on the real gateway (gap 9).
 # =============================================================================
 #
-# Both services run as they do in production. The saved baseline is moved
+# Both services run as they do when installed. The saved baseline is moved
 # aside so the sensor learns a fresh one from Normal traffic (a flood during
 # warm-up would become the baseline), and it is put back at the end. After
 # warm-up the attacker floods the protected hosts with a forged source per
