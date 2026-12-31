@@ -460,6 +460,70 @@ benchmark for recency purposes even when it tests a narrower question than
 an older session did; a run that returns real figures is read for whatever
 it shows, not skipped because its own write-up was scoped elsewhere.
 
+### 31 Dec 2026, 2.9.0 with the v14 models and packet recording
+
+`session_20261231T045149Z` ran the kernel backend (04:52 to about 07:05 UTC) and then
+libpcap (about 07:05 to 09:11 UTC), one run each, in the simulated lab environment, on the
+same two ingress and two egress interface topology and the same 46 phase set as 29 Dec. It is
+the first session on the v14 models (retrained portable feature set) and the first with
+packet recording (`RECORD_PCAP=1`). Results are from
+`benchmark-live-results/session_20261231T045149Z/report.txt` and the PDF report written
+beside it.
+
+| Window level figure | Kernel | libpcap |
+|-|-|-|
+| Recall | 76.6% | 79.5% |
+| Precision | 99.7% | 99.9% |
+| False positive rate | 0.7% | 0.4% |
+| Accuracy | 82.7% | 83.5% |
+| Windows scored | 23,991 | 28,354 |
+
+Against 29 Dec the false positive rate fell from 13.8% to 0.7% (kernel) and from 2.5% to
+0.4% (libpcap). Recall is lower because every window of an attack phase counts as an attack
+window and the attack set holds types that look like ordinary traffic.
+
+**Report checks.** 3 of 8 failed. Attack windows given a DDoS verdict reached 76.6% and 79.5%
+against the 90% limit. Benign windows given a DDoS verdict (0.7% and 0.4%) and the time to
+the first block (27.2 s kernel, 14.1 s libpcap, against 60 s) passed. The packets dropped by
+the network card check failed on kernel with 51,694,942 packets. The driver counter
+`rx_xdp_drops` (53.2 million on the gateway) matches that figure: the XDP program drops
+blocked sources on purpose, and the check counted those drops. The sampler now records
+`ingress_xdp_drops` and the analysis subtracts it, so later runs report only drops the
+program did not make. The interface packets seen and probe packets lost checks have no
+figures in this session.
+
+**TTL crowd.** The three TTL crowd repeats drew DDoS verdicts in 3.1%, 2.4% and 0.2% of
+windows on kernel and 0.5%, 0.8% and 0.0% on libpcap, with no blocks. The 29 Dec run drew
+them in about a quarter to a third of the kernel windows. The Flash Crowd alone drew 0.2%
+(kernel) and 0.8% (libpcap), and every Normal profile, including the bursty and sparse ones,
+drew 0.0%.
+
+**Agreement.** The backends gave the same DDoS verdict in 43 of 46 phases and the same
+enforcement action in 41 of 46. The expected outcome matched in 33 (kernel) and 36
+(libpcap) phases for the verdict and in 32 and 33 for the action.
+
+**Attack types.** The plain floods (mp_flood, pulse, protocol shift, fixed port, concentrated
+flood) drew verdicts in 43% to 100% of windows on both backends. Forged source floods alone
+drew 0.0% (kernel) and 1.5% (libpcap) for the fixed source variant and verdicts on most
+windows for the other two, and the fixed variant with Normal traffic added drew 96.7% on
+kernel and 49.6% on libpcap. Slowloris and concentrated low rate stayed quiet on both
+backends, as on 29 Dec. The attacker phase had its first block after 4.9 s (kernel) and
+2.9 s (libpcap).
+
+**Packet recording.** Both ingress interfaces were recorded in both runs, rotated every five
+minutes and compressed: 360 MB (kernel) and 1.3 GB (libpcap), each with a 71 row
+`phase_manifest.tsv`. The size cap was not reached. Some files were compressed twice
+(`.gz.gz`); the stop step now compresses only files that are still uncompressed.
+
+**Measurement notes.** The wide surge crowd with Normal traffic overloaded the crowd host
+(2 CPUs, 768 MB) on both backends: the host sat at full CPU, answered ping and refused SSH,
+and the script waited about 12 minutes (kernel) and 3 minutes (libpcap) until the host was
+reset. Both phases ran their 90 seconds of traffic with that load on the crowd host, so
+their figures describe a degraded generator. Lightening the generator and rerunning those
+two phases is on the roadmap. The PDF report was not written by the script because it ran a
+Python without the PDF library; the script now uses the Stage 2 environment, and the report
+was written afterwards from the saved results.
+
 ### 29 Dec 2026, 2.9.0 coverage sweep on both backends
 
 `session_20261229T122909Z` ran the kernel backend (12:29 to 14:45 UTC) and then libpcap

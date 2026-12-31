@@ -17,6 +17,8 @@
 # purpose.
 #
 # Usage: sudo ./wide_crowd_surge [targets_file] [source_ips_file] [duration_s] [clients_per_address] [num_addresses]
+# MAX_CLIENTS (default 400) caps the total number of client loops, so a wide
+# address pool cannot start more loops than the host can run.
 
 set -e
 TARGETS_FILE="${1:-/tmp/targets.txt}"
@@ -31,6 +33,11 @@ if [[ "$NUM_ADDRS" -gt 0 && "$NUM_ADDRS" -lt "${#ALL_ADDRS[@]}" ]]; then
     mapfile -t NAT_ADDRS < <(printf '%s\n' "${ALL_ADDRS[@]}" | shuf -n "$NUM_ADDRS")
 else
     NAT_ADDRS=("${ALL_ADDRS[@]}")
+fi
+MAX_CLIENTS="${MAX_CLIENTS:-400}"
+if [[ $((${#NAT_ADDRS[@]} * CLIENTS_PER_ADDR)) -gt "$MAX_CLIENTS" ]]; then
+    CLIENTS_PER_ADDR=$((MAX_CLIENTS / ${#NAT_ADDRS[@]}))
+    [[ "$CLIENTS_PER_ADDR" -ge 1 ]] || CLIENTS_PER_ADDR=1
 fi
 END=$((SECONDS + DURATION))
 PIDS=()

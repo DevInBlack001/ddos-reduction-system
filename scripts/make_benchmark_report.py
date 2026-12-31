@@ -474,7 +474,8 @@ def build_checks(rep):
             for n, p in r["phases"].items():
                 if n.startswith("limit_"):
                     continue
-                ing, got, dur = dig(p, "network", "ingress_pps"), num(p.get("captured_pps")), num(p.get("duration_secs"))
+                key = "ingress_pps_all" if dig(p, "network", "ingress_pps_all") else "ingress_pps"
+                ing, got, dur = dig(p, "network", key), num(p.get("captured_pps")), num(p.get("duration_secs"))
                 if num(ing) and got is not None and dur:
                     tot += ing * dur
                     cap += got * dur
