@@ -23,6 +23,9 @@ minor bump adds a feature, milestones are numbered separately from tags.
   `keepalive_clients`), `lab/run_flow_state_campaign.sh` and
   `scripts/validate_v16_flow_state.sh`, all in Lab Control.
 - `docs/flow-state-scope.md`.
+- `scripts/replay_pcap_phases.sh` compares the replayed verdicts with the recorded run by
+  time window as well as by count (`replay_compare.py --windows`, `REPLAY_WINDOW_S`,
+  `REPLAY_WINDOW_MATCH`).
 - The second victim holds four more destination addresses (`VICTIM2_ADDRS`, restored at boot).
   `scripts/prepare_benchmark_lab.sh` adds them to the target lists on the attacker and crowd
   hosts and checks them, and the capture campaigns (`VICTIM2_ADDRS` in `lab.conf`) target and

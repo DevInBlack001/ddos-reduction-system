@@ -121,6 +121,65 @@ class SliceTests(unittest.TestCase):
         self.assertEqual(os.path.getsize(self.out), 24)
 
 
+class WindowCompareTests(unittest.TestCase):
+    def test_verdict_times_are_read_from_journal_lines_as_utc(self):
+        text = ("Dec 31 10:27:32.500000 gw bash[1]: [i] Class-2 window 1/2 for victim 192.0.2.10\n"
+                "Dec 31 10:27:33.000000 gw bash[1]: ordinary line\n"
+                "Dec 31 10:27:34.250000 gw bash[1]: Class-2 verdict but no active flow data\n")
+        got = replay_compare.log_verdict_epochs(text, 2026)
+        self.assertEqual(len(got), 2)
+        self.assertAlmostEqual(got[1] - got[0], 1.75)
+
+    def test_a_phase_span_is_read_from_the_manifest(self):
+        manifest = "phase\tstart_epoch\tend_epoch\tcapture_mode\nattacker\t100.5\t220.5\tkernel\n"
+        self.assertEqual(replay_compare.manifest_span(manifest, "attacker"), (100.5, 220.5))
+        self.assertIsNone(replay_compare.manifest_span(manifest, "normal"))
+
+    def test_verdicts_fall_into_windows_counted_from_the_start(self):
+        got = replay_compare.flagged_windows([100.0, 109.9, 110.0, 135.0, 400.0], 100.0, 120.0, 10)
+        self.assertEqual(got, {0, 1, 3})
+
+    def test_the_same_windows_pass(self):
+        passed, _ = replay_compare.judge_windows({2, 3, 4, 5}, {2, 3, 4, 5})
+        self.assertTrue(passed)
+
+    def test_a_shift_of_one_window_still_passes(self):
+        passed, _ = replay_compare.judge_windows({2, 3, 4, 5}, {3, 4, 5, 6})
+        self.assertTrue(passed)
+
+    def test_verdicts_in_other_parts_of_the_phase_fail(self):
+        passed, text = replay_compare.judge_windows({0, 1, 2, 3}, {10, 11, 12, 13})
+        self.assertFalse(passed)
+        self.assertIn("0%", text)
+
+    def test_a_replay_with_no_verdicts_fails_when_the_recording_had_many(self):
+        passed, _ = replay_compare.judge_windows({1, 2, 3, 4}, set())
+        self.assertFalse(passed)
+
+    def test_two_quiet_runs_pass_and_one_stray_window_is_allowed(self):
+        self.assertTrue(replay_compare.judge_windows(set(), set())[0])
+        self.assertTrue(replay_compare.judge_windows(set(), {7})[0])
+        self.assertFalse(replay_compare.judge_windows(set(), {7, 9, 20})[0])
+
+    def test_the_command_compares_a_recorded_log_with_replayed_epochs(self):
+        with tempfile.TemporaryDirectory() as d:
+            log, manifest, epochs = (os.path.join(d, n) for n in ("stage2.log", "manifest.tsv", "epochs.txt"))
+            start = 1798712853.0
+            with open(manifest, "w") as f:
+                f.write(f"phase\tstart_epoch\tend_epoch\tcapture_mode\nattacker\t{start}\t{start + 60}\tkernel\n")
+            with open(log, "w") as f:
+                for sec in (5, 6, 7, 25, 26):
+                    f.write(f"Dec 31 10:27:{33 + sec:02d}.000000 gw bash[1]: [i] Class-2 window 1/2 for victim 192.0.2.10\n")
+            with open(epochs, "w") as f:
+                f.write("\n".join(str(start + t) for t in (5.5, 6.5, 7.5, 25.5, 26.5)))
+            rc = replay_compare.windows_main(["x", "--windows", log, manifest, "attacker", epochs, str(start)])
+            self.assertEqual(rc, 0)
+            with open(epochs, "w") as f:
+                f.write("")
+            rc = replay_compare.windows_main(["x", "--windows", log, manifest, "attacker", epochs, str(start)])
+            self.assertEqual(rc, 1)
+
+
 class CompareTests(unittest.TestCase):
     RECORDED = {"class2_verdicts": 100, "blocks": 10}
 

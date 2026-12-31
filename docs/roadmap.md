@@ -334,7 +334,7 @@ Order of work, in five stages that each batch the related items so the lab is pr
 - ⏳ **Step: second victim with several interfaces**
   - ✅ Task: add several interfaces and destination addresses to the second victim, created at every boot like the first victim's aliases, with the lab preparation checks
   - ✅ Task: add those destinations to the traffic sources (attack and crowd), so the dataset, the validations and the benchmark all use the same destinations
-- ⏳ **Step: replay harness comparison by time window** (compare replayed verdicts by time window against the recorded run, not only by count)
+- ✅ **Step: replay harness comparison by time window** (compare replayed verdicts by time window against the recorded run, not only by count)
 
 ### ⏳ Stage 2: dataset gathering
 

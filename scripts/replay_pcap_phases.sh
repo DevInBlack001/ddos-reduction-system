@@ -7,7 +7,7 @@
 # phase. This script cuts each phase out of the recording (scripts/pcap_slice.py)
 # and plays it onto the lab bridge that feeds the same gateway interface, with
 # the recorded timing. Stage 2's verdict lines for that span are then compared
-# with the recorded run (scripts/replay_compare.py).
+# with the recorded run (scripts/replay_compare.py), by count and by time window.
 #
 # Only the gateway has to be running: the attacker, crowd and victim machines
 # can be off. The replay covers detection and enforcement. It cannot check
@@ -23,7 +23,8 @@
 #            benchmark-live-results/session_X/kernel_run1 (holds pcap/)
 #   PHASE    phases to replay and compare, default: normal flash_crowd attacker
 # Environment (optional): GATEWAY_HOST, KEY_DIR, REPLAY_WARMUP (0), REPLAY_WORK
-#   (scratch folder), REPLAY_TOLERANCE (0.35), REPLAY_FLOOR (5), GATEWAY_DOMAIN
+#   (scratch folder), REPLAY_TOLERANCE (0.35), REPLAY_FLOOR (5), REPLAY_WINDOW_S (10),
+#   REPLAY_WINDOW_MATCH (0.7), REPLAY_WINDOW_FLOOR (1), GATEWAY_DOMAIN
 #   (libvirt domain of the gateway, default fedora)
 set -uo pipefail
 
@@ -118,7 +119,13 @@ replay_phase() {
     local verdicts blocks
     verdicts="$(gw "journalctl -u ddos-stage2 --since @$t0 --until @$t1 --no-pager -o cat | grep -acF -e 'Class-2 window' -e 'Class-2 verdict but no active flow data'")"
     blocks="$(gw "journalctl -u ddos-stage2 --since @$t0 --until @$t1 --no-pager -o cat | grep -acF 'MITIGATION TRIGGERED: Blocked'")"
-    python3 -I "$REPO/scripts/replay_compare.py" "$RESULTS" "$MODE" "$phase" "${verdicts:-0}" "${blocks:-0}"
+    local count_rc=0 window_rc=0
+    python3 -I "$REPO/scripts/replay_compare.py" "$RESULTS" "$MODE" "$phase" "${verdicts:-0}" "${blocks:-0}" || count_rc=$?
+    # By time window: when the verdicts fell, not only how many.
+    gw "journalctl -u ddos-stage2 --since @$t0 --until @$t1 --no-pager -o short-unix | grep -aF -e 'Class-2 window' -e 'Class-2 verdict but no active flow data' | cut -d' ' -f1" > "$WORK/${phase}_verdict_epochs.txt" 2>/dev/null
+    python3 -I "$REPO/scripts/replay_compare.py" --windows "$RUN_DIR/stage2.log" "$MANIFEST" "$phase" \
+        "$WORK/${phase}_verdict_epochs.txt" "$t0" || window_rc=$?
+    [ "$count_rc" = 0 ] && [ "$window_rc" = 0 ]
 }
 
 STATUS=0
