@@ -484,6 +484,54 @@ benchmark for recency purposes even when it tests a narrower question than
 an older session did; a run that returns real figures is read for whatever
 it shows, not skipped because its own write-up was scoped elsewhere.
 
+### 31 Dec 2026, validation run with every firewall at once
+
+The kernel run (`session_20261231T100150Z`, 10:02 to 12:02 UTC) and the libpcap run
+(`session_20261231T192627Z`, 19:26 to 21:16 UTC) used the same 46 phase set, the same source
+and target files and the v14 models, in the simulated lab environment, with
+`FIREWALL_SELECTION=all` (nftables, iptables-nft, ipset, firewalld and XDP enforcing together),
+the latency probe on `10.0.0.20` and packet recording on. The kernel run measured its own floors
+(rate 4.6, entropy 0.3964). The libpcap run used fixed floors (rate 4.5, entropy 0.1144, ceiling
+0.3431) from a libpcap calibration earlier the same day, so the two backends did not share floors.
+One run per backend, merged into one report (`kernel_and_libpcap`).
+
+| Window level figure | Kernel | libpcap |
+|-|-|-|
+| Attack windows given a DDoS verdict | 73.8% | 72.1% |
+| Benign windows given a DDoS verdict | 0.3% | 1.2% |
+| Precision | 99.8% | 99.6% |
+| Accuracy | 80.8% | 77.5% |
+| Windows | 26,545 | 27,894 |
+
+12 checks, 5 failed:
+
+| Check | Limit | Kernel | libpcap |
+|-|-|-|-|
+| Flood attack windows given a DDoS verdict | at least 90% | FAIL 84.1% | FAIL 78.6% |
+| Disguised attack windows (listed) | no limit until V17 | 1.0% | 4.4% |
+| Benign windows given a DDoS verdict | at most 5% | PASS 0.3% | PASS 1.2% |
+| Packets dropped by the network card | none | FAIL 1,386 | PASS 0 |
+| Interface packets seen by the sensor | at least 99% | PASS 99.3% | PASS 99.3% |
+| Probe packets lost through the gateway | at most 1% | FAIL 89.7% (worst phase) | FAIL 85.0% (worst phase) |
+| Time from attack start to the first block | at most 60 s | PASS 11.7 s | PASS 10.4 s |
+
+The cells that read `n/a` in earlier reports now carry figures: the firewall drop columns (the
+nftables and XDP counters), the probe loss and round trip figures, the interface packets seen and
+the firewall backends in use (`nftables, iptables-nft, ipset, firewalld, xdp`). The 51 million
+packet figure of the previous session no longer appears, because the XDP program's deliberate
+drops are subtracted from the card's drop counter.
+
+The probe loss comes from the forged source flood phases: `attacker_rand_spoof_fixed` (89.7% on
+kernel, 85.0% on libpcap) and `attacker_rand_spoof_varied` (65.4% kernel, 28.6% libpcap). The fixed
+source forged flood alone drew a DDoS verdict on 0.0% of its windows on both backends (with Normal traffic
+added: 91.4% kernel, 29.0% libpcap), and no phase of the forged floods placed a block, so the flood
+saturated the path unopposed. The flood recall shortfall
+comes from the same phases plus the fixed port, concentrated flood and pulse phases. All of these are
+tracked under V16 in the roadmap. The 1,386 dropped packets on the kernel backend are also open.
+
+Earlier in the same day, with the 2.9.0 code and the v14 models, an earlier pair of runs
+(`session_20261231T045149Z`) scored flood attack windows 86.5% (kernel) and 86.1% (libpcap).
+
 ### 31 Dec 2026, 2.9.0 with the v14 models and packet recording
 
 `session_20261231T045149Z` ran the kernel backend (04:52 to about 07:05 UTC) and then
