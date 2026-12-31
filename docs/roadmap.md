@@ -266,7 +266,10 @@ Work that closes the open gaps before V16 and V17.
   - ✅ Task: replay comparator checks both ways (a missing and an unexpected block), fails on a `tcpreplay` error, a failed warm-up or a damaged recording
   - ⏳ Task: compare replayed verdicts by time window against the recorded run, not only by count
   - ⏳ Task: first replay trial on the kernel run, then on the libpcap run
-  - ✅ Task: pcap data release (`lab-pcap-20261231`)
+  - ⏳ Task: pcap data release (`lab-pcap-20261231`)
+  - ✅ Task: data release `lab-datasets-20261231` (the 146,274 row v14 training set) and signed models release `models-2.9.0` (the v14 models)
+  - ✅ Task: the benchmark enforces through every firewall at once (`FIREWALL_SELECTION=all`), the report names the backends in use, and the phase snapshots read the nftables and XDP drop counters
+  - 🔄 Task: validation run of the final benchmark with those changes on both backends
   - ⏳ Task: trace the flood types below 90% (pulse, concentrated flood, fixed port, fixed source forged flood alone)
   - ✅ Task: the wide surge generator caps its client loops (`MAX_CLIENTS`, default 400) after 2,400 loops overloaded the crowd machine on both backends
   - ⏳ Task: rerun the wide surge coverage phases on both backends
