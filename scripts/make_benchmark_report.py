@@ -102,7 +102,7 @@ EXTRA_COLORS = ("#a78bfa", "#c8493c", "#b8a03a")
 SETUP_KEYS = ("CAPTURE_MODES", "CALIBRATE", "CALIBRATE_FIXED_FLAGS", "RUNS_PER_MODE", "TTL_REPEATS",
               "COVERAGE_SECS", "ATTACK_SWEEP_SECS", "PATH_SHIFT_SECS", "NORMAL_SECS",
               "FLASHCROWD_SECS", "ATTACK_SECS", "PAIR_SECS", "WARMUP_TIMEOUT_SECS")
-RUN_INFO_KEYS = ("warmed", "warmup_secs", "ingress_iface", "egress_iface", "attack_sources",
+RUN_INFO_KEYS = ("warmed", "warmup_secs", "ingress_iface", "egress_iface", "firewall_backends", "attack_sources",
                  "normal_sources", "flashcrowd_sources", "calibrate", "attack_sweep_secs",
                  "coverage_secs", "ttl_repeats", "path_shift_secs", "limit_steps_pps")
 NOT_RECORDED = "Not recorded in this run."

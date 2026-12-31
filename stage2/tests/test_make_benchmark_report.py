@@ -200,6 +200,15 @@ class ReportContentTests(FixtureCase):
         by_name = {name: per for name, _, per in checks}
         self.assertEqual(by_name["Benign windows given a DDoS verdict"]["kernel"][0], "fail")
 
+    def test_the_firewall_backends_in_use_are_named_in_the_settings(self):
+        d = self.path("session_20261229T172200Z")
+        r = run("kernel")
+        r["info"]["firewall_backends"] = "nftables, iptables-nft, ipset, firewalld, xdp"
+        write_json(os.path.join(d, "results.json"), [r])
+        page, _, _ = mbr.build_html(mbr.Report(d, LIMITS))
+        self.assertIn("Firewall backends", page)
+        self.assertIn("nftables, iptables-nft, ipset, firewalld, xdp", page)
+
     def test_disguised_attacks_are_listed_on_their_own_line_without_a_limit(self):
         d = self.path("session_20261229T172500Z")
         r = run("kernel")
