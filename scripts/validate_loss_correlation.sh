@@ -32,9 +32,11 @@
 #   (default 60), MAX_CORRECTABLE_LOSS (0.5), RATE_TOLERANCE (0.30),
 #   MIN_FLAG_SHARE (0.5), MIN_DDOS_SHARE (0.5), MIN_SMALL_BUFFER_LOSS (0.005),
 #   SENSOR_CPU (default 0, the gateway CPU the sensor is pinned to), SENSOR_NICE
-#   (default 10), HOGS (default 2, busy loops pinned to the same CPU during the
-#   flood, so the capture thread is descheduled while the small buffer fills and
-#   the kernel drops packets; 0 turns the load off), GATEWAY_HOST, GATEWAY_SSH_KEY,
+#   (default 10), STALL_MS (default 900, 1 to 999: the sensor is paused this many
+#   milliseconds every STALL_EVERY seconds, default 4, during the flood, so a small
+#   capture buffer overflows and the kernel drops packets; 0 turns the pauses off),
+#   HOGS (default 0, busy loops pinned to the sensor's CPU as extra load),
+#   GATEWAY_HOST, GATEWAY_SSH_KEY,
 #   ATTACK_HOST, ATTACK_SSH_KEY, INGRESS_IFACE (default enp2s0)
 set -uo pipefail
 
@@ -52,7 +54,11 @@ MAX_CORRECTABLE_LOSS="${MAX_CORRECTABLE_LOSS:-0.5}"
 RATE_TOLERANCE="${RATE_TOLERANCE:-0.30}"
 MIN_FLAG_SHARE="${MIN_FLAG_SHARE:-0.5}"
 MIN_DDOS_SHARE="${MIN_DDOS_SHARE:-0.5}"
-HOGS="${HOGS:-2}"
+HOGS="${HOGS:-0}"
+STALL_MS="${STALL_MS:-900}"
+STALL_EVERY="${STALL_EVERY:-4}"
+[[ "$STALL_MS" =~ ^[0-9]{1,3}$ && "$STALL_EVERY" =~ ^[0-9]{1,2}$ ]] || { echo "STALL_MS and STALL_EVERY must be whole numbers" >&2; exit 2; }
+STALL_FRAC="$(printf '%03d' "$((10#$STALL_MS))")"
 SENSOR_CPU="${SENSOR_CPU:-0}"
 SENSOR_NICE="${SENSOR_NICE:-10}"
 MIN_SMALL_BUFFER_LOSS="${MIN_SMALL_BUFFER_LOSS:-0.005}"
@@ -106,9 +112,14 @@ for kib in $BUFFERS_KIB; do
     crowd "pkill -9 -f '[l]ocust' 2>/dev/null; true" >/dev/null 2>&1
     gw "nohup bash -c 'while true; do echo \$(date +%s) \$(cat /sys/class/net/$INGRESS_IFACE/statistics/rx_packets); sleep 1; done' > $D/nic_$kib.txt 2>&1 &
         echo \$! > $D/nic_$kib.pid; date +%s > $D/t0_$kib" >/dev/null 2>&1
-    gw "for i in \$(seq 1 $HOGS); do nohup taskset -c $SENSOR_CPU yes > /dev/null 2>&1 & done; true" >/dev/null 2>&1
+    gw "for i in \$(seq 1 $HOGS); do nohup taskset -c $SENSOR_CPU yes > /dev/null 2>&1 & done
+        if [ $STALL_MS -gt 0 ]; then
+            nohup bash -c 'while true; do sleep $STALL_EVERY; pkill -STOP -x ddos_stage1; sleep 0.$STALL_FRAC; pkill -CONT -x ddos_stage1; done' > /dev/null 2>&1 &
+            echo \$! > $D/stall_$kib.pid
+        fi; true" >/dev/null 2>&1
     atk "cd /root && timeout $((FLOOD_SECS + 5)) /root/attack_mp /root/targets.txt /root/source.txt $FLOOD_SECS >/dev/null 2>&1; pkill -9 -x hping3 2>/dev/null; true" >/dev/null 2>&1
-    gw "pkill -9 -x yes 2>/dev/null; date +%s > $D/t1_$kib; kill \$(cat $D/nic_$kib.pid) 2>/dev/null; pkill -x ddos_stage1; sleep 2" >/dev/null 2>&1
+    gw "kill \$(cat $D/stall_$kib.pid 2>/dev/null) 2>/dev/null; pkill -CONT -x ddos_stage1 2>/dev/null
+        pkill -9 -x yes 2>/dev/null; date +%s > $D/t1_$kib; kill \$(cat $D/nic_$kib.pid) 2>/dev/null; pkill -x ddos_stage1; sleep 2" >/dev/null 2>&1
     RES=$(gw "/opt/flod/stage2/venv/bin/python /root/replay_window_verdicts.py $D/rows_$kib.csv \$(cat $D/t0_$kib) \$(cat $D/t1_$kib)" 2>&1 | tail -1)
     echo "$RES" > "$WORK/replay_$kib.json"
     for f in sensor_$kib.log nic_$kib.txt t0_$kib t1_$kib; do

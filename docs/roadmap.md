@@ -238,14 +238,16 @@ Work that closes the open gaps before V16 and V17. Nothing here is released yet.
 - 🔄 **Step: compare scenario, libpcap**
   - 🔄 Task: validation in progress
 
-### 🔄 Stage: loss test (receive path loss)
+### ✅ Stage: loss test (receive path loss)
 
 - ✅ **Step: first live run**
   - ✅ Task: 20 passed and 1 failed, no lossy regime reached
-- ✅ **Step: stronger lossy setup**
-  - ✅ Task: CPU load pinned beside the sensor and a lower sensor priority, so the receive buffer overflows; mean loss compared between buffer sizes
-- ⏳ **Step: live rerun**
-  - ⏳ Task: run it, and tune the load and the sensor priority if no loss appears or the sensor starves
+- ✅ **Step: CPU load beside the sensor**
+  - ✅ Task: busy loops pinned beside the sensor produced loss in one run of seven, so the method is not reliable
+- ✅ **Step: scheduled pauses of the sensor**
+  - ✅ Task: the sensor is paused for a short time every few seconds during the flood, so the small buffers overflow and the large one holds every packet
+- ✅ **Step: live validation**
+  - ✅ Task: 22 passed and 0 failed on two runs, with about 5% mean loss at the three small buffers, none at the largest, the corrected rate within 0.30 of the NIC rate, no entropy flag on a set-aside window and the flood still called DDoS
 
 ### ⏳ Stage: backend comparison and final benchmark
 

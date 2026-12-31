@@ -8,6 +8,12 @@ minor bump adds a feature, milestones are numbered separately from tags.
 
 ## Unreleased
 
+### Changed
+
+- `scripts/validate_loss_correlation.sh` makes the small buffers lose packets by pausing the
+  sensor (`STALL_MS`, default 900, every `STALL_EVERY` seconds, default 4) during the flood.
+  The busy loops (`HOGS`) are off by default, since they produced loss in one run of seven.
+
 ### Added
 
 - Benchmark PDF report. `scripts/make_benchmark_report.py` writes `benchmark_report.pdf` into a

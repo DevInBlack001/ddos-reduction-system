@@ -57,8 +57,8 @@ backend), `validate_flash_crowd_service.sh` (the same crowd run once with Stage 
 and once with it enforcing, while two client probes measure request success, latency and
 throughput, with its pass limits written in the script's header, about 70 minutes per
 backend for two crowd types) and `validate_loss_correlation.sh` (a flood with a shrinking
-libpcap buffer, with the sensor pinned to one CPU beside busy loops so the small buffer
-really drops packets, comparing the corrected rate with the NIC's own counter and checking
+libpcap buffer, with the sensor paused for a short time every few seconds so the small
+buffers really drop packets, comparing the corrected rate with the NIC's own counter and checking
 that quarantined windows raise no entropy flag, about 30 minutes). `validate_v15_isolation.sh`
 takes a `--legit-mix` option (steady, bursty, sparse or nat) for the shape of the
 legitimate traffic. `benchmark_repeat_sessions.sh` repeats the live benchmark with one set
