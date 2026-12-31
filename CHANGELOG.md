@@ -6,10 +6,15 @@ Notable changes to the FLOD System, starting from this file's introduction at
 in this repository's own contribution conventions: a patch bump is a fix, a
 minor bump adds a feature, milestones are numbered separately from tags.
 
-## Unreleased
+## 2.10.0, 2026-12-31
 
 ### Changed
 
+- The benchmark report splits the attack recall check. Flood attacks keep the 90% limit. The
+  disguised types (low and slow, concentrated low rate, fingerprint chaos, slowloris) are
+  listed on their own line without a limit until V17.
+- The benchmark report's phase table has "new blocks", "first block" and "dropped per second"
+  columns, and the settings table names the firewall backends in use.
 - `scripts/validate_loss_correlation.sh` makes the small buffers lose packets by pausing the
   sensor (`STALL_MS`, default 900, every `STALL_EVERY` seconds, default 4) during the flood.
   The busy loops (`HOGS`) are off by default, since they produced loss in one run of seven.
@@ -26,12 +31,6 @@ minor bump adds a feature, milestones are numbered separately from tags.
   and the packet recording is compressed once.
 - `traffic-gen/scenarios/wide_crowd_surge` caps the number of client loops (`MAX_CLIENTS`,
   default 400), so a wide address pool cannot overload the crowd host.
-
-### Changed
-
-- The benchmark report splits the attack recall check. Flood attacks keep the 90% limit. The
-  disguised types (low and slow, concentrated low rate, fingerprint chaos, slowloris) are
-  listed on their own line without a limit until V17.
 
 ### Added
 
