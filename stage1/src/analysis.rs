@@ -227,6 +227,15 @@ fn ensure_target<'a>(
     targets_map.get_mut(&victim)
 }
 
+/// A live label of this value writes no row for the window. Used to leave out the
+/// ramp before a generator reaches its rate and the tail after it stops.
+pub const SKIP_TRAIN_LABEL: u8 = 255;
+
+/// Whether a window is written to the training CSV under this label.
+fn train_row_wanted(label: u8) -> bool {
+    label != SKIP_TRAIN_LABEL
+}
+
 /// Column header of the `--train-csv` file. `label` is always the last column.
 pub const TRAIN_CSV_HEADER: &str = "entropy,ewma_rate,mean_h,mean_r,sigma_h,sigma_r,\
 proto_ratio,dominant_ip_ratio,source_port_entropy,ttl_variance,fingerprint_diversity,\
@@ -1220,7 +1229,9 @@ pub fn run_analysis_thread(cfg: AnalysisConfig, mut source: PacketSource) {
             }
 
             // Training mode: append this window to the CSV regardless of anomaly.
-            if let Some(ref mut f) = csv_writer {
+            if let Some(ref mut f) = csv_writer
+                && train_row_wanted(current_train_label)
+            {
                 let _ = writeln!(
                     f,
                     "{:.6},{:.6},{:.6},{:.6},{:.6},{:.6},{:.6},{:.6},{:.6},{:.6},{:.6},{:.3},\
@@ -1324,6 +1335,14 @@ fn write_active_flows(flow_counts: &HashMap<(IpAddr, IpAddr, u16, u8), u32>, tim
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_skip_label_writes_no_training_row_and_every_other_label_does() {
+        assert!(!train_row_wanted(SKIP_TRAIN_LABEL));
+        for label in [0u8, 1, 2, 254] {
+            assert!(train_row_wanted(label), "{label}");
+        }
+    }
 
     #[test]
     fn the_training_header_ends_with_the_label_after_the_flow_and_protocol_columns() {

@@ -6,7 +6,8 @@
 # trickle (all label 2), and long lived keep alive clients (label 0). Every
 # generator runs on the crowd host, which owns the real alias source
 # addresses. Normal traffic runs from the start so warm-up learns a calm
-# baseline and the scenario arrives on top of it.
+# baseline and the scenario arrives on top of it. The ramp before the label and
+# the tail after it are written under label 255, which the sensor does not record.
 
 FLOW_SCENARIOS="${FLOW_SCENARIOS:-flow_hold udp_pseudo_flows syn_trickle keepalive_clients}"
 FLOW_SESSIONS="${FLOW_SESSIONS:-3}"
@@ -34,13 +35,14 @@ session_flow_state() {
     start_stage1 0
     crowd "nohup /usr/local/bin/normal_mix /tmp/targets.txt /tmp/normal_source_ips.txt 400 $(( (n - 1) % 4 + 1 )) >/root/normal_session.log 2>&1 &"
     wait_warmup
+    set_label 255
     local cmd
     cmd="$(flow_scenario_command "$scenario" "$FLOW_SESSION_SECS")"
     crowd "nohup $cmd >/root/flow_scenario.log 2>&1 &"
     sleep 30
     set_label "$label"
     sleep $(( FLOW_SESSION_SECS - 60 ))
-    set_label 0
+    set_label 255
     sleep 30
     crowd "pkill -9 -f '[f]low_hold' 2>/dev/null; pkill -9 -f '[u]dp_pseudo_flows' 2>/dev/null; pkill -9 -f '[s]yn_trickle' 2>/dev/null; pkill -9 -f '[k]eepalive_clients' 2>/dev/null; pkill -9 -f normal_mix 2>/dev/null; pkill -9 curl 2>/dev/null; pkill -9 nc 2>/dev/null; true"
     stop_stage1

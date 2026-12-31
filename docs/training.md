@@ -69,6 +69,10 @@ rate distribution before reusing them on another network. Rows already labelled
 
 ### Capture Sequence
 
+A live label of 255 (`echo 255 | sudo tee /run/ddos_stage1/train_label`) writes no row for
+the window. Use it while a generator ramps up and after the label is set back, so the
+ramp and the tail never land under label 0. The protocol and flow state campaigns do this.
+
 **Phase 0, peacetime.** Run normal traffic for about four minutes so warm up
 completes, then capture about five minutes of steady normal traffic.
 
