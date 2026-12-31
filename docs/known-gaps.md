@@ -18,8 +18,9 @@ one run of two). The steady and NAT mixes pass on both backends. A second counts
 when any of the five protected hosts is flagged, and the baseline of a bursty host has a
 standard deviation of 50 to 90% of its mean while the boundary is the mean plus `--k`
 (default 2.0) deviations, so bursts of 28 to 48 packets a second cross a boundary near 22.
-The attack checks pass on every mix. Open: a boundary that fits bursty and sparse
-traffic, or a stated limit for it, then a rerun of both mixes on both backends.
+The attack checks pass on every mix. Open, and addressed during V16: a boundary that fits
+bursty and sparse traffic, or a stated limit for it, then a rerun of both mixes on both
+backends.
 
 **The libpcap backend keeps its exact source table per protected host and the kernel
 backend one table for all of them.** The same `--max-sources` therefore fills at

@@ -256,7 +256,7 @@ Work that closes the open gaps before V16 and V17. Nothing here is released yet.
 
 - 🔄 **Step: other isolation mixes** (bursty, sparse, NAT), kernel and libpcap
   - ✅ Task: NAT passes on both backends, and every attack check passes on every mix
-  - ⏳ Task: bursty and sparse legitimate traffic is flagged on rate above the 5% limit (see the known gaps), fix and rerun
+  - ⏳ Task: bursty and sparse legitimate traffic is flagged on rate above the 5% limit (see the known gaps), fix and rerun during V16
 - ⏳ **Step: repeated backend comparison** with shared floors, several sessions per backend
 - 🔄 **Step: final benchmark**
   - 🔄 Task: full phase set on both backends
