@@ -39,7 +39,7 @@ say which step is which.
 | lab1 | 192.168.15.0/24 | Gateway at .3 (ingress enp2s0), attacker at .104, crowd at .250. Hypervisor bridge `virbr-lab1`. |
 | lab2 | 10.0.0.0/24 | Victim at 10.0.0.20, the protected target. |
 | lab3 | 192.168.16.0/24 | Second crowd link. Hypervisor bridge `virbr-lab3`, defined in `vm/lab3-network.xml`. Gateway at .3 on this network (ingress enp8s0). |
-| lab4 | 192.168.17.0/24 | Second victim at 192.168.17.20 (listener on port 8080), reached from the attacker through the gateway at 192.168.15.3. Hypervisor bridge `virbr-lab4`, defined in `vm/lab4-network.xml`. Behind the gateway's second egress interface, enp9s0. |
+| lab4 | 192.168.17.0/24 | Second victim at 192.168.17.20 and four more destinations, 192.168.17.21 to .24 (`VICTIM2_ADDRS`, restored at every boot; listener on port 8080), reached from the attacker through the gateway at 192.168.15.3. Hypervisor bridge `virbr-lab4`, defined in `vm/lab4-network.xml`. Behind the gateway's second egress interface, enp9s0. |
 
 The gateway's first egress interface is enp3s0, and the second victim's traffic
 leaves through enp9s0. `scripts/validate_v15_egress.sh` measures both. Addresses

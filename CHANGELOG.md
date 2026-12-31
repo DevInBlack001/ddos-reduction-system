@@ -23,6 +23,10 @@ minor bump adds a feature, milestones are numbered separately from tags.
   `keepalive_clients`), `lab/run_flow_state_campaign.sh` and
   `scripts/validate_v16_flow_state.sh`, all in Lab Control.
 - `docs/flow-state-scope.md`.
+- The second victim holds four more destination addresses (`VICTIM2_ADDRS`, restored at boot).
+  `scripts/prepare_benchmark_lab.sh` adds them to the target lists on the attacker and crowd
+  hosts and checks them, and the capture campaigns (`VICTIM2_ADDRS` in `lab.conf`) target and
+  protect them too.
 - `traffic-gen/scenarios/proto_traffic`, one generator for ICMP, UDP, SCTP, GRE and ESP in
   Normal, surge and flood shapes, and `lab/run_protocol_campaign.sh` to capture them.
 - The training CSV carries the six protocol shares, and the trainers add them and the six flow

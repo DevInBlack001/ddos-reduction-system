@@ -36,8 +36,10 @@ variables it reads:
 
 `start` adds the aliases, sets up the extra route, adds the static routes, and starts the listeners.
 `stop` reverses all of it. Under the prepare script, the victim gets the target
-addresses and listen ports, the second victim (lab4, 192.168.17.20) gets a
-listener on port 8080 and no aliases, the crowd gets `source.txt` on its default interface and
+addresses in its own network and their listen ports, the second victim (lab4, 192.168.17.20)
+gets the aliases in `VICTIM2_ADDRS` (192.168.17.21 to .24 by default) and a listener on
+port 8080, and every `address:8080` destination joins the target lists on the attacker and
+crowd hosts, the crowd gets `source.txt` on its default interface and
 `source_lab3.txt` on `eth1` (192.168.16.0/24 to 10.0.0.0/24 via 192.168.16.3),
 and the attacker gets `source.txt`.
 

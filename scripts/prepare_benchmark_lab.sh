@@ -9,9 +9,13 @@
 # restart. This script installs lab/vm/flod-lab-aliases as an OpenRC service
 # (enabled at boot) on the victim, crowd and attacker VMs, so a restart brings
 # them back by itself, then starts it now and checks the result:
-#   1. Reads the target list (address:port per line) from the attacker host.
-#   2. Victim: the service adds each target address as a /32 alias and listens
-#      on each target port with lab/campaign/http_response.sh.
+#   1. Adds the second victim's destinations (VICTIM2_ADDRS) to the target list
+#      (address:port per line) on the attacker and crowd hosts when missing,
+#      then reads the list from the attacker host.
+#   2. Victim: the service adds each target address in its own network as a /32
+#      alias and listens on each of those target ports with
+#      lab/campaign/http_response.sh. The second victim does the same for
+#      VICTIM2_ADDRS on VICTIM2_PORT.
 #   3. Crowd and attacker: the service adds every address in /root/source.txt
 #      that sits in the host's own subnet as a /32 alias.
 #   4. Prints PASS or FAIL for each alias count and each target.
@@ -34,6 +38,7 @@ ATTACK_KEY="${ATTACK_KEY:-$KEY_DIR/192.168.15.104}"
 VICTIM_KEY="${VICTIM_KEY:-$KEY_DIR/10.0.0.20}"
 VICTIM2_HOST="${VICTIM2_HOST:-root@192.168.17.20}"
 VICTIM2_PORT="${VICTIM2_PORT:-8080}"
+VICTIM2_ADDRS="${VICTIM2_ADDRS:-192.168.17.21 192.168.17.22 192.168.17.23 192.168.17.24}"
 LAB4_ROUTE="192.168.17.0/24|192.168.15.3"
 GATEWAY_KEY="${GATEWAY_KEY:-$KEY_DIR/192.168.15.3}"
 RESPONDER="$REPO/lab/campaign/http_response.sh"
@@ -69,13 +74,27 @@ for f in "$RESPONDER" "$SERVICE" "$LAB3_SOURCES"; do
     fi
 done
 
+# The second victim's destinations join the target lists on both traffic hosts,
+# so the dataset, the validations and the benchmark share one destination set.
+victim2_ip=${VICTIM2_HOST#*@}
+for dest in "$victim2_ip" $VICTIM2_ADDRS; do
+    for fn in attacker crowd; do
+        "$fn" "grep -qx '$dest:$VICTIM2_PORT' /root/targets.txt 2>/dev/null || echo '$dest:$VICTIM2_PORT' >> /root/targets.txt" </dev/null
+    done
+done
+
 targets=$(attacker 'cat /root/targets.txt' 2>/dev/null | grep -E '^[0-9.]+:[0-9]+$')
 if [ -z "$targets" ]; then
     echo "No targets read from /root/targets.txt on the attacker host." >&2
     exit 2
 fi
-addrs=$(echo "$targets" | cut -d: -f1 | sort -u | tr '\n' ' ')
-ports=$(echo "$targets" | cut -d: -f2 | sort -u | tr '\n' ' ')
+# The first victim answers for its own network only. Targets in the second
+# victim's network are served by the second victim.
+victim_prefix="${VICTIM_HOST#*@}"
+victim_prefix="${victim_prefix%.*}."
+victim_targets=$(echo "$targets" | grep "^${victim_prefix//./\\.}")
+addrs=$(echo "$victim_targets" | cut -d: -f1 | sort -u | tr '\n' ' ')
+ports=$(echo "$victim_targets" | cut -d: -f2 | sort -u | tr '\n' ' ')
 
 # install_service <host function> <config text>: copy the service, write its
 # configuration, enable it at boot and restart it now.
@@ -91,7 +110,7 @@ install_service victim "ALIASES=\"$addrs\"
 LISTEN_PORTS=\"$ports\"
 RESPONDER=/root/http_response.sh"
 victim2 'cat > /root/http_response.sh && chmod +x /root/http_response.sh' < "$RESPONDER"
-install_service victim2 "ALIASES=\"\"
+install_service victim2 "ALIASES=\"$VICTIM2_ADDRS\"
 LISTEN_PORTS=\"$VICTIM2_PORT\"
 RESPONDER=/root/http_response.sh"
 crowd 'cat > /root/source_lab3.txt' < "$LAB3_SOURCES"
@@ -134,6 +153,14 @@ victim 'rc-update show default | grep -q flod-lab-aliases' && victim2 'rc-update
     && crowd 'rc-update show default | grep -q flod-lab-aliases' \
     && attacker 'rc-update show default | grep -q flod-lab-aliases' && enabled=0
 result "The boot service is enabled on the victim, second victim, crowd and attacker hosts" "$enabled"
+
+# The second victim holds each of its destinations, and the first victim holds none of them.
+for dest in $VICTIM2_ADDRS; do
+    result "The second victim holds $dest" \
+        "$(victim2 "ip -4 -o addr show | grep -q ' $dest/'" </dev/null >/dev/null 2>&1 && echo 0 || echo 1)"
+done
+result "The first victim holds no address of the second victim's network" \
+    "$(victim "ip -4 -o addr show | grep -q ' 192\\.168\\.17\\.'" </dev/null >/dev/null 2>&1 && echo 1 || echo 0)"
 
 lab4_path=$(attacker "ip route get ${VICTIM2_HOST#*@} 2>&1")
 result "The attacker reaches the second victim through the gateway" \

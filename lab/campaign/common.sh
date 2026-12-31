@@ -114,7 +114,7 @@ setup_fixtures() {
     # a real but smaller pool each: 50 and 30, on ranges that don't collide
     # with any real host on this subnet (.3 gateway, .104 attacker, .250
     # crowd itself).
-    attacker "echo '${VICTIM_IP}:${VICTIM_PORT}' > /tmp/targets.txt
+    attacker "printf '%s\n' $(campaign_targets) > /tmp/targets.txt
               seq 1 254 | shuf | head -120 | awk '{print \"198.51.100.\"\$1}' > /tmp/source_ips.txt"
 
     crowd '
@@ -132,7 +132,7 @@ setup_fixtures() {
         done
         echo "crowd aliases: $(wc -l < /tmp/fc_source_ips.txt) Flash Crowd, $(wc -l < /tmp/normal_source_ips.txt) Normal"
     '
-    crowd "echo '${VICTIM_IP}:${VICTIM_PORT}' > /tmp/targets.txt"
+    crowd "printf '%s\n' $(campaign_targets) > /tmp/targets.txt"
 
     log "starting a plain HTTP listener on the victim host (port ${VICTIM_PORT})"
     # A shell loop respawning a one-shot `nc -l` used to serve this: found
@@ -158,12 +158,31 @@ teardown_fixtures() {
     gw "systemctl start ddos-stage2 2>/dev/null || true"
 }
 
+# The destinations every generator targets: the first victim, then each address
+# in VICTIM2_ADDRS (space separated, optional) on VICTIM2_PORT.
+campaign_targets() {
+    local out="'${VICTIM_IP}:${VICTIM_PORT}'" a
+    for a in ${VICTIM2_ADDRS:-}; do
+        out="$out '${a}:${VICTIM2_PORT:-8080}'"
+    done
+    echo "$out"
+}
+
+# The comma separated address list the sensor protects during a capture.
+campaign_victim_ips() {
+    local out="${VICTIM_IP}" a
+    for a in ${VICTIM2_ADDRS:-}; do
+        out="$out,$a"
+    done
+    echo "$out"
+}
+
 start_stage1() {
     local label="$1"
     gw "pkill -x ddos_stage1 2>/dev/null; sleep 1
         rm -f /var/lib/ddos_stage1/baselines.json
         nohup /usr/local/bin/ddos_stage1 --interface '${GW_INGRESS_IFACE}' --egress-interface '${GW_EGRESS_IFACE}' \
-            --victim-ips '${VICTIM_IP}' --label ${label} --train-csv '${REMOTE_TRAIN_CSV}' \
+            --victim-ips '$(campaign_victim_ips)' --label ${label} --train-csv '${REMOTE_TRAIN_CSV}' \
             --capture-mode kernel ${STAGE1_TUNING} > /root/campaign_session.log 2>&1 &"
     sleep 2
 }

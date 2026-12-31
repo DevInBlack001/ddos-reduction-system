@@ -332,8 +332,8 @@ Order of work, in five stages that each batch the related items so the lab is pr
   - ✅ Task: per protocol share features (already on the wire, now in the CSV and the trainers; merging the rare ones only if they prove noisy at retrain)
   - ✅ Task: add the six flow columns and the protocol shares to the trainers and the capture headers (auto-label capture files still carry the base columns, see the retrain step)
 - ⏳ **Step: second victim with several interfaces**
-  - ⏳ Task: add several interfaces and destination addresses to the second victim, created at every boot like the first victim's aliases, with the lab preparation checks
-  - ⏳ Task: add those destinations to the traffic sources (attack and crowd), so the dataset, the validations and the benchmark all use the same destinations
+  - ✅ Task: add several interfaces and destination addresses to the second victim, created at every boot like the first victim's aliases, with the lab preparation checks
+  - ✅ Task: add those destinations to the traffic sources (attack and crowd), so the dataset, the validations and the benchmark all use the same destinations
 - ⏳ **Step: replay harness comparison by time window** (compare replayed verdicts by time window against the recorded run, not only by count)
 
 ### ⏳ Stage 2: dataset gathering

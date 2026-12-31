@@ -29,6 +29,12 @@ VICTIM_KEY="$HOME/.ssh/lab_victim"
 VICTIM_IP="10.0.0.20"
 VICTIM_PORT=80
 
+# Optional: extra destinations on a second victim (space separated addresses),
+# served on VICTIM2_PORT. Every generator targets them too and the sensor
+# protects them during a capture. Leave empty to capture against one victim.
+VICTIM2_ADDRS=""
+VICTIM2_PORT=8080
+
 # Tuning flags passed straight to ddos_stage1 for a capture run. Match
 # whatever this lab's own calibrate.py run already produced; these
 # defaults are the sensor's own compiled-in starting points, not a proven
