@@ -91,6 +91,17 @@ entries:
     params:
       - {name: conf, type: path, position: 1, default: lab/lab.conf, help: Lab configuration file}
       - {name: csv_out, type: path, position: 2, default: lab/flow_state_training.csv, help: Where the capture CSV is written}
+  - id: run-dataset-campaigns
+    title: Capture the full V16 dataset on both backends
+    group: capture
+    kind: script
+    command: lab/run_dataset_campaigns.sh
+    description: Runs every capture campaign in order on the kernel backend, then the four that carry the flow and protocol columns on the libpcap backend, each into its own CSV. A failed campaign is recorded and the run goes on (about 13 hours for the kernel set and 5 for libpcap).
+    needs: [gateway, attacker, crowd, victim]
+    dangerous: true
+    params:
+      - {name: conf, type: path, position: 1, default: lab/lab.conf, help: Lab configuration file}
+      - {name: out_dir, type: path, position: 2, default: lab/dataset_v16, help: Folder for the CSV files and summary}
   - id: run-protocol-campaign
     title: Capture the protocol examples
     group: capture

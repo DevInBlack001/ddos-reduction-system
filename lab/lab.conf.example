@@ -35,6 +35,10 @@ VICTIM_PORT=80
 VICTIM2_ADDRS=""
 VICTIM2_PORT=8080
 
+# The capture backend a campaign runs the sensor with: kernel (XDP and TC) or
+# pcap (libpcap). Capture each dataset on both to see the backends agree.
+CAPTURE_MODE="kernel"
+
 # Tuning flags passed straight to ddos_stage1 for a capture run. Match
 # whatever this lab's own calibrate.py run already produced; these
 # defaults are the sensor's own compiled-in starting points, not a proven

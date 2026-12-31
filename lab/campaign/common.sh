@@ -183,7 +183,7 @@ start_stage1() {
         rm -f /var/lib/ddos_stage1/baselines.json
         nohup /usr/local/bin/ddos_stage1 --interface '${GW_INGRESS_IFACE}' --egress-interface '${GW_EGRESS_IFACE}' \
             --victim-ips '$(campaign_victim_ips)' --label ${label} --train-csv '${REMOTE_TRAIN_CSV}' \
-            --capture-mode kernel ${STAGE1_TUNING} > /root/campaign_session.log 2>&1 &"
+            --capture-mode ${CAPTURE_MODE:-kernel} ${STAGE1_TUNING} > /root/campaign_session.log 2>&1 &"
     sleep 2
 }
 

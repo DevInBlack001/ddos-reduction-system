@@ -26,6 +26,8 @@ minor bump adds a feature, milestones are numbered separately from tags.
 - `scripts/replay_pcap_phases.sh` compares the replayed verdicts with the recorded run by
   time window as well as by count (`replay_compare.py --windows`, `REPLAY_WINDOW_S`,
   `REPLAY_WINDOW_MATCH`).
+- `lab/run_dataset_campaigns.sh` runs the capture campaigns in order for each backend, and
+  `CAPTURE_MODE` in `lab.conf` chooses the backend a campaign captures with.
 - The second victim holds four more destination addresses (`VICTIM2_ADDRS`, restored at boot).
   `scripts/prepare_benchmark_lab.sh` adds them to the target lists on the attacker and crowd
   hosts and checks them, and the capture campaigns (`VICTIM2_ADDRS` in `lab.conf`) target and
