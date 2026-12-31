@@ -56,7 +56,7 @@ cd stage2
 python3 -m unittest discover -s tests -t tests -q
 ```
 
-1219 tests across the model registry, retrain trigger and training merge ledger
+1288 tests across the model registry, retrain trigger and training merge ledger
 (`test_model_registry.py`, `test_training_ledger.py`), storage, configuration, request models, the database schema,
 the interface readings and their API (`test_interface_readings.py`), the system sampler (`test_system_sampler.py`),
 the audit writers, enforcement, authentication, the three capture CSV writers
@@ -236,6 +236,24 @@ the pull request what was verified and how:
   quarantine and detection), `scripts/validate_v15_isolation.sh --legit-mix` (isolation
   across interfaces under steady, bursty, sparse and NAT heavy legitimate traffic) and
   `scripts/benchmark_repeat_sessions.sh` (repeated benchmark sessions on shared floors)
+- Detection and enforcement on recorded traffic: `scripts/replay_pcap_phases.sh <run folder>
+  [phases]` plays the packets a benchmark run recorded (`RECORD_PCAP=1`) back into the
+  gateway with the recorded timing. `scripts/pcap_slice.py` cuts each phase out of the
+  recording by interface and time span, and `scripts/replay_compare.py` compares Stage 2's
+  DDoS verdicts and blocks with the recorded run. A phase passes when its verdict count is
+  within `REPLAY_TOLERANCE` (default 0.35, floor `REPLAY_FLOOR` of 5) of the recorded count,
+  a block happened wherever the recorded run blocked and none happened where it did not.
+  A phase fails on a missing or unexpected block, a `tcpreplay` error or a damaged
+  recording, and a failed warm-up replay stops the run. It compares counts, not the time
+  of each verdict. Only the gateway has to run, so it checks detection and enforcement
+  and says nothing about delay, probe loss, throughput or the client view. The logic of
+  the slicer and the comparator is unit tested in `test_pcap_replay_tools.py` (span
+  cutting, rotated and compressed files, truncated and corrupt recordings, and the pass
+  and fail cases above). Two more test files cover the benchmark's firewall handling:
+  `test_benchmark_firewall_selection.py` (selecting `all`, saving and restoring the
+  gateway's own choice, refusing unsafe names) and
+  `test_benchmark_mode_switch_snapshot.py` (the nftables and XDP drop counters in a phase
+  snapshot).
 - The dashboard rendering generated traffic
 - Alert delivery to Discord or email
 - Classification accuracy on networks beyond the simulated lab environment

@@ -1093,9 +1093,13 @@ lab environment, so they are a starting point. A model file is a pickle and load
 runs code, so the signature is what lets an installer trust it: anyone who can replace
 release assets cannot produce a valid signature without the private key.
 
-The data the models were trained on is published as well. The current training set is
-`training_data_merged_v13_20261230.csv.gz` (142,172 rows) in the `lab-datasets-20261230`
-GitHub release, with its raw captures and checksums. The v11 set (135,309 rows) is
+The data the models were trained on is published as well. Published training sets live in
+`lab-datasets-*` GitHub releases. The current training set is the v14 set,
+`training_data_merged_v14_20261230.csv.gz` (146,274 rows: 64,026 Normal, 44,027 Flash
+Crowd, 38,221 DDoS), in the `lab-datasets-20261231` release, and the signed v14 models are
+the `models-2.9.0` release. The v13 set (142,172 rows) is
+`training_data_merged_v13_20261230.csv.gz` in the `lab-datasets-20261230` release, with
+its raw captures and checksums. The v11 set (135,309 rows) is
 `lab/training_data_merged_v11_20261228.csv` in the repository, and the other
 lab datasets and benchmark reports are in the `lab-datasets-20261228` GitHub release (the
 19 Dec packet captures stay in `lab-datasets-20261219`). Earlier versions, v6 to v10, stay
