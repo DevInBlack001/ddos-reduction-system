@@ -715,7 +715,9 @@ because the warm-up windows had still taught the zeros. Warm-up now skips them a
 and `--warmup-max-windows` ends warm-up for a target that stays idle. The validation
 (`scripts/validate_empty_windows.sh`, 5 of 5 checks in the simulated lab environment)
 holds the mean at 0.967 to 0.973 through 7 idle minutes, and the check that the mean
-stays at or above 0.80 is the one that exposes the warm-up gap. The first two runs of
+stays at or above 0.80 is the one that exposes the warm-up gap. The script later gained
+a capture mode, an idle cold start, a low rate scenario and a detection comparison, and
+passed on both backends (the comparison 5 of 5 on kernel and on libpcap). The first two runs of
 that script failed in the result step: a heredoc replaced the piped input of the
 program that read it, so it saw nothing. A clamp on a displayed value is a fix for the
 display, and the stored numbers need their own check.

@@ -223,6 +223,7 @@ entries:
     description: Drives the seven phase set, the attack sweep and the coverage sweep (every traffic type the capture campaigns generate) against each capture backend and collects the session. Reports each interface that ran above its own normal.
     needs: [gateway, attacker, crowd, victim]
     dangerous: true
+    outputs: ["benchmark-live-results/session_*/benchmark_report.pdf"]
     params:
       - {name: config, type: path, position: 1, required: true, default: scripts/benchmark_live.env, help: Benchmark config file}
   - id: benchmark-repeat-sessions
@@ -233,9 +234,32 @@ entries:
     command: scripts/benchmark_repeat_sessions.sh
     needs: [gateway, attacker, crowd]
     dangerous: true
+    outputs: ["benchmark-live-results/compare_*/benchmark_report.pdf"]
     params:
       - {name: config, type: path, position: 1, required: true, default: scripts/benchmark_live.env, help: Benchmark config file}
       - {name: floors, type: str, position: 2, required: true, help: "Sigma floor flags, for example --rate-sigma-floor 5.2 --entropy-sigma-floor 0.3953"}
+  - id: make-benchmark-report
+    title: PDF report of a benchmark
+    description: Writes benchmark_report.pdf into a finished benchmark folder, with the summary, checks, tables and diagrams. Reads local files only. The same report is written automatically when a benchmark ends.
+    group: benchmark
+    kind: script
+    command: scripts/make_benchmark_report.py
+    outputs: ["benchmark-live-results/session_*/benchmark_report.pdf", "benchmark-live-results/compare_*/benchmark_report.pdf"]
+    params:
+      - {name: run_dir, type: path, position: 1, required: true, default: benchmark-live-results, help: "Session or comparison folder, or the results folder (the newest benchmark in it is used)"}
+      - {name: date, type: date, flag: --date, multiple: true, options_from: benchmark_dates, help: "Tick the dates to make reports for (the newest benchmark of each day). Leave all unticked for the newest overall"}
+  - id: make-benchmark-report-backfill
+    title: PDF reports of all past benchmarks
+    description: Writes one PDF for every past benchmark found in the results folders and the saved figures, and a table of what rendered. Existing PDFs are kept unless replace is ticked. Reads local files only.
+    group: benchmark
+    kind: script
+    command: scripts/make_benchmark_report.py
+    outputs: [reports/benchmark-backfill/backfill_summary.md]
+    params:
+      - {name: backfill, type: bool, flag: --backfill, default: "true", help: Backfill mode}
+      - {name: date, type: date, flag: --date, multiple: true, options_from: benchmark_dates, help: "Tick the dates to make reports for. Leave all unticked for every date"}
+      - {name: out, type: path, flag: --out, help: Folder for the PDFs (default reports/benchmark-backfill)}
+      - {name: force, type: bool, flag: --force, help: Replace PDFs that already exist}
   - id: summarize-backend-sessions
     title: Summarise repeated benchmark sessions
     description: Mean, spread and every session of the window level figures per backend, from the reports of several sessions.
@@ -386,6 +410,29 @@ entries:
     command: scripts/validate_loss_correlation.sh
     needs: [gateway, attacker, crowd]
     dangerous: true
+  - id: replay-pcap-phases
+    title: Replay recorded benchmark packets and compare the verdicts
+    description: Play the packets a recorded benchmark run captured on the gateway back into it, phase by phase and with the recorded timing, then compare the DDoS verdicts and blocks with the recorded run. Only the gateway needs to run. Checks detection and enforcement, not latency or client experience.
+    group: validate
+    kind: script
+    command: scripts/replay_pcap_phases.sh
+    needs: [gateway]
+    dangerous: true
+    params:
+      - {name: run_dir, type: path, position: 1, required: true, help: Run folder of a recorded benchmark session (such as kernel_run1)}
+      - {name: phases, type: str, position: 2, default: "normal flash_crowd attacker", help: Phases to replay separated by spaces}
+  - id: pcap-slice
+    title: Cut one interface and time span out of a recording
+    group: validate
+    kind: script
+    command: scripts/pcap_slice.py
+    hidden: true
+  - id: replay-compare
+    title: Compare replayed verdicts with the recorded run
+    group: validate
+    kind: script
+    command: scripts/replay_compare.py
+    hidden: true
   - id: validate-ttl-crowd
     title: Validate that a crowd with varied TTLs is not called a DDoS
     description: On the chosen capture backend, run Normal traffic, add a Flash Crowd whose clients each keep their own TTL, and replay every crowd window through the deployed model. Passes when at most 2 percent of the windows are called DDoS and the crowd really raised the rate (about 25 minutes for two repeats).
@@ -723,6 +770,15 @@ entries:
     command: scripts/build-ebpf.sh
     params:
       - {name: profile, type: choice, choices: [release, debug], position: 1, default: release}
+  - id: make-labctl-reference
+    title: Write the Lab Control reference
+    description: Rebuild the page that lists every card, its command line, its parameters and how its script works, and the short table in the docs.
+    group: install
+    kind: script
+    command: scripts/make_labctl_reference.py
+    params:
+      - {name: detail, type: path, flag: --detail, default: wiki/Lab-Control-Reference.md, help: Where the full reference is written}
+      - {name: summary, type: path, flag: --summary, default: docs/labctl-reference.md, help: Where the short table is written}
   - id: test-all
     title: Run the project test suites
     description: Run every test suite.

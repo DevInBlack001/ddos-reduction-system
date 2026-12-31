@@ -37,9 +37,10 @@ the 11 feature columns, then `timestamp` and `label` (0 Normal, 1 Flash Crowd,
 | `backups_20261215_1126_ddos_capture.csv` | 13,739 | blank | Backup of the DDoS candidates, 15 Dec, 11:26 (by name) |
 | `anomalous_capture.csv` | 43,837 | blank | Windows flagged by the Isolation Forest, 16 columns (below) |
 
-`anomalous_capture.csv` has three columns after `label`: `victim_ip`, `if_score`
-and `rf_verdict`. They are there for the person reviewing what the Isolation
-Forest flagged.
+`anomalous_capture.csv` has three columns, `victim_ip`, `if_score` and
+`rf_verdict`, for the person reviewing what the Isolation Forest flagged. Newer
+captures put them before `label`, which is always the last column. This copy
+predates that change and has them after `label`, so read the columns by name.
 
 The labels in the auto-labelled files come from a confidence gate, so each one
 is a model's decision until someone reviews it. `docs/training.md` describes

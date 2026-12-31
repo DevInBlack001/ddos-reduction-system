@@ -295,8 +295,10 @@ not been reviewed.
 | `backups_20261215_1126_ddos_capture.csv` | 13,739 | unlabeled |
 | `anomalous_capture.csv` | 43,837 | unlabeled, 16 columns |
 
-`anomalous_capture.csv` has three extra columns after `label`: `victim_ip`,
-`if_score` and `rf_verdict`, for reviewing what the Isolation Forest flagged.
+`anomalous_capture.csv` has three extra columns before `label`: `victim_ip`,
+`if_score` and `rf_verdict`, for reviewing what the Isolation Forest flagged. The
+copy in this dataset was captured before `label` moved to the last column, so its
+three columns come after `label`. Read columns by name.
 The auto-labeled files were labeled by the confidence-gated job described in
 `docs/training.md`, so their labels are model-assigned until a person reviews
 them.

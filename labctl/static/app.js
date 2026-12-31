@@ -310,6 +310,27 @@ function paramField(p) {
     const sel = h("select", {}, p.choices.map((c) => h("option", { value: c, selected: c === p.default }, c)));
     return { el: h("div", { class: "field" }, h("label", {}, name), sel, hint), read: () => sel.value };
   }
+  if (p.options_from) {
+    const boxes = [];
+    const list = h("div", { class: "tick-list" }, h("div", { class: "muted small" }, "Loading..."));
+    const setAll = (on) => boxes.forEach((b) => { b.checked = on; });
+    api("/api/options/" + encodeURIComponent(p.options_from)).then((res) => {
+      list.replaceChildren();
+      if (!res.options.length) {
+        list.append(h("div", { class: "muted small" }, "Nothing found yet"));
+        return;
+      }
+      for (const o of res.options) {
+        const box = h("input", { type: "checkbox", value: o.value });
+        boxes.push(box);
+        list.append(h("label", { class: "check" }, box, o.label));
+      }
+    }).catch((e) => { list.replaceChildren(h("div", { class: "muted small" }, e.message)); });
+    const tools = h("div", { class: "actions" },
+      h("button", { type: "button", class: "small", onclick: () => setAll(true) }, "Select all"),
+      h("button", { type: "button", class: "small", onclick: () => setAll(false) }, "Clear"));
+    return { el: h("div", { class: "field" }, h("label", {}, name), tools, list, hint), read: () => boxes.filter((b) => b.checked).map((b) => b.value) };
+  }
   if (p.multiple) {
     const area = h("textarea", { rows: 3, placeholder: "One per line" });
     return { el: h("div", { class: "field" }, h("label", {}, name), area, hint), read: () => area.value.split("\n").map((x) => x.trim()).filter(Boolean) };
@@ -482,10 +503,50 @@ function fileLabel(name) {
   return name.replace(/^outputs\//, "");
 }
 
+const REPORT_NAME = "benchmark_report.pdf";
+
+function isReport(name) {
+  return name === REPORT_NAME || name.endsWith("/" + REPORT_NAME);
+}
+
+async function downloadFile(runId, name, button) {
+  const label = button.textContent;
+  button.disabled = true;
+  try {
+    const res = await fetch("/api/runs/" + encodeURIComponent(runId) + "/download/" + name.split("/").map(encodeURIComponent).join("/"), { headers: { "X-Labctl-Token": token } });
+    if (!res.ok) throw new Error("Download failed (" + res.status + ")");
+    const url = URL.createObjectURL(await res.blob());
+    const a = h("a", { href: url, download: name.split("/").pop() });
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+  } catch (err) {
+    button.textContent = "Download failed";
+    setTimeout(() => (button.textContent = label), 3000);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+function reportButton(runId, files) {
+  const report = files.find((f) => isReport(f.name));
+  if (!report) return null;
+  const btn = h("button", { type: "button", class: "primary small" }, "Report (PDF)");
+  btn.addEventListener("click", () => downloadFile(runId, report.name, btn));
+  return btn;
+}
+
 async function showFile(target, runId, name) {
   put(target, h("p", { class: "muted" }, "Loading..."));
   try {
     const f = await api("/api/runs/" + encodeURIComponent(runId) + "/files/" + name.split("/").map(encodeURIComponent).join("/"));
+    if (f.kind === "binary") {
+      const btn = h("button", { type: "button", class: "small" }, "Download");
+      btn.addEventListener("click", () => downloadFile(runId, name, btn));
+      put(target, h("p", { class: "muted" }, "This file is not shown here."), btn);
+      return;
+    }
     if (f.kind === "text") {
       put(target, h("pre", { class: "log" }, f.text), f.truncated ? h("p", { class: "muted small" }, "Showing the first part only.") : null);
       return;
@@ -535,7 +596,7 @@ async function viewResults(root) {
       const { files } = await api("/api/runs/" + encodeURIComponent(r.id) + "/files");
       const view = h("div", {});
       const wanted = files.find((f) => f.name.endsWith(".csv")) || files.find((f) => f.name === "log.txt");
-      put(detail, h("h2", {}, title + ", " + when(r.started)), h("div", { class: "actions field" }, files.filter((f) => f.name !== "params.json").map((f) => h("button", { type: "button", class: "small", onclick: () => showFile(view, r.id, f.name) }, fileLabel(f.name)))), view);
+      put(detail, h("h2", {}, title + ", " + when(r.started)), reportButton(r.id, files), h("div", { class: "actions field" }, files.filter((f) => f.name !== "params.json").map((f) => h("button", { type: "button", class: "small", onclick: () => showFile(view, r.id, f.name) }, fileLabel(f.name)))), view);
       if (wanted) showFile(view, r.id, wanted.name);
     } catch (err) {
       put(detail, errorCard(err));

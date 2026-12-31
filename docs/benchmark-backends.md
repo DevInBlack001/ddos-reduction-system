@@ -48,6 +48,7 @@ comparison:
 | `ATTACK_SOURCE_FILE`, `ATTACK_SOURCES_MIN`, `ATTACK_SOURCES_MAX` | empty, `30`, `40` | The run counts the addresses in this file on the attack host and stops outside the range. |
 | `IDLE_INGRESS_MAX_PPS` | `300` | Before anything runs every generator is stopped, and the run refuses to start if the ingress interface (`INGRESS_IFACE`) carries more than this many packets a second. |
 | `CALIBRATE`, `CALIBRATE_WINDOWS`, `CALIBRATE_TIMEOUT_MINS` | `off`, `1000`, `30` | Runs `scripts/calibrate.py` during each run's warm-up stage. `off`, `measure` or `apply`. See [Calibration](#calibration-during-the-warm-up-stage). |
+| `FIREWALL_SELECTION` | empty | Firewall backends Stage 2 enforces through during the run: `all` (every usable backend at once), `auto` or names such as `nftables,xdp`. The gateway's own choice is saved before the run and restored when it ends, including after an interrupted run. Empty keeps the gateway's choice. |
 | `LATENCY_PROBE_TARGET`, `LATENCY_PROBE_HOST`, `LATENCY_PROBE_INTERVAL_SECS` | empty, `NORMAL_HOST`, `0.2` | Turns on the packet latency probe. See [Packet latency through the gateway](#packet-latency-through-the-gateway). |
 | `LIMIT_STEPS_PPS`, `LIMIT_PROFILES`, `LIMIT_PAYLOAD_<profile>`, `LIMIT_STEP_SECS`, `LIMIT_GAP_SECS`, `LIMIT_START_CMD`, `LIMIT_STOP_CMD`, `LIMIT_HOST`, `LIMIT_HOST_2` | empty, `small large`, `0` and `1400`, `30`, `20` | Turns on the gateway limit ladder. See [Gateway limit ladder](#gateway-limit-ladder). |
 | `REMOTE_DIR` | `/root/.flod_benchmark` | Root only directory on the gateway for the helper scripts and their output. |
@@ -355,6 +356,105 @@ The backend comparison puts the peak and loss-free figures side by side. The
 ladder has not run yet in the simulated lab environment, so this page holds no
 limit figures.
 
+## Recording packets
+
+Set `RECORD_PCAP=1` to save the traffic of each run for later replay. The script starts
+`tcpdump` on the gateway on the ingress interfaces only (`INGRESS_IFACE` and
+`EXTRA_INGRESS_IFACES`), under `REMOTE_DIR/pcap_<mode>_run<n>`. Files rotate every
+`PCAP_ROTATE_SECS` seconds (default 300) or `PCAP_FILE_MB` megabytes (default 100) and are
+gzipped as they close. Each packet keeps its first `PCAP_SNAPLEN` bytes (default 256).
+
+`MAX_PCAP_MB` (default 1500) caps the whole recording on the gateway, which has limited disk:
+a watcher stops every recorder when the folder reaches it and writes `capped.txt`. At the end
+of the run the folder is copied into the run directory as `pcap/`, together with
+`phase_manifest.tsv` (phase, start epoch, end epoch, capture mode, built from
+`phase_boundaries.tsv`), and removed from the gateway. Only the recorders the script started
+are stopped, by PID. A recording that cannot start or be copied is logged and never fails
+the benchmark. All values are whole numbers and are checked before anything runs.
+
+### Replaying a recording
+
+`bash scripts/replay_pcap_phases.sh <run folder> [phases]` plays the recorded packets of
+chosen phases back into the gateway and compares the verdicts with the recorded run. It
+cuts each phase out of the recording (`scripts/pcap_slice.py`, by interface and time span),
+finds the lab bridge that feeds each gateway interface from the interface's MAC address,
+and runs `tcpreplay` on that bridge with the recorded timing. Stage 2's DDoS verdict and
+block lines for the span are then judged by `scripts/replay_compare.py`: a phase passes when
+its verdict count is within `REPLAY_TOLERANCE` (default 0.35, floor `REPLAY_FLOOR` of 5) of
+the recorded count, a block happened wherever the recorded run blocked and no block
+happened where it did not. A phase fails when `tcpreplay` exits with an error or the
+recording is damaged (`pcap_slice.py` exits 3), and a failed warm-up replay stops the run.
+Only counts are compared. The time of each verdict is not.
+
+Only the gateway has to run. The sensor must use the capture mode of the recording and
+hold a warmed baseline (`REPLAY_WARMUP=1` replays the recorded warm-up phase first, about 18
+minutes). The replay checks detection and enforcement. Latency, probe loss, the limit ladder
+and the client view need live clients and stay with the benchmark. A replayed attack phase
+leaves blocks on the gateway, which `firewall_cli.py flush` clears. The tolerance is a
+starting point, because the sensor learns its own baseline during a replay and the counts
+do not repeat exactly.
+
+## PDF report
+
+When a session finishes, `benchmark_live.sh` writes `benchmark_report.pdf` into the
+session folder, and `benchmark_repeat_sessions.sh` writes one into its `compare_<time>`
+folder after the `END` line. A failure to render (for example WeasyPrint missing) logs a
+warning and never fails the benchmark. Set `BENCHMARK_REPORT_PYTHON` to run the generator
+with another interpreter, such as the Stage 2 virtual environment, which already has
+WeasyPrint.
+
+The report is a portrait A4 PDF in the look of the incident report on a light theme. It
+holds a plain summary, the backends and settings (versions, floors, key run settings),
+pass or fail checks, the detection and per phase tables, the cost of running, diagrams
+with a short caption each, the gateway limit ladder and the client view when they were
+recorded, and for repeated sessions the spread across sessions. A section with no data
+shows "Not recorded in this run" and the rest renders. The footer states that all results
+come from a simulated lab environment and that single runs are not proven figures.
+
+The checks use starting points, not proven values, that can be changed with options:
+
+| Check | Default limit | Option |
+|-|-|-|
+| Flood attack windows given a DDoS verdict | at least 90% | `--min-recall` |
+| Disguised attack windows given a DDoS verdict (low and slow, concentrated low rate, fingerprint chaos, slowloris) | listed, no limit until V17 | none |
+| Benign windows given a DDoS verdict | at most 5% | `--max-false-alarm` |
+| Packets dropped by the network card | none | none |
+| Interface packets seen by the sensor | at least 99% | `--min-capture-share` |
+| Probe packets lost through the gateway | at most 1% | `--max-probe-loss` |
+| Time from attack start to the first block | at most 60s | `--max-first-block-secs` |
+
+Make or remake a report for an existing run with
+`python3 scripts/make_benchmark_report.py benchmark-live-results/session_<time>`, or with
+the Lab Control playbook "PDF report of a benchmark". Lab Control shows a "Report (PDF)"
+button on the Results page when the run's files include `benchmark_report.pdf`.
+
+### Backfill for earlier benchmarks
+
+`python3 scripts/make_benchmark_report.py --backfill` writes one PDF per past benchmark
+(never a combined one) from `benchmark-live-results`, the saved figures in `docs/data`
+(`live_model_*.json`, `benchmark_*.json`) and the Lab Control runs of the benchmark
+playbooks. A session whose `results.json` was never written is analysed from its own
+logs, and older sessions that lack files show the missing sections as not recorded.
+`--date YYYY-MM-DD` limits it to one day and can be given more than once. Both report
+playbooks in Lab Control list the dates that have benchmarks as tick boxes (with
+Select all and Clear), so several days can be reported in one run. Leaving every box
+unticked covers every date (for the single report playbook, the newest benchmark).
+The dates are listed newest first. `--list-dates` prints them as JSON.
+
+`--out` names the folder the PDFs go to. It may be inside the repository, the temporary
+directory or the Downloads folder (`~/Downloads`, or the folder named by
+`FLOD_REPORT_EXPORT_DIR`), and a leading `~` is expanded. With `--out`, every PDF is
+written there. Without it, a PDF goes beside the benchmark's own data when that folder
+is git-ignored. Lab Control accepts the same Downloads folder for its path parameters,
+or the folder named by `LABCTL_EXPORT_DIR`.
+Lock files, logs and other loose files are skipped and listed. The PDF goes next to the
+benchmark's data when that folder is inside the repository and ignored by git, otherwise
+into `--out` (default `reports/benchmark-backfill`, named `YYYYMMDD-HHMMSS-<id>.pdf`).
+Existing PDFs are kept unless `--force` is given. The run prints a validation table and
+saves it as `backfill_summary.md`: benchmark, date, input files found, sections rendered
+and degraded, PDF size and result. The exit code is 1 when a benchmark failed to render
+at all. The Lab Control playbook is "PDF reports of all past benchmarks".
+
 ## Reading the results
 
 - Figures are per phase, averaged over runs of the same backend.
@@ -383,6 +483,127 @@ Sessions are listed newest first. The most recent run is the current
 benchmark for recency purposes even when it tests a narrower question than
 an older session did; a run that returns real figures is read for whatever
 it shows, not skipped because its own write-up was scoped elsewhere.
+
+### 31 Dec 2026, validation run with every firewall at once
+
+The kernel run (`session_20261231T100150Z`, 10:02 to 12:02 UTC) and the libpcap run
+(`session_20261231T192627Z`, 19:26 to 21:16 UTC) used the same 46 phase set, the same source
+and target files and the v14 models, in the simulated lab environment, with
+`FIREWALL_SELECTION=all` (nftables, iptables-nft, ipset, firewalld and XDP enforcing together),
+the latency probe on `10.0.0.20` and packet recording on. The kernel run measured its own floors
+(rate 4.6, entropy 0.3964). The libpcap run used fixed floors (rate 4.5, entropy 0.1144, ceiling
+0.3431) from a libpcap calibration earlier the same day, so the two backends did not share floors.
+One run per backend, merged into one report (`kernel_and_libpcap`).
+
+| Window level figure | Kernel | libpcap |
+|-|-|-|
+| Attack windows given a DDoS verdict | 73.8% | 72.1% |
+| Benign windows given a DDoS verdict | 0.3% | 1.2% |
+| Precision | 99.8% | 99.6% |
+| Accuracy | 80.8% | 77.5% |
+| Windows | 26,545 | 27,894 |
+
+12 checks, 5 failed:
+
+| Check | Limit | Kernel | libpcap |
+|-|-|-|-|
+| Flood attack windows given a DDoS verdict | at least 90% | FAIL 84.1% | FAIL 78.6% |
+| Disguised attack windows (listed) | no limit until V17 | 1.0% | 4.4% |
+| Benign windows given a DDoS verdict | at most 5% | PASS 0.3% | PASS 1.2% |
+| Packets dropped by the network card | none | FAIL 1,386 | PASS 0 |
+| Interface packets seen by the sensor | at least 99% | PASS 99.3% | PASS 99.3% |
+| Probe packets lost through the gateway | at most 1% | FAIL 89.7% (worst phase) | FAIL 85.0% (worst phase) |
+| Time from attack start to the first block | at most 60 s | PASS 11.7 s | PASS 10.4 s |
+
+The cells that read `n/a` in earlier reports now carry figures: the firewall drop columns (the
+nftables and XDP counters), the probe loss and round trip figures, the interface packets seen and
+the firewall backends in use (`nftables, iptables-nft, ipset, firewalld, xdp`). The 51 million
+packet figure of the previous session no longer appears, because the XDP program's deliberate
+drops are subtracted from the card's drop counter.
+
+The probe loss comes from the forged source flood phases: `attacker_rand_spoof_fixed` (89.7% on
+kernel, 85.0% on libpcap) and `attacker_rand_spoof_varied` (65.4% kernel, 28.6% libpcap). The fixed
+source forged flood alone drew a DDoS verdict on 0.0% of its windows on both backends (with Normal traffic
+added: 91.4% kernel, 29.0% libpcap), and no phase of the forged floods placed a block, so the flood
+saturated the path unopposed. The flood recall shortfall
+comes from the same phases plus the fixed port, concentrated flood and pulse phases. All of these are
+tracked under V16 in the roadmap. The 1,386 dropped packets on the kernel backend are also open.
+
+Earlier in the same day, with the 2.9.0 code and the v14 models, an earlier pair of runs
+(`session_20261231T045149Z`) scored flood attack windows 86.5% (kernel) and 86.1% (libpcap).
+
+### 31 Dec 2026, 2.9.0 with the v14 models and packet recording
+
+`session_20261231T045149Z` ran the kernel backend (04:52 to about 07:05 UTC) and then
+libpcap (about 07:05 to 09:11 UTC), one run each, in the simulated lab environment, on the
+same two ingress and two egress interface topology and the same 46 phase set as 29 Dec. It is
+the first session on the v14 models (retrained portable feature set) and the first with
+packet recording (`RECORD_PCAP=1`). Results are from
+`benchmark-live-results/session_20261231T045149Z/report.txt` and the PDF report written
+beside it.
+
+| Window level figure | Kernel | libpcap |
+|-|-|-|
+| Recall | 76.6% | 79.5% |
+| Precision | 99.7% | 99.9% |
+| False positive rate | 0.7% | 0.4% |
+| Accuracy | 82.7% | 83.5% |
+| Windows scored | 23,991 | 28,354 |
+
+Against 29 Dec the false positive rate fell from 13.8% to 0.7% (kernel) and from 2.5% to
+0.4% (libpcap). Recall is lower because every window of an attack phase counts as an attack
+window and the attack set holds types that look like ordinary traffic.
+
+**Report checks.** Across all attack windows the recall was 76.6% (kernel) and 79.5% (libpcap).
+The report now splits the check: the four disguised attack types (low and slow, concentrated
+low rate, fingerprint chaos, slowloris) are listed on their own line without a limit until V17
+and drew verdicts in 0.4% and 1.0% of their windows. The remaining flood attack windows reached
+86.5% and 86.1% against the 90% limit, so that check fails on both backends. The shortfall sits in
+four flood types: pulse (about 62% to 67%), concentrated flood (43% to 88%), fixed port (10% to 23%)
+and the fixed source forged flood run on its own (0.0% kernel, 1.5% libpcap). The other flood
+phases averaged 97.5% (kernel) and 98.0% (libpcap). Benign windows given a DDoS verdict (0.7% and 0.4%) and the time to
+the first block (27.2 s kernel, 14.1 s libpcap, against 60 s) passed. The packets dropped by
+the network card check failed on kernel with 51,694,942 packets. The driver counter
+`rx_xdp_drops` (53.2 million on the gateway) matches that figure: the XDP program drops
+blocked sources on purpose, and the check counted those drops. The sampler now records
+`ingress_xdp_drops` and the analysis subtracts it, so later runs report only drops the
+program did not make. The interface packets seen check had no figure because the parser did
+not read the sensor's newer status lines (libpcap counters with `kernel_received`, a kernel
+line that lists both interfaces). It reads them now, and rerunning the analysis on this
+session gives 99.1% (kernel) and 99.2% (libpcap), both passing. The probe packets lost check
+has no figure because this session had no `LATENCY_PROBE_TARGET`; it is set for later runs.
+
+**TTL crowd.** The three TTL crowd repeats drew DDoS verdicts in 3.1%, 2.4% and 0.2% of
+windows on kernel and 0.5%, 0.8% and 0.0% on libpcap, with no blocks. The 29 Dec run drew
+them in about a quarter to a third of the kernel windows. The Flash Crowd alone drew 0.2%
+(kernel) and 0.8% (libpcap), and every Normal profile, including the bursty and sparse ones,
+drew 0.0%.
+
+**Agreement.** The backends gave the same DDoS verdict in 43 of 46 phases and the same
+enforcement action in 41 of 46. The expected outcome matched in 33 (kernel) and 36
+(libpcap) phases for the verdict and in 32 and 33 for the action.
+
+**Attack types.** The plain floods (mp_flood, pulse, protocol shift, fixed port, concentrated
+flood) drew verdicts in 43% to 100% of windows on both backends. Forged source floods alone
+drew 0.0% (kernel) and 1.5% (libpcap) for the fixed source variant and verdicts on most
+windows for the other two, and the fixed variant with Normal traffic added drew 96.7% on
+kernel and 49.6% on libpcap. Slowloris and concentrated low rate stayed quiet on both
+backends, as on 29 Dec. The attacker phase had its first block after 4.9 s (kernel) and
+2.9 s (libpcap).
+
+**Packet recording.** Both ingress interfaces were recorded in both runs, rotated every five
+minutes and compressed: 360 MB (kernel) and 1.3 GB (libpcap), each with a 71 row
+`phase_manifest.tsv`. The size cap was not reached. Some files were compressed twice
+(`.gz.gz`); the stop step now compresses only files that are still uncompressed.
+
+**Measurement notes.** The wide surge crowd with Normal traffic overloaded the crowd host
+(2 CPUs, 768 MB) on both backends: the host sat at full CPU, answered ping and refused SSH,
+and the script waited about 12 minutes (kernel) and 3 minutes (libpcap) until the host was
+reset. Both phases ran their 90 seconds of traffic with that load on the crowd host, so
+their figures describe a degraded generator. Lightening the generator and rerunning those
+two phases is on the roadmap. The PDF report was not written by the script because it ran a
+Python without the PDF library; the script now uses the Stage 2 environment, and the report
+was written afterwards from the saved results.
 
 ### 29 Dec 2026, 2.9.0 coverage sweep on both backends
 

@@ -202,7 +202,7 @@ def events_in(events, start_ts, end_ts):
 VICTIM_LIMIT_RELEASED_RE = re.compile(r"Victim limit on \S+ released after dropping (\d+) packets")
 
 CAPTURE_STATUS_RE = re.compile(
-    r"Capture: status \| interface=(\S+) \| raw_captured=(\d+) \| timeouts=(\d+) "
+    r"Capture: status \| interface=(\S+) \| raw_captured=(\d+) \|(?: kernel_received=\d+ \| kernel_dropped=\d+ \|)? timeouts=(\d+) "
     r"\| parse_failed=(\d+) \| non_ip=(\d+) \| truncated=(\d+) \| forwarded=(\d+)"
 )
 KERNEL_STATUS_RE = re.compile(
@@ -312,7 +312,7 @@ def parse_traffic_samples(stage1_events, interface=None):
             }))
             continue
         m = KERNEL_STATUS_RE.search(line)
-        if m and interface is not None and m.group(1) != interface:
+        if m and interface is not None and interface not in m.group(1).split(","):
             continue
         if m:
             samples.append((ts, "kernel", {
@@ -516,12 +516,20 @@ def network_metrics(samples, start_ts, end_ts):
     rx = cumulative_delta(samples, start_ts, end_ts, "ingress_rx_packets")
     if rx:
         metrics["ingress_pps"] = rx[0] / rx[1]
+        total = rx[0]
+        names = sorted({k for s in samples for k in s if k.endswith("_rx_packets") and k != "ingress_rx_packets"})
+        for name in names:
+            extra = cumulative_delta(samples, start_ts, end_ts, name)
+            if extra:
+                total += extra[0]
+        metrics["ingress_pps_all"] = total / rx[1]
     rx_bytes = cumulative_delta(samples, start_ts, end_ts, "ingress_rx_bytes")
     if rx_bytes:
         metrics["ingress_mbps"] = rx_bytes[0] * 8 / rx_bytes[1] / 1e6
     dropped = cumulative_delta(samples, start_ts, end_ts, "ingress_rx_dropped")
     if dropped:
-        metrics["nic_rx_dropped"] = dropped[0]
+        deliberate = cumulative_delta(samples, start_ts, end_ts, "ingress_xdp_drops")
+        metrics["nic_rx_dropped"] = max(0.0, dropped[0] - (deliberate[0] if deliberate else 0.0))
     errors = cumulative_delta(samples, start_ts, end_ts, "ingress_rx_errors")
     if errors:
         metrics["nic_rx_errors"] = errors[0]
@@ -961,6 +969,10 @@ def analyze_run(run_dir, capture_pct=ZERO_LOSS_CAPTURE_PCT, probe_pct=ZERO_LOSS_
     egress_capture_samples = (parse_traffic_samples(stage1_events, egress_iface)
                               if egress_iface and egress_iface != ingress_iface else [])
     system_samples = load_system_samples(run_dir)
+    extra_ingress = sorted({k[:-len("_rx_packets")] for s in system_samples[:1] for k in s
+                            if k.endswith("_rx_packets") and k != "ingress_rx_packets"})
+    other_ingress_samples = [parse_traffic_samples(stage1_events, name) for name in extra_ingress
+                             if name != ingress_iface]
     clk_tck = load_clk_tck(run_dir)
     firewall = firewall_drops(load_firewall_rows(run_dir), [w[0] for w in windows] + ["session_end"])
     info = load_key_values(os.path.join(run_dir, "run_info.txt"))
@@ -1024,6 +1036,11 @@ def analyze_run(run_dir, capture_pct=ZERO_LOSS_CAPTURE_PCT, probe_pct=ZERO_LOSS_
                 stage2_events, start_ts, end_ts, lambda l: "MITIGATION TRIGGERED: Rate-limited" in l)
 
         delta = traffic_delta(traffic_samples, start_ts, end_ts)
+        if delta and delta[0] == "pcap":
+            for other_samples in other_ingress_samples:
+                other = traffic_delta(other_samples, start_ts, end_ts)
+                if other and other[0] == "pcap":
+                    delta = ("pcap", {k: v + other[1].get(k, 0) for k, v in delta[1].items()})
         if delta:
             backend, counts = delta
             m["capture_backend"] = backend

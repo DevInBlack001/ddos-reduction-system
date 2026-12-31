@@ -1,7 +1,7 @@
 #!/bin/bash
 # Resumes campaign run #2 a second time, from Flash Crowd session 18
 # through all 18 DDoS sessions, after the host machine itself restarted
-# on 2026-12-10 (not just a process dying: all four lab VMs were shut off
+# on 2026-12-10 (not just a process dying: every lab VM was shut off
 # by the restart and had to be started again with virsh). Sessions 1-18
 # Normal and 1-17 Flash Crowd already completed cleanly before the
 # restart; session 18 only logged its header and started warming up

@@ -180,7 +180,12 @@ class JobManager:
             return
         root = self.repo_root.resolve()
         for rel in entry.outputs:
-            src = (root / rel)
+            if "*" in rel:
+                src = self._newest_match(root, rel, job.started)
+                if src is None:
+                    continue
+            else:
+                src = (root / rel)
             if src.is_symlink() or not src.is_file():
                 continue
             real = src.resolve()
@@ -189,6 +194,20 @@ class JobManager:
             dest_dir = job.run_dir / "outputs"
             dest_dir.mkdir(exist_ok=True)
             shutil.copy2(real, dest_dir / real.name)
+
+    @staticmethod
+    def _newest_match(root: Path, pattern: str, since: float) -> Path | None:
+        """Newest file matching a repository relative pattern that was written since the job started."""
+        if pattern.startswith("/") or ".." in pattern.split("/"):
+            return None
+        best: tuple[float, Path] | None = None
+        for p in root.glob(pattern):
+            if p.is_symlink() or not p.is_file():
+                continue
+            mtime = p.stat().st_mtime
+            if mtime >= since - 2 and (best is None or mtime > best[0]):
+                best = (mtime, p)
+        return best[1] if best else None
 
     def list_runs(self) -> list[dict]:
         runs = []

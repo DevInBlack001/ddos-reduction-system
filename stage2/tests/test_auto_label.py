@@ -364,9 +364,11 @@ class ProcessCaptureFileStagesSixteenColumnRowsCorrectlyTests(unittest.TestCase)
         def predict_proba(self, features_df):
             return np.array([[0.01, 0.02, 0.97]] * len(features_df))
 
-    # Matches ipc_receiver.ANOMALOUS_CSV_HEADER: BASE_CSV_HEADER's 13 columns
-    # plus victim_ip, if_score, rf_verdict.
-    ANOMALOUS_CSV_HEADER = auto_label.BASE_CSV_HEADER + ["victim_ip", "if_score", "rf_verdict"]
+    # Matches ipc_receiver.ANOMALOUS_CSV_HEADER: BASE_CSV_HEADER's columns
+    # with victim_ip, if_score, rf_verdict placed before the last column, label.
+    ANOMALOUS_CSV_HEADER = (
+        auto_label.BASE_CSV_HEADER[:-1] + ["victim_ip", "if_score", "rf_verdict", "label"]
+    )
 
     def setUp(self):
         self.capture_path = temp_path(".csv")
@@ -375,8 +377,8 @@ class ProcessCaptureFileStagesSixteenColumnRowsCorrectlyTests(unittest.TestCase)
         os.unlink(self.labeled_path)
         old_timestamp = "1000000.0"  # unambiguously older than the delay and every model mtime
         anomalous_row = ["0.9", "20.0", "0.9", "20.0", "0.1", "7.1", "1.0", "0.1",
-                          "0.9", "0.1", "0.1", old_timestamp, "",
-                          "198.51.100.7", "0.87", "Normal"]  # victim_ip, if_score, rf_verdict
+                          "0.9", "0.1", "0.1", old_timestamp,
+                          "198.51.100.7", "0.87", "Normal", ""]  # victim_ip, if_score, rf_verdict, label
         with open(self.capture_path, "w", newline="") as f:
             w = csv.writer(f)
             w.writerow(self.ANOMALOUS_CSV_HEADER)

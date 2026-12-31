@@ -96,6 +96,28 @@ def test_declared_outputs_are_copied_into_the_run_folder(tmp_path):
     assert (job.run_dir / "outputs" / "out.txt").read_text() == "data\n"
 
 
+def test_a_wildcard_output_copies_only_the_newest_file_written_during_the_job(tmp_path):
+    old = tmp_path / "results" / "session_1" / "benchmark_report.pdf"
+    old.parent.mkdir(parents=True)
+    old.write_bytes(b"%PDF-old")
+    os.utime(old, (1, 1))
+    mgr = JobManager(tmp_path / "runs", tmp_path)
+    new = tmp_path / "results" / "session_2" / "benchmark_report.pdf"
+    new.parent.mkdir(parents=True)
+    new.write_bytes(b"%PDF-new")
+    job = run(mgr, "ok.sh", e=entry(outputs=["results/session_*/benchmark_report.pdf"]))
+    assert (job.run_dir / "outputs" / "benchmark_report.pdf").read_bytes() == b"%PDF-new"
+
+
+def test_a_wildcard_output_with_dot_dot_is_ignored(tmp_path):
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (tmp_path / "secret.pdf").write_bytes(b"%PDF-secret")
+    mgr = JobManager(tmp_path / "runs", repo)
+    job = run(mgr, "ok.sh", e=entry(outputs=["../*.pdf"]))
+    assert not (job.run_dir / "outputs").exists()
+
+
 def test_outputs_outside_the_repository_are_not_copied(tmp_path):
     repo = tmp_path / "repo"
     repo.mkdir()

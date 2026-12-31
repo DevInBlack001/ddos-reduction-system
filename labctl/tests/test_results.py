@@ -132,3 +132,65 @@ def test_compare_route_reports_deltas_between_two_runs(tmp_path):
 def test_results_routes_require_the_token(tmp_path):
     c, _ = make_client(tmp_path)
     assert c.get("/api/runs/20261219-100000-alpha/files").status_code == 401
+
+
+def add_report(runs: Path, rid="20261219-100000-alpha") -> bytes:
+    pdf = b"%PDF-1.7\n1 0 obj\n<<>>\nendobj\n"
+    (runs / rid / "outputs" / "benchmark_report.pdf").write_bytes(pdf)
+    return pdf
+
+
+def test_run_files_route_lists_the_benchmark_report_pdf(tmp_path):
+    c, runs = make_client(tmp_path)
+    add_report(runs)
+    files = c.get("/api/runs/20261219-100000-alpha/files", headers=H).json()["files"]
+    assert "outputs/benchmark_report.pdf" in [f["name"] for f in files]
+
+
+def test_download_route_serves_the_pdf_with_its_content_type_and_a_download_name(tmp_path):
+    c, runs = make_client(tmp_path)
+    pdf = add_report(runs)
+    r = c.get("/api/runs/20261219-100000-alpha/download/outputs/benchmark_report.pdf", headers=H)
+    assert r.status_code == 200 and r.content == pdf
+    assert r.headers["content-type"] == "application/pdf"
+    assert r.headers["content-disposition"] == 'attachment; filename="benchmark_report.pdf"'
+    assert r.headers["x-content-type-options"] == "nosniff"
+
+
+def test_download_route_requires_the_token(tmp_path):
+    c, runs = make_client(tmp_path)
+    add_report(runs)
+    assert c.get("/api/runs/20261219-100000-alpha/download/outputs/benchmark_report.pdf").status_code == 401
+
+
+def test_download_route_refuses_symlinks_dot_dot_and_unknown_files(tmp_path):
+    c, runs = make_client(tmp_path)
+    secret = tmp_path / "secret.pdf"
+    secret.write_bytes(b"%PDF-secret")
+    (runs / "20261219-100000-alpha" / "link.pdf").symlink_to(secret)
+    base = "/api/runs/20261219-100000-alpha/download/"
+    assert c.get(base + "link.pdf", headers=H).status_code in (400, 404)
+    assert c.get(base + "..%2F..%2Fsecret.pdf", headers=H).status_code in (400, 404)
+    assert c.get(base + "missing.pdf", headers=H).status_code == 404
+
+
+def test_download_route_refuses_a_file_over_the_size_cap(tmp_path, monkeypatch):
+    import labctl.routes_results as rr
+
+    monkeypatch.setattr(rr, "DOWNLOAD_CAP", 10)
+    c, runs = make_client(tmp_path)
+    add_report(runs)
+    r = c.get("/api/runs/20261219-100000-alpha/download/outputs/benchmark_report.pdf", headers=H)
+    assert r.status_code == 413
+
+
+def test_file_route_reports_a_pdf_as_binary_without_decoding_it(tmp_path):
+    c, runs = make_client(tmp_path)
+    pdf = add_report(runs)
+    body = c.get("/api/runs/20261219-100000-alpha/files/outputs/benchmark_report.pdf", headers=H).json()
+    assert body == {"kind": "binary", "size": len(pdf)}
+
+
+def test_results_page_script_offers_a_report_pdf_button():
+    js = (Path(__file__).resolve().parents[1] / "static" / "app.js").read_text()
+    assert "Report (PDF)" in js and "/download/" in js

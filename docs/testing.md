@@ -56,7 +56,7 @@ cd stage2
 python3 -m unittest discover -s tests -t tests -q
 ```
 
-1224 tests across the model registry, retrain trigger and training merge ledger
+1293 tests across the model registry, retrain trigger and training merge ledger
 (`test_model_registry.py`, `test_training_ledger.py`), storage, configuration, request models, the database schema,
 the interface readings and their API (`test_interface_readings.py`), the system sampler (`test_system_sampler.py`),
 the audit writers, enforcement, authentication, the three capture CSV writers
@@ -65,6 +65,9 @@ the deterministic safety overrides, IPC peer verification, the latency summary
 log, the live benchmark's analysis functions
 (`scripts/analyze_live_benchmark.py`, exercised from `test_analyze_live_benchmark.py`, including the latency probe and limit ladder figures),
 the repeated session summary (`scripts/summarize_backend_sessions.py`, from `test_summarize_backend_sessions.py`),
+the benchmark PDF report and its backfill (`scripts/make_benchmark_report.py`, from `test_make_benchmark_report.py`,
+which builds small fixture session folders of full, partial, empty and repeated data and asserts that a PDF is written and that
+missing sections degrade; it needs WeasyPrint and skips the rendering tests without it),
 the benchmark helper's input checks and rollback
 (`test_benchmark_mode_switch.py`, which also checks the limit ladder generator and latency probe inputs, and runs the shell scripts against stubbed
 `systemctl`, `journalctl` and `ipset`), the terminal presenter (`test_present.py`), the model loader's ownership checks
@@ -234,6 +237,24 @@ the pull request what was verified and how:
   across interfaces under steady, bursty, sparse and NAT heavy legitimate traffic) and
   `scripts/validate_v16_flow_state.sh` (the connection and flow state readings against held connections, single UDP packets, a SYN trickle and long lived Normal clients, with the two backends compared) and
   `scripts/benchmark_repeat_sessions.sh` (repeated benchmark sessions on shared floors)
+- Detection and enforcement on recorded traffic: `scripts/replay_pcap_phases.sh <run folder>
+  [phases]` plays the packets a benchmark run recorded (`RECORD_PCAP=1`) back into the
+  gateway with the recorded timing. `scripts/pcap_slice.py` cuts each phase out of the
+  recording by interface and time span, and `scripts/replay_compare.py` compares Stage 2's
+  DDoS verdicts and blocks with the recorded run. A phase passes when its verdict count is
+  within `REPLAY_TOLERANCE` (default 0.35, floor `REPLAY_FLOOR` of 5) of the recorded count,
+  a block happened wherever the recorded run blocked and none happened where it did not.
+  A phase fails on a missing or unexpected block, a `tcpreplay` error or a damaged
+  recording, and a failed warm-up replay stops the run. It compares counts, not the time
+  of each verdict. Only the gateway has to run, so it checks detection and enforcement
+  and says nothing about delay, probe loss, throughput or the client view. The logic of
+  the slicer and the comparator is unit tested in `test_pcap_replay_tools.py` (span
+  cutting, rotated and compressed files, truncated and corrupt recordings, and the pass
+  and fail cases above). Two more test files cover the benchmark's firewall handling:
+  `test_benchmark_firewall_selection.py` (selecting `all`, saving and restoring the
+  gateway's own choice, refusing unsafe names) and
+  `test_benchmark_mode_switch_snapshot.py` (the nftables and XDP drop counters in a phase
+  snapshot).
 - The dashboard rendering generated traffic
 - Alert delivery to Discord or email
 - Classification accuracy on networks beyond the simulated lab environment

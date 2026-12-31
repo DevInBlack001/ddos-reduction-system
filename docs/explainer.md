@@ -209,6 +209,24 @@ alarm on one backend or the other. The sensor that watches the kernel directly a
 raised many false alarms during the three repeats of the crowd with varied packet
 lifetimes, which is still being traced.
 
+The run on 31 Dec 2026 recorded the packets that arrived on both inward facing network
+interfaces. A recording can be played back into the gateway later with its original
+timing, so a change to detection can be checked in minutes by asking whether the
+gateway still calls the same stretches an attack and still blocks the same senders.
+This needs only the gateway, and it checks counts of verdicts and blocks, so it says
+nothing about delay or what a client would have felt. That stays with the live benchmark.
+
+The benchmark can also make the gateway enforce through every firewall it has at once
+(nftables, iptables, ipset, firewalld and the block inside the sensor). A block then
+reaches all of them, and one release clears all of them. The report splits the attack
+check in two. Floods that send a lot of packets keep a limit of 90% caught: the run
+fell short of it, because four flood types were caught less often (pulse, a
+concentrated flood, a flood from fixed ports and a forged flood from one fixed
+address on its own). Disguised attacks that send little (low and slow, a concentrated
+low rate, a varied fingerprint and slowloris) are listed on their own line with no
+limit, because a rate based sensor cannot tell them from quiet traffic. Catching them
+is the work of the planned second level of detection.
+
 ## Measurements That Do Not Depend On The Sender's Claimed Address
 
 Three further numbers exist specifically to survive the forged sender

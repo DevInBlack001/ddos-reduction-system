@@ -545,15 +545,19 @@ Every window the Isolation Forest flags is appended to
 `anomalous_capture.csv` in the state directory, created on the first flagged
 window. The state directory is `stage2/` in a checkout and `/var/lib/flod` in an
 installed host, and `FLOD_STATE_DIR` overrides both. Its
-first thirteen columns are in the exact order `training.csv` uses:
+columns are:
 
 ```
 entropy,ewma_rate,mean_h,mean_r,sigma_h,sigma_r,proto_ratio,dominant_ip_ratio,
-source_port_entropy,ttl_variance,fingerprint_diversity,timestamp,label
+source_port_entropy,ttl_variance,fingerprint_diversity,timestamp,
+victim_ip,if_score,rf_verdict,label
 ```
 
-`label` is always written blank. Nothing fills it in automatically. Three
-further columns carry context for the review itself, not for training:
+`label` is the last column, always written blank. Nothing fills it in
+automatically. A file written by an earlier release has the three context
+columns after `label`: Stage 2 reorders it on the next append, and the
+reviewing tools read columns by name. Three
+columns carry context for the review itself, not for training:
 `victim_ip`, the protected host; `if_score`, the Isolation Forest's own
 anomaly score for that window, more negative is more unlike training; and
 `rf_verdict`, what the RandomForest called it before the Isolation Forest
@@ -1034,7 +1038,7 @@ data in place. The steps, in order:
    and `ddos_capture.csv`. The Auto Label page lists them for a person to label, and rows the
    two models agree on with confidence are labeled automatically.
 5. **Seed the attack classes, with authorization.** A site that never sees an attack or a
-   surge cannot label either. With the owner's written approval, `lab/campaign` holds the
+   surge cannot label either. With the operator's written approval, `lab/campaign` holds the
    generators this project used (a Locust Normal profile, a Flash Crowd generator, and
    attack scripts) and `scripts/label_from_benchmark.py` labels the capture from the phase
    schedule. Run them from a host on the site's network, in a maintenance window, against
@@ -1096,8 +1100,14 @@ lab environment, so they are a starting point. A model file is a pickle and load
 runs code, so the signature is what lets an installer trust it: anyone who can replace
 release assets cannot produce a valid signature without the private key.
 
-The data the models were trained on is published as well. The current training set is
-`lab/training_data_merged_v11_20261228.csv` in the repository (135,309 rows), and the other
+The data the models were trained on is published as well. Published training sets live in
+`lab-datasets-*` GitHub releases. The current training set is the v14 set,
+`training_data_merged_v14_20261230.csv.gz` (146,274 rows: 64,026 Normal, 44,027 Flash
+Crowd, 38,221 DDoS), in the `lab-datasets-20261231` release, and the signed v14 models are
+the `models-2.9.0` release. The v13 set (142,172 rows) is
+`training_data_merged_v13_20261230.csv.gz` in the `lab-datasets-20261230` release, with
+its raw captures and checksums. The v11 set (135,309 rows) is
+`lab/training_data_merged_v11_20261228.csv` in the repository, and the other
 lab datasets and benchmark reports are in the `lab-datasets-20261228` GitHub release (the
 19 Dec packet captures stay in `lab-datasets-20261219`). Earlier versions, v6 to v10, stay
 in `lab/` so the dated results that used them can be reproduced: the Isolation Forest

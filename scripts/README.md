@@ -92,6 +92,7 @@ copies to the lab hosts and starts over SSH. They are not meant to be run by han
 | `analyze_victim_metrics.py` | Reports what every device and client saw, phase by phase, and compares the unprotected control run with each protected run. |
 | `parse_live_model_stats.py` | Extracts per-phase live model figures (windows scored, DDoS verdicts, Isolation Forest flags, time to first verdict and block) from a session report. |
 | `make_benchmark_charts.py` | Draws the benchmark charts used in `docs/benchmark-backends.md` as SVG files. |
+| `make_benchmark_report.py` | Writes `benchmark_report.pdf` for a finished benchmark (summary, settings, pass or fail checks, tables and diagrams). The benchmark scripts call it at the end. `--backfill` writes one PDF per past benchmark and a validation table. Needs WeasyPrint. |
 | `benchmark_fixed_threshold.py` | Offline benchmark: FLOD's trained models against a fixed rate threshold, evaluated on an already captured training CSV with leave-one-session-out. |
 
 ## Offline experiments
@@ -104,7 +105,7 @@ copies to the lab hosts and starts over SSH. They are not meant to be run by han
 
 ## Validation scripts
 
-Each one checks a detection or enforcement objective against the lab and ends
+Each one checks a detection or enforcement behaviour against the lab and ends
 with PASS or FAIL lines and a count. They are listed in Lab Control, so they
 can also be run from its dashboard. Scripts marked "gateway" stop or restart the
 sensor for a few seconds.

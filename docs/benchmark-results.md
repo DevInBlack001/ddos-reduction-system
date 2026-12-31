@@ -15,7 +15,7 @@ runner. The numbers are only meaningful relative to this specific machine.
 |-|-|
 | CPU | Intel(R) Core(TM) i7-8650U @ 1.90GHz, 4 vCPUs, 1 thread per core |
 | Memory | 3.8 GiB total |
-| Disk | 15 GB root filesystem, 4.4 GB free at the time of this run |
+| Disk | 15 GB root filesystem |
 | OS | Fedora Linux 44 (Server Edition), kernel 6.19.10 |
 | Virtualization | VMware guest |
 | Python | 3.14, scikit-learn 1.9.0, joblib 1.5.3 (the exact pins in `stage2/requirements.txt`, run from the deployed venv at `/opt/flod/stage2/venv`, not an ad hoc one) |
@@ -98,23 +98,19 @@ Flash Crowd  0.0% of 22157 rows flagged as outliers
 DDoS        51.1% of 17253 rows flagged as outliers
 ```
 
-**A note on reproducibility worth stating plainly.** The Isolation Forest
-model this project actually deploys, `ddos_if_model.joblib`, is trained by
-`train_isolation_forest.py`, which selected `contamination=0.15` on this
-same dataset, not the `0.1` this benchmark selected. Both scripts share
-identical filtering and feature logic, but `train_isolation_forest.py`
-does not sort rows by timestamp first and this benchmark's shared
-`load_and_prepare()` does; `IsolationForest`'s random sampling draws from
-array position, not row identity, so a different row order can select a
-different contamination candidate even with the same `random_state`. Not
-a bug in either script, a real sensitivity of the algorithm to input
-order that happens to matter here because the separation-vs-cap
-selection criterion sits close to a boundary between candidates. The
-numbers above describe the Isolation Forest's general held-out behaviour
-faithfully; they are not a byte-for-byte description of the specific
-`ddos_if_model.joblib` this project ships. Worth unifying (add the same
-timestamp sort to `train_isolation_forest.py`) as a small follow-up, not
-done as part of this benchmark.
+**Reproducibility.** The Isolation Forest model this project deploys,
+`ddos_if_model.joblib`, is trained by `train_isolation_forest.py`, which
+selected `contamination=0.15` on this same dataset. This benchmark selected
+`0.1`. Both scripts share the same filtering and feature logic.
+`train_isolation_forest.py` does not sort rows by timestamp first and this
+benchmark's shared `load_and_prepare()` does. `IsolationForest`'s random
+sampling draws from array position, so a different row order can select a
+different contamination candidate with the same `random_state`, because the
+separation against cap selection criterion sits close to a boundary between
+candidates. The numbers above describe the Isolation Forest's general
+held-out behaviour and differ in detail from the shipped
+`ddos_if_model.joblib`. Adding the same timestamp sort to
+`train_isolation_forest.py` is a small follow-up.
 
 ## Isolation Forest, portable feature set: Leave-One-Session-Out
 

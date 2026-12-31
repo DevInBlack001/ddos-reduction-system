@@ -31,7 +31,7 @@ from the address bar after loading. Restart the script to get a new link.
 | Overview | Machines online, tools ready, what is running now, the last run |
 | Machines | Start, stop, snapshot, restore and force stop each VM |
 | Playbooks | Every lab script as a card, with search and group filters, a short description and the last run status. Run opens a short form |
-| Results | Past runs, their tables and charts, and a comparison of two runs |
+| Results | Past runs, their tables and charts, and a comparison of two runs. A run that produced a benchmark report shows a Report (PDF) button that downloads `benchmark_report.pdf` |
 | Settings | Tool check, connection test per machine, edit `lab.conf` |
 
 Only one job runs at a time. A running job streams its output and can be
@@ -57,8 +57,11 @@ backend), `validate_flash_crowd_service.sh` (the same crowd run once with Stage 
 and once with it enforcing, while two client probes measure request success, latency and
 throughput, with its pass limits written in the script's header, about 70 minutes per
 backend for two crowd types) and `validate_loss_correlation.sh` (a flood with a shrinking
-libpcap buffer, comparing the corrected rate with the NIC's own counter and checking that
-quarantined windows raise no entropy flag, about 30 minutes). `validate_v15_isolation.sh`
+libpcap buffer, with the sensor paused for a short time every few seconds so the small
+buffers really drop packets, comparing the corrected rate with the NIC's own counter and checking
+that quarantined windows raise no entropy flag, about 30 minutes). `replay_pcap_phases.sh` plays the recorded
+packets of a benchmark run back into the gateway and compares the verdicts with the recorded
+run (only the gateway has to run). `validate_v15_isolation.sh`
 takes a `--legit-mix` option (steady, bursty, sparse or nat) for the shape of the
 legitimate traffic. `benchmark_repeat_sessions.sh` repeats the live benchmark with one set
 of floors on both backends, alternating which goes first, and reports the mean, spread and
@@ -71,6 +74,12 @@ trickle of new connections and long lived Normal clients, and
 `run_balance_campaign.sh`, extra DDoS sessions of varied shapes. The Validate group adds
 `validate_v16_flow_state.sh`, which checks that the connection and flow readings move as
 expected on both backends, about 90 minutes.
+
+[labctl-reference.md](labctl-reference.md) lists every card with its script and what it
+does. It is written by `scripts/make_labctl_reference.py` from the manifest, and a test
+fails when it is out of date. The wiki page *Lab Control reference* adds each card's
+command line, its parameters, the commands behind the Machines buttons and how every
+script works.
 
 ## Machines and backends
 
@@ -119,6 +128,21 @@ starting a `task` entry is refused. Parameter types are `str`, `int`, `float`, `
 or `multiple`. Mark an entry `dangerous: true` to require a confirmation, or
 `hidden: true` to keep it off the Playbooks page.
 
+An entry may list `outputs`, repository relative files copied into the run folder when the
+job ends. A pattern with `*` copies the newest matching file written during the job, which is
+how the benchmark entries bring `benchmark_report.pdf` into their run. The run file download
+route, `GET /api/runs/<run>/download/<file>`, serves any file of a run as an attachment with
+a content type chosen from its extension (a PDF as `application/pdf`), refuses symlinks and
+caps the size at 64 MB.
+
+Two playbooks in the benchmark group write the PDF report (see
+[benchmark-backends.md](benchmark-backends.md#pdf-report)): `make-benchmark-report` for one
+benchmark folder, and `make-benchmark-report-backfill` for every past benchmark. Both
+list the dates that have benchmarks as tick boxes, so several days can be reported in
+one run. A parameter can name an option list with `options_from` in the manifest; the
+list comes from a fixed command in `labctl/options.py` and is served at
+`/api/options/<name>`.
+
 A script can report progress by printing a line like this:
 
 ```
@@ -136,7 +160,7 @@ from `scripts/test.sh`. After `scripts/labctl.sh` has created the venv:
 labctl/.venv/bin/python -m pytest labctl/tests
 ```
 
-It runs 166 tests.
+It runs 188 tests.
 
 ## Safety
 

@@ -31,6 +31,67 @@ minor bump adds a feature, milestones are numbered separately from tags.
 - The `--train-csv` file gains six columns before `label`, which stays the last column. The sensor refuses to append to a
   file with a different header.
 
+## 2.10.0, 2026-12-31
+
+### Changed
+
+- The benchmark report splits the attack recall check. Flood attacks keep the 90% limit. The
+  disguised types (low and slow, concentrated low rate, fingerprint chaos, slowloris) are
+  listed on their own line without a limit until V17.
+- The benchmark report's phase table has "new blocks", "first block" and "dropped per second"
+  columns, and the settings table names the firewall backends in use.
+- `scripts/validate_loss_correlation.sh` makes the small buffers lose packets by pausing the
+  sensor (`STALL_MS`, default 900, every `STALL_EVERY` seconds, default 4) during the flood.
+  The busy loops (`HOGS`) are off by default, since they produced loss in one run of seven.
+
+### Fixed
+
+- The benchmark analysis reads the sensor's current status lines again: the libpcap line with
+  `kernel_received` and `kernel_dropped`, and the kernel line that names several interfaces.
+  The "interface packets seen" check had no figure before, and the capture counts now cover
+  every ingress interface.
+- The benchmark's network card drop check no longer counts packets the XDP program dropped on
+  purpose. The sampler records `ingress_xdp_drops` from the driver and the analysis subtracts it.
+- `scripts/benchmark_live.sh` writes the PDF report with the Stage 2 environment when it exists,
+  and the packet recording is compressed once.
+- `traffic-gen/scenarios/wide_crowd_surge` caps the number of client loops (`MAX_CLIENTS`,
+  default 400), so a wide address pool cannot overload the crowd host.
+
+### Added
+
+- `FIREWALL_SELECTION` in `scripts/benchmark_live.sh` (`all`, `auto` or backend names). The run
+  enforces through the chosen backends and restores the gateway's own choice afterwards.
+- The benchmark's phase snapshots read the nftables drop counters and the driver's XDP drop count
+  as well as iptables, so the firewall drop figures cover the backends in use today.
+- `scripts/replay_pcap_phases.sh` replays the phases of a recorded benchmark run into the
+  gateway and compares the verdicts with the recorded run, with `scripts/pcap_slice.py` and
+  `scripts/replay_compare.py` as its helpers. A phase fails on an unexpected or missing block,
+  a `tcpreplay` error or a damaged recording. It has a Lab Control entry.
+- Optional packet recording in `scripts/benchmark_live.sh` (`RECORD_PCAP`, default off). It
+  records the ingress interfaces on the gateway with rotating, gzipped files under a total
+  cap (`MAX_PCAP_MB`, default 1500), writes a phase manifest and copies both into the run
+  folder. See `docs/benchmark-backends.md`.
+- Benchmark PDF report. `scripts/make_benchmark_report.py` writes `benchmark_report.pdf` into a
+  finished benchmark folder: a plain summary, the backends and settings, pass or fail checks,
+  result tables, diagrams with short captions, the limit ladder and client view when recorded,
+  and the spread across sessions for repeated runs. It uses the light theme of the incident
+  report, renders with WeasyPrint and shows "Not recorded in this run" for missing data.
+  `scripts/benchmark_live.sh` and `scripts/benchmark_repeat_sessions.sh` call it as their last
+  step, and a failure to render never fails the benchmark.
+- `--date YYYY-MM-DD` option (repeatable) and `--list-dates` of the report generator. Both report
+  playbooks in Lab Control list the available dates as tick boxes, so several days can be
+  reported in one run, newest first. Manifest parameters gain a `date` type and `options_from`.
+- The report playbooks can write to `~/Downloads` (a leading `~` is expanded, and the
+  Downloads folder, or `LABCTL_EXPORT_DIR`, is the one place outside the repository a Lab
+  Control path parameter may name). With `--out`, every PDF is written to that folder.
+- `--backfill` mode of the report generator: one PDF per past benchmark from
+  `benchmark-live-results`, the saved figures in `docs/data` and the Lab Control benchmark runs,
+  with a validation table saved as `backfill_summary.md`.
+- Lab Control shows a Report (PDF) button on the Results page, served by a new run file
+  download route. Two playbooks, `make-benchmark-report` and `make-benchmark-report-backfill`,
+  run the generator, and playbook outputs may use a `*` pattern that copies the newest match
+  written during the job.
+
 ## 2.9.0, 2026-12-29
 
 ### Added
@@ -1084,7 +1145,7 @@ First set of fixes from the 1.15.0 security review.
   rollback if the script is interrupted.
 - The benchmark sampler records context switches per service and system wide,
   system wide CPU including softirq, and interface packet, byte, drop, and
-  error counters. A helper on the gateway (`benchmark_mode_switch.sh`) also
+  error counters. A script on the gateway (`benchmark_mode_switch.sh`) also
   snapshots the ddos iptables drop counters at every phase boundary.
 - `scripts/analyze_live_benchmark.py` reports per phase throughput, drops,
   CPU, context switches, latency, time from attack to first detection and
@@ -1111,7 +1172,7 @@ First set of fixes from the 1.15.0 security review.
 - The live benchmark can run `scripts/calibrate.py` during each run's warm-up
   stage (`CALIBRATE=measure` or `apply`, off by default). It measures only,
   and with `apply` the derived sigma floors are added to the sensor's tuning
-  line by the gateway helper, which restarts the sensor under timing and waits
+  line by the gateway script, which restarts the sensor under timing and waits
   for the baseline again, so the capture mode and baseline path the run
   depends on are kept. The warm-up stage is now its own phase (`warmup`), so
   the `normal` phase holds only steady state. The report shows each run's
@@ -1173,15 +1234,15 @@ First set of fixes from the 1.15.0 security review.
   systemd units: the `--training-csv` path (safe characters only), and in
   `install.sh` the interface, address lists and tuning numbers, after the flags
   and after the prompts.
-- The benchmark helper checks the tuning path itself (directory ownership and
+- The benchmark script checks the tuning path itself (directory ownership and
   mode, no symlinks among the files it replaces), and the driver refuses a
   config file owned by another account or writable by everyone.
 - The benchmark scripts now validate every config value that reaches a command
   line on the gateway, delete only `flod_benchmark_*.json` files in one named
-  directory instead of expanding a glob, keep their helper and output files in
+  directory instead of expanding a glob, keep their script and output files in
   a root only directory instead of `/tmp`, and refuse to write through a
   symlink. Raised by an independent security review. A wait deadline that lost
-  precision, which could let a missing log line hold the helper for hours, was
+  precision, which could let a missing log line hold the script for hours, was
   also fixed.
 
 ### Changed

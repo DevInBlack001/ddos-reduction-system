@@ -195,33 +195,48 @@ class WriteAnomalousRowTests(unittest.TestCase):
         ipc_receiver._write_anomalous_row("192.0.2.10", -0.05, "Normal", **FEATURES)
         self.assertTrue(os.path.exists(self.path))
 
-    def test_the_first_thirteen_columns_match_trainingcsvs_own_order(self):
+    def test_the_first_twelve_columns_match_trainingcsvs_own_order(self):
         ipc_receiver._write_anomalous_row("192.0.2.10", -0.05, "Normal", **FEATURES)
         header = self._rows()[0]
-        self.assertEqual(header[:13], [
+        self.assertEqual(header[:12], [
             "entropy", "ewma_rate", "mean_h", "mean_r", "sigma_h", "sigma_r",
             "proto_ratio", "dominant_ip_ratio", "source_port_entropy",
-            "ttl_variance", "fingerprint_diversity", "timestamp", "label",
+            "ttl_variance", "fingerprint_diversity", "timestamp",
         ])
 
-    def test_the_label_column_is_left_blank_for_a_human_to_fill_in(self):
+    def test_the_label_is_the_last_column_and_left_blank_for_a_human_to_fill_in(self):
         ipc_receiver._write_anomalous_row("192.0.2.10", -0.05, "Normal", **FEATURES)
-        row = self._rows()[1]
-        self.assertEqual(row[12], "")
+        rows = self._rows()
+        self.assertEqual(rows[0][-1], "label")
+        self.assertEqual(rows[1][-1], "")
 
     def test_context_columns_carry_the_victim_score_and_rf_verdict(self):
         ipc_receiver._write_anomalous_row("192.0.2.10", -0.0421, "Flash Crowd", **FEATURES)
         row = self._rows()[1]
-        self.assertEqual(row[13], "192.0.2.10")
-        self.assertEqual(row[14], "-0.0421")
-        self.assertEqual(row[15], "Flash Crowd")
+        self.assertEqual(row[12], "192.0.2.10")
+        self.assertEqual(row[13], "-0.0421")
+        self.assertEqual(row[14], "Flash Crowd")
 
     def test_the_header_is_written_once_not_on_every_row(self):
         ipc_receiver._write_anomalous_row("192.0.2.10", -0.05, "Normal", **FEATURES)
         ipc_receiver._write_anomalous_row("192.0.2.11", -0.06, "Flash Crowd", **FEATURES)
         rows = self._rows()
         self.assertEqual(len(rows), 3)  # header + two data rows
-        self.assertNotEqual(rows[1][13], "entropy")
+        self.assertNotEqual(rows[1][12], "entropy")
+
+    def test_a_file_in_the_older_column_order_is_reordered_before_the_next_row(self):
+        old_header = ipc_receiver.ANOMALOUS_CSV_HEADER[:11] + ["timestamp", "label", "victim_ip", "if_score", "rf_verdict"]
+        old_row = ["0.9", "20.0", "0.9", "20.0", "0.1", "7.1", "1.0", "0.1", "0.9", "0.1", "0.1",
+                   "1000.0", "2", "192.0.2.9", "-0.1000", "Normal"]
+        with open(self.path, "w", newline="") as handle:
+            writer = csv.writer(handle)
+            writer.writerow(old_header)
+            writer.writerow(old_row)
+        ipc_receiver._write_anomalous_row("192.0.2.10", -0.05, "Normal", **FEATURES)
+        rows = self._rows()
+        self.assertEqual(rows[0], ipc_receiver.ANOMALOUS_CSV_HEADER)
+        self.assertEqual(rows[1][11:], ["1000.0", "192.0.2.9", "-0.1000", "Normal", "2"])
+        self.assertEqual(rows[2][12], "192.0.2.10")
 
     def test_a_zero_traffic_window_is_not_captured(self):
         idle = dict(FEATURES, entropy=0.0, proto_ratio=0.0, dominant_ip_ratio=0.0,
@@ -240,8 +255,8 @@ class WriteAnomalousRowTests(unittest.TestCase):
         ipc_receiver._write_anomalous_row("192.0.2.10", -0.05, "Normal", **FEATURES)
         ipc_receiver._write_anomalous_row("192.0.2.11", -0.06, "Flash Crowd", **FEATURES)
         rows = self._rows()
-        self.assertEqual(rows[1][13], "192.0.2.10")
-        self.assertEqual(rows[2][13], "192.0.2.11")
+        self.assertEqual(rows[1][12], "192.0.2.10")
+        self.assertEqual(rows[2][12], "192.0.2.11")
 
 
 class WritePretrainingRowTests(unittest.TestCase):
