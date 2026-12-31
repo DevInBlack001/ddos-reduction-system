@@ -10,11 +10,16 @@ state pressure (V16), which waits for that milestone. Every other gap below is
 open with no milestone assigned, and is fixed and validated on the simulated lab
 environment before it is closed.
 
-**The validation of the empty window fix covers one case.** `scripts/validate_empty_windows.sh`
-runs the kernel backend only, starts under traffic, and does not test a source that keeps
-windows under `--entropy-learn-min-packets` on purpose or compare recall and false positives
-with and without the fix. It gains a capture mode parameter, an idle cold start, a low
-rate scenario around the threshold and a detection comparison, and is closed once they pass.
+**Bursty and sparse legitimate traffic is flagged on rate by the sensor in the isolation
+test.** With the saved baseline learned from the same traffic, `scripts/validate_v15_isolation.sh`
+fails its "legitimate traffic alone stays under 5% flagged" check on the bursty and sparse
+mixes: libpcap 65 to 85% of seconds (bursty, two runs) and 35% (sparse), kernel 80% (bursty,
+one run of two). The steady and NAT mixes pass on both backends. A second counts as flagged
+when any of the five protected hosts is flagged, and the baseline of a bursty host has a
+standard deviation of 50 to 90% of its mean while the boundary is the mean plus `--k`
+(default 2.0) deviations, so bursts of 28 to 48 packets a second cross a boundary near 22.
+The attack checks pass on every mix. Open: a boundary that fits bursty and sparse
+traffic, or a stated limit for it, then a rerun of both mixes on both backends.
 
 **The libpcap backend keeps its exact source table per protected host and the kernel
 backend one table for all of them.** The same `--max-sources` therefore fills at

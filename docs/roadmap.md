@@ -185,7 +185,7 @@ See [detection.md](detection.md#receive-path-loss).
   - ✅ Step: per interface anomaly flags as an early warning
   - ✅ Step: cross interface isolation run (steady traffic mix): merged detection holds
 - ⏳ **Stage: other isolation mixes**
-  - ⏳ Step: bursty, sparse and NAT mixes (see the closure work below)
+  - 🔄 Step: bursty, sparse and NAT mixes (see the closure work below)
 
 ### ✅ Benchmark coverage mode (2.9.0)
 
@@ -251,7 +251,9 @@ Work that closes the open gaps before V16 and V17. Nothing here is released yet.
 
 ### ⏳ Stage: backend comparison and final benchmark
 
-- ⏳ **Step: other isolation mixes** (bursty, sparse, NAT), kernel
+- 🔄 **Step: other isolation mixes** (bursty, sparse, NAT), kernel and libpcap
+  - ✅ Task: NAT passes on both backends, and every attack check passes on every mix
+  - ⏳ Task: bursty and sparse legitimate traffic is flagged on rate above the 5% limit (see the known gaps), fix and rerun
 - ⏳ **Step: repeated backend comparison** with shared floors, several sessions per backend
 - ⏳ **Step: final benchmark**
   - ⏳ Task: full phase set on both backends
