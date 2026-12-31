@@ -1031,7 +1031,7 @@ data in place. The steps, in order:
    and `ddos_capture.csv`. The Auto Label page lists them for a person to label, and rows the
    two models agree on with confidence are labeled automatically.
 5. **Seed the attack classes, with authorization.** A site that never sees an attack or a
-   surge cannot label either. With the owner's written approval, `lab/campaign` holds the
+   surge cannot label either. With the operator's written approval, `lab/campaign` holds the
    generators this project used (a Locust Normal profile, a Flash Crowd generator, and
    attack scripts) and `scripts/label_from_benchmark.py` labels the capture from the phase
    schedule. Run them from a host on the site's network, in a maintenance window, against

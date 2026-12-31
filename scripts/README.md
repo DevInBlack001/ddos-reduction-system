@@ -105,7 +105,7 @@ copies to the lab hosts and starts over SSH. They are not meant to be run by han
 
 ## Validation scripts
 
-Each one checks a detection or enforcement objective against the lab and ends
+Each one checks a detection or enforcement behaviour against the lab and ends
 with PASS or FAIL lines and a count. They are listed in Lab Control, so they
 can also be run from its dashboard. Scripts marked "gateway" stop or restart the
 sensor for a few seconds.

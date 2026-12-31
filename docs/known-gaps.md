@@ -57,7 +57,7 @@ blocked on that milestone and is not open on its own.
 cold start path is documented in
 [training.md](training.md#the-first-days-on-a-new-network): the signed portable
 models, warm-up, calibration, review of doubted windows, seeded attack traffic
-with the owner's authorization, and retraining. The lab cannot supply a second
+with the operator's authorization, and retraining. The lab cannot supply a second
 institution's traffic, so how well the published models fit another network is
 measured only through the CIC-DDoS2019 zero-shot results (RandomForest 0.6%
 false positives, GradientBoosting 1.4%, Isolation Forest 0.5%; attack recall

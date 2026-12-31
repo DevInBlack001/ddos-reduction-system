@@ -15,7 +15,7 @@ runner. The numbers are only meaningful relative to this specific machine.
 |-|-|
 | CPU | Intel(R) Core(TM) i7-8650U @ 1.90GHz, 4 vCPUs, 1 thread per core |
 | Memory | 3.8 GiB total |
-| Disk | 15 GB root filesystem, 4.4 GB free at the time of this run |
+| Disk | 15 GB root filesystem |
 | OS | Fedora Linux 44 (Server Edition), kernel 6.19.10 |
 | Virtualization | VMware guest |
 | Python | 3.14, scikit-learn 1.9.0, joblib 1.5.3 (the exact pins in `stage2/requirements.txt`, run from the deployed venv at `/opt/flod/stage2/venv`, not an ad hoc one) |

@@ -13,7 +13,7 @@
 # The switch appends --capture-mode and --baseline-path to FLOD_TUNING in
 # /etc/ddos_stage1/tuning.env. The sensor's parser takes the last value given
 # for a flag, so the unit file stays untouched, and the benchmark's own
-# baseline file keeps the production baseline out of the run. Rollback puts
+# baseline file keeps the deployed baseline out of the run. Rollback puts
 # the original tuning.env back byte for byte.
 #
 # Usage:

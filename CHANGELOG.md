@@ -1094,7 +1094,7 @@ First set of fixes from the 1.15.0 security review.
   rollback if the script is interrupted.
 - The benchmark sampler records context switches per service and system wide,
   system wide CPU including softirq, and interface packet, byte, drop, and
-  error counters. A helper on the gateway (`benchmark_mode_switch.sh`) also
+  error counters. A script on the gateway (`benchmark_mode_switch.sh`) also
   snapshots the ddos iptables drop counters at every phase boundary.
 - `scripts/analyze_live_benchmark.py` reports per phase throughput, drops,
   CPU, context switches, latency, time from attack to first detection and
@@ -1121,7 +1121,7 @@ First set of fixes from the 1.15.0 security review.
 - The live benchmark can run `scripts/calibrate.py` during each run's warm-up
   stage (`CALIBRATE=measure` or `apply`, off by default). It measures only,
   and with `apply` the derived sigma floors are added to the sensor's tuning
-  line by the gateway helper, which restarts the sensor under timing and waits
+  line by the gateway script, which restarts the sensor under timing and waits
   for the baseline again, so the capture mode and baseline path the run
   depends on are kept. The warm-up stage is now its own phase (`warmup`), so
   the `normal` phase holds only steady state. The report shows each run's
@@ -1183,15 +1183,15 @@ First set of fixes from the 1.15.0 security review.
   systemd units: the `--training-csv` path (safe characters only), and in
   `install.sh` the interface, address lists and tuning numbers, after the flags
   and after the prompts.
-- The benchmark helper checks the tuning path itself (directory ownership and
+- The benchmark script checks the tuning path itself (directory ownership and
   mode, no symlinks among the files it replaces), and the driver refuses a
   config file owned by another account or writable by everyone.
 - The benchmark scripts now validate every config value that reaches a command
   line on the gateway, delete only `flod_benchmark_*.json` files in one named
-  directory instead of expanding a glob, keep their helper and output files in
+  directory instead of expanding a glob, keep their script and output files in
   a root only directory instead of `/tmp`, and refuse to write through a
   symlink. Raised by an independent security review. A wait deadline that lost
-  precision, which could let a missing log line hold the helper for hours, was
+  precision, which could let a missing log line hold the script for hours, was
   also fixed.
 
 ### Changed

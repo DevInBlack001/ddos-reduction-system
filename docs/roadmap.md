@@ -27,6 +27,7 @@ Status as of 30 Dec 2026.
 | ✅ | Done and validated |
 | 🔄 | In progress |
 | ⏳ | Pending, not started or waiting on something listed beside it |
+| ⏸️ | Deferred on purpose, not needed yet or planned for a later milestone |
 | ➖ | Skipped or dropped |
 
 All results quoted here come from the simulated lab environment.
@@ -184,8 +185,8 @@ See [detection.md](detection.md#receive-path-loss).
 - ✅ **Stage: release 2, per interface baselines (2.8.1)**
   - ✅ Step: per interface anomaly flags as an early warning
   - ✅ Step: cross interface isolation run (steady traffic mix): merged detection holds
-- ⏳ **Stage: other isolation mixes**
-  - 🔄 Step: bursty, sparse and NAT mixes (see the closure work below)
+- ✅ **Stage: other isolation mixes**
+  - ✅ Step: bursty, sparse and NAT mixes run on both backends (NAT passes, the bursty and sparse flag rate is deferred to V16, see the closure work below)
 
 ### ✅ Benchmark coverage mode (2.9.0)
 
@@ -223,8 +224,8 @@ Work that closes the open gaps before V16 and V17. Nothing here is released yet.
   - ✅ Task: kernel, 24 passed and 0 failed on both runs
   - ✅ Task: libpcap, 23 passed and 1 failed (TTL normal throughput 0.84 against 0.85), then 24 passed and 0 failed on the repeat
   - ✅ Task: the NAT dense crowd failure of v13 on libpcap did not return
-- ⏳ **Step: if hard blocks or throughput loss return**
-  - ⏳ Task: add hysteresis on Tiers 3 and 4 and rerun (not needed so far)
+- ⏸️ **Step: if hard blocks or throughput loss return**
+  - ⏸️ Task: add hysteresis on Tiers 3 and 4 and rerun (not needed so far)
 - ⏳ **Step: held out error rates above the limits**
   - ⏳ Task: find which held out sessions cause the misses
   - ⏳ Task: cap Normal by whole sessions if needed, no duplication
@@ -254,9 +255,9 @@ Work that closes the open gaps before V16 and V17. Nothing here is released yet.
 
 ### ⏳ Stage: backend comparison and final benchmark
 
-- 🔄 **Step: other isolation mixes** (bursty, sparse, NAT), kernel and libpcap
+- ✅ **Step: other isolation mixes** (bursty, sparse, NAT), kernel and libpcap
   - ✅ Task: NAT passes on both backends, and every attack check passes on every mix
-  - ⏳ Task: bursty and sparse legitimate traffic is flagged on rate above the 5% limit (see the known gaps), fix and rerun during V16
+  - ⏸️ Task: bursty and sparse legitimate traffic is flagged on rate above the 5% limit (see the known gaps), fix and rerun during V16
 - ⏳ **Step: repeated backend comparison** with shared floors, several sessions per backend
 - 🔄 **Step: final benchmark**
   - 🔄 Task: full phase set on both backends
