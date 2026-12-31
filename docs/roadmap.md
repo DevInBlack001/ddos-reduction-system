@@ -226,10 +226,10 @@ Work that closes the open gaps before V16 and V17.
   - ✅ Task: the NAT dense crowd failure of v13 on libpcap did not return
 - ⏸️ **Step: if hard blocks or throughput loss return**
   - ⏸️ Task: add hysteresis on Tiers 3 and 4 and rerun (not needed so far)
-- ⏳ **Step: held out error rates above the limits**
-  - ⏳ Task: find which held out sessions cause the misses
-  - ⏳ Task: cap Normal by whole sessions if needed, no duplication
-  - ⏳ Task: record what may need V16 features
+- ⏸️ **Step: held out error rates above the limits** (moved to V16, see "Carried over from the closure work")
+  - ⏸️ Task: find which held out sessions cause the misses
+  - ⏸️ Task: cap Normal by whole sessions if needed, no duplication
+  - ⏸️ Task: record what may need V16 features
 
 ### ✅ Stage: guarded baseline (empty windows)
 
@@ -264,15 +264,15 @@ Work that closes the open gaps before V16 and V17.
   - ✅ Task: pcap recording of the ingress interfaces with a phase manifest, rotated, compressed and capped in size (`RECORD_PCAP`, checked on the gateway)
   - ✅ Task: replay harness (`scripts/replay_pcap_phases.sh`, with a Lab Control entry), built and unit tested
   - ✅ Task: replay comparator checks both ways (a missing and an unexpected block), fails on a `tcpreplay` error, a failed warm-up or a damaged recording
-  - ⏳ Task: compare replayed verdicts by time window against the recorded run, not only by count
-  - ⏳ Task: first replay trial on the kernel run, then on the libpcap run
+  - ⏸️ Task: compare replayed verdicts by time window against the recorded run, not only by count (moved to V16)
+  - ⏸️ Task: first replay trial on the kernel run, then on the libpcap run (moved to V16)
   - ⏳ Task: pcap data release (`lab-pcap-20261231`)
   - ✅ Task: data release `lab-datasets-20261231` (the 146,274 row v14 training set) and signed models release `models-2.9.0` (the v14 models)
   - ✅ Task: the benchmark enforces through every firewall at once (`FIREWALL_SELECTION=all`), the report names the backends in use, and the phase snapshots read the nftables and XDP drop counters
   - 🔄 Task: validation run of the final benchmark with those changes on both backends
-  - ⏳ Task: trace the flood types below 90% (pulse, concentrated flood, fixed port, fixed source forged flood alone)
+  - ⏸️ Task: trace the flood types below 90% (pulse, concentrated flood, fixed port, fixed source forged flood alone), moved to V16
   - ✅ Task: the wide surge generator caps its client loops (`MAX_CLIENTS`, default 400) after 2,400 loops overloaded the crowd machine on both backends
-  - ⏳ Task: rerun the wide surge coverage phases on both backends
+  - 🔄 Task: rerun the wide surge coverage phases on both backends (the kernel half of the validation run passed, the libpcap half is running)
 - ⏸️ **Step: second victim with several interfaces** (moved to V16, see the stage "Carried over from the closure work")
 
 ### 🔄 Stage: Lab Control reference and benchmark reports
