@@ -11,9 +11,11 @@ blocks. Prints one line and exits 0 on PASS, 1 on FAIL, 2 when the phase is
 missing from the recording.
 
 The replay passes when the verdict count is within TOLERANCE (default 0.35) of
-the recorded count, with a floor of 5 verdicts, and when a block happened if the
-recorded run blocked. The tolerance is a starting point: the sensor learns its
-own baseline during a replay, so the counts do not repeat exactly.
+the recorded count, with a floor of 5 verdicts, a block happened wherever the
+recorded run blocked and no block happened where it did not. Only counts are
+compared, not when the verdicts fell. The tolerance is a starting point: the
+sensor learns its own baseline during a replay, so the counts do not repeat
+exactly.
 """
 import json
 import os
@@ -41,6 +43,8 @@ def judge(recorded, verdicts, blocks, tolerance=TOLERANCE, floor=FLOOR):
         problems.append(f"verdicts {verdicts} against {want} recorded (allowed difference {allowed:.0f})")
     if want_blocks > 0 and blocks == 0:
         problems.append(f"no block, the recording had {want_blocks}")
+    if want_blocks == 0 and blocks > 0:
+        problems.append(f"{blocks} unexpected blocks, the recording had none")
     text = f"verdicts {verdicts} (recorded {want}), blocks {blocks} (recorded {want_blocks})"
     return (not problems), text if not problems else "; ".join(problems)
 

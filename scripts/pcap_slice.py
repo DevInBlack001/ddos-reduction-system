@@ -10,6 +10,9 @@ of one interface in order, keeps the packets whose capture time is in
 Usage:
   pcap_slice.py PCAP_DIR INTERFACE START_EPOCH END_EPOCH OUT.pcap
   pcap_slice.py --interfaces PCAP_DIR
+
+Exit status: 0 with packets, 1 with none in the span, 3 when a file or record in the
+recording is damaged. Records cut short at a file end are dropped with a warning.
 """
 import gzip
 import io
@@ -65,17 +68,27 @@ def read_header(stream):
     return head, order, unit
 
 
-def records(stream, order, unit):
-    """Yield (seconds as a float, raw 16 byte record header, packet bytes)."""
+def records(stream, order, unit, problems=None):
+    """Yield (seconds as a float, raw 16 byte record header, packet bytes).
+
+    A record cut short at the end of a file (a recorder stopped mid write) adds one to
+    problems["truncated"]. A record with an impossible length adds one to problems["corrupt"].
+    """
+    problems = problems if problems is not None else {}
     while True:
         rec = stream.read(16)
+        if len(rec) == 0:
+            return
         if len(rec) < 16:
+            problems["truncated"] = problems.get("truncated", 0) + 1
             return
         sec, frac, incl, _orig = struct.unpack(order + "IIII", rec)
         if incl > MAX_RECORD:
+            problems["corrupt"] = problems.get("corrupt", 0) + 1
             return
         data = stream.read(incl)
         if len(data) < incl:
+            problems["truncated"] = problems.get("truncated", 0) + 1
             return
         yield sec + frac * unit / 1e9, rec, data
 
@@ -91,14 +104,25 @@ def first_timestamp(path):
     return None
 
 
-def slice_files(pcap_dir, interface, start, end, out_path):
-    """Write the packets in [start, end) and return (packets, bytes)."""
+def slice_files(pcap_dir, interface, start, end, out_path, problems=None):
+    """Write the packets in [start, end) and return (packets, bytes).
+
+    problems, when given, collects "truncated" (records cut short at a file end) and
+    "corrupt" (impossible record lengths, unreadable or damaged files) counts.
+    """
+    problems = problems if problems is not None else {}
     files = list_files(pcap_dir, interface)
     firsts = [first_timestamp(p) for p in files]
     chosen = []
     for i, path in enumerate(files):
         first = firsts[i]
-        if first is None or first >= end:
+        if first is None:
+            try:
+                read_header(open_pcap(path))
+            except (OSError, EOFError, ValueError):
+                problems["corrupt"] = problems.get("corrupt", 0) + 1
+            continue
+        if first >= end:
             continue
         later = [t for t in firsts[i + 1:] if t is not None]
         if later and later[0] <= start:
@@ -117,7 +141,7 @@ def slice_files(pcap_dir, interface, start, end, out_path):
                     out.write(head)
                 elif head != header:
                     continue
-                for ts, rec, data in records(stream, order, unit):
+                for ts, rec, data in records(stream, order, unit, problems):
                     if ts >= end:
                         break
                     if ts >= start:
@@ -125,8 +149,8 @@ def slice_files(pcap_dir, interface, start, end, out_path):
                         out.write(data)
                         packets += 1
                         total += len(data)
-            except (OSError, EOFError):
-                continue
+            except (OSError, EOFError, ValueError):
+                problems["corrupt"] = problems.get("corrupt", 0) + 1
         if header is None:
             out.write(struct.pack("<IHHiIII", 0xA1B2C3D4, 2, 4, 0, 0, 65535, 1))
     os.replace(tmp, out_path)
@@ -141,8 +165,14 @@ def main(argv):
         print(__doc__, file=sys.stderr)
         return 2
     _, pcap_dir, interface, start, end, out_path = argv
-    packets, total = slice_files(pcap_dir, interface, float(start), float(end), out_path)
+    problems = {}
+    packets, total = slice_files(pcap_dir, interface, float(start), float(end), out_path, problems)
     print(f"{interface}: {packets} packets, {total} bytes -> {out_path}")
+    if problems.get("truncated"):
+        print(f"warning: {problems['truncated']} record(s) cut short at a file end were dropped", file=sys.stderr)
+    if problems.get("corrupt"):
+        print(f"damaged recording: {problems['corrupt']} unreadable file(s) or record(s)", file=sys.stderr)
+        return 3
     return 0 if packets else 1
 
 

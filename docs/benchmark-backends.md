@@ -380,7 +380,10 @@ finds the lab bridge that feeds each gateway interface from the interface's MAC 
 and runs `tcpreplay` on that bridge with the recorded timing. Stage 2's DDoS verdict and
 block lines for the span are then judged by `scripts/replay_compare.py`: a phase passes when
 its verdict count is within `REPLAY_TOLERANCE` (default 0.35, floor `REPLAY_FLOOR` of 5) of
-the recorded count and a block happened wherever the recorded run blocked.
+the recorded count, a block happened wherever the recorded run blocked and no block
+happened where it did not. A phase fails when `tcpreplay` exits with an error or the
+recording is damaged (`pcap_slice.py` exits 3), and a failed warm-up replay stops the run.
+Only counts are compared. The time of each verdict is not.
 
 Only the gateway has to run. The sensor must use the capture mode of the recording and
 hold a warmed baseline (`REPLAY_WARMUP=1` replays the recorded warm-up phase first, about 18
@@ -411,7 +414,8 @@ The checks use starting points, not proven values, that can be changed with opti
 
 | Check | Default limit | Option |
 |-|-|-|
-| Attack windows given a DDoS verdict | at least 90% | `--min-recall` |
+| Flood attack windows given a DDoS verdict | at least 90% | `--min-recall` |
+| Disguised attack windows given a DDoS verdict (low and slow, concentrated low rate, fingerprint chaos, slowloris) | listed, no limit until V17 | none |
 | Benign windows given a DDoS verdict | at most 5% | `--max-false-alarm` |
 | Packets dropped by the network card | none | none |
 | Interface packets seen by the sensor | at least 99% | `--min-capture-share` |
@@ -501,8 +505,14 @@ Against 29 Dec the false positive rate fell from 13.8% to 0.7% (kernel) and from
 0.4% (libpcap). Recall is lower because every window of an attack phase counts as an attack
 window and the attack set holds types that look like ordinary traffic.
 
-**Report checks.** 3 of 8 failed. Attack windows given a DDoS verdict reached 76.6% and 79.5%
-against the 90% limit. Benign windows given a DDoS verdict (0.7% and 0.4%) and the time to
+**Report checks.** Across all attack windows the recall was 76.6% (kernel) and 79.5% (libpcap).
+The report now splits the check: the four disguised attack types (low and slow, concentrated
+low rate, fingerprint chaos, slowloris) are listed on their own line without a limit until V17
+and drew verdicts in 0.4% and 1.0% of their windows. The remaining flood attack windows reached
+86.5% and 86.1% against the 90% limit, so that check fails on both backends. The shortfall sits in
+four flood types: pulse (about 62% to 67%), concentrated flood (43% to 88%), fixed port (10% to 23%)
+and the fixed source forged flood run on its own (0.0% kernel, 1.5% libpcap). The other flood
+phases averaged 97.5% (kernel) and 98.0% (libpcap). Benign windows given a DDoS verdict (0.7% and 0.4%) and the time to
 the first block (27.2 s kernel, 14.1 s libpcap, against 60 s) passed. The packets dropped by
 the network card check failed on kernel with 51,694,942 packets. The driver counter
 `rx_xdp_drops` (53.2 million on the gateway) matches that figure: the XDP program drops

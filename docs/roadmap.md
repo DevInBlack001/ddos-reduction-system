@@ -263,7 +263,11 @@ Work that closes the open gaps before V16 and V17.
   - 🔄 Task: full phase set on both backends
   - ✅ Task: pcap recording of the ingress interfaces with a phase manifest, rotated, compressed and capped in size (`RECORD_PCAP`, checked on the gateway)
   - ✅ Task: replay harness (`scripts/replay_pcap_phases.sh`, with a Lab Control entry), built and unit tested
-  - ⏳ Task: first replay trial against the recorded kernel run, then the pcap data release
+  - ✅ Task: replay comparator checks both ways (a missing and an unexpected block), fails on a `tcpreplay` error, a failed warm-up or a damaged recording
+  - ⏳ Task: compare replayed verdicts by time window against the recorded run, not only by count
+  - ⏳ Task: first replay trial on the kernel run, then on the libpcap run
+  - ✅ Task: pcap data release (`lab-pcap-20261231`)
+  - ⏳ Task: trace the flood types below 90% (pulse, concentrated flood, fixed port, fixed source forged flood alone)
   - ✅ Task: the wide surge generator caps its client loops (`MAX_CLIENTS`, default 400) after 2,400 loops overloaded the crowd machine on both backends
   - ⏳ Task: rerun the wide surge coverage phases on both backends
 - ⏳ **Step: second victim with several interfaces**

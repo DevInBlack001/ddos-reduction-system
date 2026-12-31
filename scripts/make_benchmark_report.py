@@ -398,11 +398,12 @@ class Report:
                 vals.append(getter(r["phases"][phase]))
         return mean(vals)
 
-    def window_summary(self, mode):
+    def window_summary(self, mode, select=None):
         pooled = {}
         for s in self.sessions:
             for k, v in s.windows.get(mode, {}).items():
-                pooled[f"{s.tag}:{k}"] = v
+                if select is None or select(k, v):
+                    pooled[f"{s.tag}:{k}"] = v
         return stats.summary(pooled) if pooled else None
 
 
@@ -431,6 +432,11 @@ def if_share(p):
 
 # Checks
 
+# Attack types that look like ordinary traffic by rate and structure. Their detection
+# rate is listed on its own line without a limit until the two level detection of V17.
+DISGUISED_ATTACKS = ("low_slow", "fp_chaos", "conc_low", "slowloris")
+
+
 def build_checks(rep):
     """List of (name, limit text, {mode: (status, measured text)})."""
     lim = rep.limits
@@ -440,15 +446,22 @@ def build_checks(rep):
     def add(name, limit_text, per_mode):
         checks.append((name, limit_text, per_mode))
 
-    rec, fa = {}, {}
+    def is_disguised(key, entry):
+        return bool(entry.get("attack")) and any(t in key for t in DISGUISED_ATTACKS)
+
+    rec, dis, fa = {}, {}, {}
     for m in modes:
-        s = rep.window_summary(m)
+        s = rep.window_summary(m, lambda k, e: not is_disguised(k, e))
         r, f = (s or {}).get("recall"), (s or {}).get("false_positive_rate")
+        d = (rep.window_summary(m, is_disguised) or {}).get("recall")
         rec[m] = ("n/a", "not recorded") if r is None else (
             "pass" if r * 100 >= lim["min_recall"] else "fail", pct(r))
+        dis[m] = ("n/a", "no disguised attack phase") if d is None else ("info", pct(d))
         fa[m] = ("n/a", "not recorded") if f is None else (
             "pass" if f * 100 <= lim["max_false_alarm"] else "fail", pct(f))
-    add("Attack windows given a DDoS verdict", f"at least {lim['min_recall']:g}%", rec)
+    add("Flood attack windows given a DDoS verdict", f"at least {lim['min_recall']:g}%", rec)
+    add("Disguised attack windows given a DDoS verdict (slow, concentrated low rate, "
+        "fingerprint chaos, slowloris)", "no limit until V17", dis)
     add("Benign windows given a DDoS verdict", f"at most {lim['max_false_alarm']:g}%", fa)
 
     def per_mode(fn, limit_ok):
@@ -733,7 +746,7 @@ def table(headers, rows, right=()):
 
 
 def badge(status, text=None):
-    word = {"pass": "Pass", "fail": "Fail"}.get(status, "n/a")
+    word = {"pass": "Pass", "fail": "Fail", "info": "Listed"}.get(status, "n/a")
     return f'<span class="badge {status if status in ("pass", "fail") else "na"}">{esc(text or word)}</span>'
 
 

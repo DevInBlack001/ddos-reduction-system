@@ -200,6 +200,21 @@ class ReportContentTests(FixtureCase):
         by_name = {name: per for name, _, per in checks}
         self.assertEqual(by_name["Benign windows given a DDoS verdict"]["kernel"][0], "fail")
 
+    def test_disguised_attacks_are_listed_on_their_own_line_without_a_limit(self):
+        d = self.path("session_20261229T172500Z")
+        r = run("kernel")
+        r["phases"]["attacker"] = phase(True, 98, 100)
+        r["phases"]["normal_attacker"] = phase(True, 96, 100)
+        r["phases"]["attacker_slowloris"] = phase(True, 0, 100)
+        write_json(os.path.join(d, "results.json"), [r])
+        checks = mbr.build_checks(mbr.Report(d, LIMITS))
+        by_name = {name: (limit, per) for name, limit, per in checks}
+        flood = by_name["Flood attack windows given a DDoS verdict"][1]["kernel"]
+        self.assertEqual(flood[0], "pass")
+        disguised = [v for k, v in by_name.items() if k.startswith("Disguised attack windows")][0]
+        self.assertEqual(disguised[0], "no limit until V17")
+        self.assertEqual(disguised[1]["kernel"], ("info", "0.0%"))
+
     def test_text_from_the_run_files_is_escaped_in_the_page(self):
         d = self.path("session_20261229T173000Z")
         r = run("kernel")

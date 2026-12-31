@@ -35,7 +35,7 @@ GATEWAY_DOMAIN="${GATEWAY_DOMAIN:-fedora}"
 REPLAY_WARMUP="${REPLAY_WARMUP:-0}"
 WORK="${REPLAY_WORK:-$(mktemp -d)}"
 VIRSH=(virsh -c qemu:///system)
-SSH_OPTS=(-o BatchMode=yes -o StrictHostKeyChecking=no -o ConnectTimeout=10)
+SSH_OPTS=(-o BatchMode=yes -o StrictHostKeyChecking=accept-new -o ConnectTimeout=10)
 
 RUN_DIR="${1:?usage: replay_pcap_phases.sh RUN_DIR [PHASE ...]}"
 shift
@@ -83,26 +83,38 @@ done
 phase_times() { awk -F'\t' -v p="$1" '$1==p {print $2, $3}' "$MANIFEST"; }
 
 replay_phase() {
-    local phase="$1" times start end iface out pids=() slice_ok=0
+    local phase="$1" compare="${2:-1}" times start end iface out rc slice_ok=0 outs=() ifs=()
     times="$(phase_times "$phase")"
     [ -n "$times" ] || { echo "FAIL  $phase: not in the manifest"; return 1; }
     read -r start end <<<"$times"
     for iface in "${IFACES[@]}"; do
         out="$WORK/${phase}_${iface}.pcap"
-        if python3 -I "$REPO/scripts/pcap_slice.py" "$PCAP_DIR" "$iface" "$start" "$end" "$out" >/dev/null; then
-            tcpreplay --intf1="${BRIDGE[$iface]}" "$out" > "$WORK/${phase}_${iface}.log" 2>&1 &
-            pids+=($!)
+        python3 -I "$REPO/scripts/pcap_slice.py" "$PCAP_DIR" "$iface" "$start" "$end" "$out" >"$WORK/${phase}_${iface}.slice.log" 2>&1
+        rc=$?
+        if [ "$rc" = 0 ]; then
+            outs+=("$out")
+            ifs+=("$iface")
             slice_ok=1
+        elif [ "$rc" != 1 ]; then
+            echo "FAIL  $phase: the recording of $iface is damaged ($(tail -1 "$WORK/${phase}_${iface}.slice.log"))"
+            return 1
         fi
     done
     [ "$slice_ok" = 1 ] || { echo "FAIL  $phase: no packets recorded in the phase"; return 1; }
-    local t0 t1
+    local t0 t1 pids=() failed=0 i
     t0="$(gw 'date -u +%s')"
-    local failed=0
+    for i in "${!outs[@]}"; do
+        tcpreplay --intf1="${BRIDGE[${ifs[$i]}]}" "${outs[$i]}" > "$WORK/${phase}_${ifs[$i]}.log" 2>&1 &
+        pids+=($!)
+    done
     for pid in "${pids[@]}"; do wait "$pid" || failed=1; done
     sleep 6
     t1="$(gw 'date -u +%s')"
-    [ "$failed" = 0 ] || echo "WARNING: tcpreplay reported an error in $phase, see $WORK/${phase}_*.log"
+    if [ "$failed" != 0 ]; then
+        echo "FAIL  $phase: tcpreplay reported an error, see $WORK/${phase}_*.log"
+        return 1
+    fi
+    [ "$compare" = 1 ] || return 0
     local verdicts blocks
     verdicts="$(gw "journalctl -u ddos-stage2 --since @$t0 --until @$t1 --no-pager -o cat | grep -acF -e 'Class-2 window' -e 'Class-2 verdict but no active flow data'")"
     blocks="$(gw "journalctl -u ddos-stage2 --since @$t0 --until @$t1 --no-pager -o cat | grep -acF 'MITIGATION TRIGGERED: Blocked'")"
@@ -112,7 +124,7 @@ replay_phase() {
 STATUS=0
 if [ "$REPLAY_WARMUP" = "1" ]; then
     echo "Replaying the recorded warm-up phase"
-    replay_phase warmup >/dev/null 2>&1 || true
+    replay_phase warmup 0 || die "the warm-up replay failed, so the baseline is not valid"
 fi
 for phase in "${PHASES[@]}"; do
     echo "Replaying $phase"

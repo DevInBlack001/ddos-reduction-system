@@ -83,6 +83,37 @@ class SliceTests(unittest.TestCase):
         packets, _ = pcap_slice.slice_files(self.dir, "eth0", 0.0, 1000.0, self.out)
         self.assertEqual(packets, 2)
 
+    def test_a_record_cut_short_is_reported_as_truncated(self):
+        path = os.path.join(self.dir, "eth0_20261231T080000.pcap")
+        with open(path, "wb") as f:
+            f.write(pcap_bytes([100.0]) + struct.pack("<IIII", 102, 0, 60, 60) + b"\x00" * 10)
+        problems = {}
+        pcap_slice.slice_files(self.dir, "eth0", 0.0, 1000.0, self.out, problems)
+        self.assertEqual(problems, {"truncated": 1})
+
+    def test_an_impossible_record_length_is_reported_as_corrupt(self):
+        path = os.path.join(self.dir, "eth0_20261231T080000.pcap")
+        with open(path, "wb") as f:
+            f.write(pcap_bytes([100.0]) + struct.pack("<IIII", 101, 0, 4000000000, 4000000000))
+        problems = {}
+        pcap_slice.slice_files(self.dir, "eth0", 0.0, 1000.0, self.out, problems)
+        self.assertEqual(problems, {"corrupt": 1})
+        self.assertEqual(pcap_slice.main(["x", self.dir, "eth0", "0", "1000", self.out]), 3)
+
+    def test_a_file_that_is_not_a_pcap_is_reported_as_corrupt(self):
+        with open(os.path.join(self.dir, "eth0_20261231T080000.pcap"), "wb") as f:
+            f.write(b"not a capture file at all, just text")
+        problems = {}
+        pcap_slice.slice_files(self.dir, "eth0", 0.0, 1000.0, self.out, problems)
+        self.assertEqual(problems, {"corrupt": 1})
+
+    def test_a_capture_with_no_packets_is_not_damage(self):
+        with open(os.path.join(self.dir, "eth0_20261231T080000.pcap"), "wb") as f:
+            f.write(HEADER)
+        problems = {}
+        pcap_slice.slice_files(self.dir, "eth0", 0.0, 1000.0, self.out, problems)
+        self.assertEqual(problems, {})
+
     def test_an_empty_span_writes_a_valid_header_only_file(self):
         self.write("eth0_20261231T080000.pcap", [100.0])
         packets, _ = pcap_slice.slice_files(self.dir, "eth0", 500.0, 600.0, self.out)
@@ -106,6 +137,11 @@ class CompareTests(unittest.TestCase):
         passed, text = replay_compare.judge(self.RECORDED, 100, 0, tolerance=0.35, floor=5)
         self.assertFalse(passed)
         self.assertIn("no block", text)
+
+    def test_a_block_in_a_phase_the_recording_did_not_block_fails(self):
+        passed, text = replay_compare.judge({"class2_verdicts": 0, "blocks": 0}, 0, 3, tolerance=0.35, floor=5)
+        self.assertFalse(passed)
+        self.assertIn("unexpected", text)
 
     def test_a_quiet_phase_allows_a_few_verdicts(self):
         passed, _ = replay_compare.judge({"class2_verdicts": 0, "blocks": 0}, 4, 0, tolerance=0.35, floor=5)

@@ -27,11 +27,18 @@ minor bump adds a feature, milestones are numbered separately from tags.
 - `traffic-gen/scenarios/wide_crowd_surge` caps the number of client loops (`MAX_CLIENTS`,
   default 400), so a wide address pool cannot overload the crowd host.
 
+### Changed
+
+- The benchmark report splits the attack recall check. Flood attacks keep the 90% limit. The
+  disguised types (low and slow, concentrated low rate, fingerprint chaos, slowloris) are
+  listed on their own line without a limit until V17.
+
 ### Added
 
 - `scripts/replay_pcap_phases.sh` replays the phases of a recorded benchmark run into the
   gateway and compares the verdicts with the recorded run, with `scripts/pcap_slice.py` and
-  `scripts/replay_compare.py` as its helpers. It has a Lab Control entry.
+  `scripts/replay_compare.py` as its helpers. A phase fails on an unexpected or missing block,
+  a `tcpreplay` error or a damaged recording. It has a Lab Control entry.
 - Optional packet recording in `scripts/benchmark_live.sh` (`RECORD_PCAP`, default off). It
   records the ingress interfaces on the gateway with rotating, gzipped files under a total
   cap (`MAX_PCAP_MB`, default 1500), writes a phase manifest and copies both into the run
