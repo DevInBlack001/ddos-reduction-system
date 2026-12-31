@@ -328,9 +328,9 @@ Order of work, in five stages that each batch the related items so the lab is pr
   - ✅ Task: resolve the conflicts (expected in the manifest and docs) and regenerate the Lab Control reference
 - ⏳ **Step: kernel side and protocols, built together**
   - ✅ Task: build the eBPF object (`scripts/build-ebpf.sh` checks the new map symbols), load it by hand as root on the gateway and confirm the verifier accepts it (the first build was rejected for a remainder by a zero capable divisor in `flow_slot`, fixed; both programs now load, XDP in driver mode)
-  - ⏳ Task: ICMP, UDP, SCTP, GRE and ESP generators (`hping3` raw IP for the rare ones), Normal and Flash Crowd examples for each
-  - ⏳ Task: per protocol share features, merging the rare ones only if they prove noisy
-  - ⏳ Task: add the six flow columns and the protocol shares to the trainers and the capture headers
+  - ✅ Task: ICMP, UDP, SCTP, GRE and ESP generators (`traffic-gen/scenarios/proto_traffic`, raw IP built by hand, Normal, surge and flood shapes) and `lab/run_protocol_campaign.sh`
+  - ✅ Task: per protocol share features (already on the wire, now in the CSV and the trainers; merging the rare ones only if they prove noisy at retrain)
+  - ✅ Task: add the six flow columns and the protocol shares to the trainers and the capture headers (auto-label capture files still carry the base columns, see the retrain step)
 - ⏳ **Step: second victim with several interfaces**
   - ⏳ Task: add several interfaces and destination addresses to the second victim, created at every boot like the first victim's aliases, with the lab preparation checks
   - ⏳ Task: add those destinations to the traffic sources (attack and crowd), so the dataset, the validations and the benchmark all use the same destinations
@@ -356,6 +356,7 @@ Order of work, in five stages that each batch the related items so the lab is pr
 
 - ⏳ **Step: retrain**
   - ⏳ Task: held out matrix and importance check
+  - ⏳ Task: carry the V16 columns through the auto-label capture files, staging file and review page, so automatic labeling can score with a V16 model (it stops scoring while a loaded model needs them)
   - ⏳ Task: held out error rates above the limits (Normal called DDoS 4.46% against 2%, DDoS called Normal 2.61% against 2%): find which held out sessions cause the misses, cap Normal by whole sessions if needed, record what needs the V16 features
 - ⏳ **Step: benchmark on both backends and the PDF report**
 

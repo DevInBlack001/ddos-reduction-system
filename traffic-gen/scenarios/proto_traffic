@@ -1,0 +1,137 @@
+#!/usr/bin/env python3
+"""
+One generator for the protocol examples: ICMP echo, UDP, SCTP, GRE and ESP,
+each in three shapes.
+
+  normal  Label 0. A few sources send a steady low rate.
+  crowd   Label 1. Many sources, the rate climbs from the normal level to a
+          surge over the first fifth of the run and stays there.
+  attack  Label 2. A high steady rate from many sources, each packet with its
+          own TTL.
+
+Raw IP packets are built by hand (like syn_trickle), so it needs root and the
+source addresses configured on the host, which the campaign setup does. The
+payloads are well formed enough to carry the protocol number; the victim does
+not need to answer them. PROTO_TRAFFIC_DRY=1 builds every packet and sends
+none, for tests.
+
+Usage: python3 ./proto_traffic <icmp|udp|sctp|gre|esp> <normal|crowd|attack> [targets_file] [source_ips_file] [duration_s]
+"""
+import os
+import random
+import socket
+import struct
+import sys
+import time
+
+PROTOCOLS = {"icmp": 1, "udp": 17, "sctp": 132, "gre": 47, "esp": 50}
+SHAPES = ("normal", "crowd", "attack")
+
+# Packets per second. Starting points, not tuned values.
+NORMAL_PPS = (8.0, 20.0)
+CROWD_PPS = (120.0, 220.0)
+ATTACK_PPS = (350.0, 600.0)
+NORMAL_SOURCES = 3
+
+
+def checksum(data):
+    if len(data) % 2:
+        data += b"\0"
+    total = sum(struct.unpack("!%dH" % (len(data) // 2), data))
+    total = (total >> 16) + (total & 0xFFFF)
+    total += total >> 16
+    return ~total & 0xFFFF
+
+
+def transport(proto_name, dport):
+    """The transport header and payload for one packet of the protocol."""
+    payload = os.urandom(random.randint(16, 96))
+    if proto_name == "icmp":
+        head = struct.pack("!BBHHH", 8, 0, 0, random.getrandbits(16), random.getrandbits(16))
+        body = head + payload
+        return body[:2] + struct.pack("!H", checksum(body)) + body[4:]
+    if proto_name == "udp":
+        sport = random.randint(1024, 65535)
+        return struct.pack("!HHHH", sport, dport, 8 + len(payload), 0) + payload
+    if proto_name == "sctp":
+        sport = random.randint(1024, 65535)
+        common = struct.pack("!HHLL", sport, dport, 0, 0)
+        init = struct.pack("!BBHLLHHL", 1, 0, 20, random.getrandbits(32), 65535, 10, 10, random.getrandbits(32))
+        return common + init
+    if proto_name == "gre":
+        return struct.pack("!HH", 0, 0x0800) + payload
+    if proto_name == "esp":
+        return struct.pack("!LL", random.getrandbits(32), random.getrandbits(32)) + payload
+    raise ValueError(proto_name)
+
+
+def packet(proto_name, src, dst, dport, ttl):
+    body = transport(proto_name, dport)
+    s, d = socket.inet_aton(src), socket.inet_aton(dst)
+    ip = struct.pack("!BBHHHBBH4s4s", 0x45, 0, 20 + len(body), random.getrandbits(16), 0, ttl,
+                     PROTOCOLS[proto_name], 0, s, d)
+    return ip[:10] + struct.pack("!H", checksum(ip)) + ip[12:] + body
+
+
+def rate_at(shape, elapsed, duration, base):
+    """Packets per second at this point of the run."""
+    if shape != "crowd":
+        return base[0]
+    ramp = max(duration * 0.2, 1.0)
+    if elapsed >= ramp:
+        return base[1]
+    return base[0] + (base[1] - base[0]) * (elapsed / ramp)
+
+
+def plan(shape):
+    """(source count or None for all, start rate, end rate, per packet TTL)."""
+    if shape == "normal":
+        pps = random.uniform(*NORMAL_PPS)
+        return NORMAL_SOURCES, (pps, pps), False
+    if shape == "crowd":
+        return None, (random.uniform(*NORMAL_PPS), random.uniform(*CROWD_PPS)), False
+    pps = random.uniform(*ATTACK_PPS)
+    return None, (pps, pps), True
+
+
+def read_lines(path):
+    with open(path) as f:
+        return [line.strip() for line in f if line.strip()]
+
+
+def main(argv):
+    if len(argv) < 3 or argv[1] not in PROTOCOLS or argv[2] not in SHAPES:
+        sys.exit(__doc__)
+    proto_name, shape = argv[1], argv[2]
+    targets = read_lines(argv[3] if len(argv) > 3 else "/tmp/targets.txt")
+    sources = read_lines(argv[4] if len(argv) > 4 else "/tmp/fc_source_ips.txt")
+    duration = float(argv[5]) if len(argv) > 5 else 300.0
+    dry = os.environ.get("PROTO_TRAFFIC_DRY") == "1"
+
+    source_count, rates, varied_ttl = plan(shape)
+    if source_count:
+        sources = random.sample(sources, min(source_count, len(sources)))
+    raw = None if dry else socket.socket(socket.AF_INET, socket.SOCK_RAW, socket.IPPROTO_RAW)
+
+    start = time.time()
+    sent = 0
+    while time.time() - start < duration:
+        elapsed = time.time() - start
+        dst, dport = random.choice(targets).rsplit(":", 1)
+        ttl = random.randint(40, 128) if varied_ttl else 64
+        pkt = packet(proto_name, random.choice(sources), dst, int(dport), ttl)
+        if raw is not None:
+            try:
+                raw.sendto(pkt, (dst, 0))
+            except OSError:
+                pass
+        sent += 1
+        if dry and sent >= 200:
+            break
+        pps = rate_at(shape, elapsed, duration, rates)
+        time.sleep(0 if dry else random.expovariate(pps))
+    print(f"Sent {sent} {proto_name} packets ({shape}).")
+
+
+if __name__ == "__main__":
+    main(sys.argv)

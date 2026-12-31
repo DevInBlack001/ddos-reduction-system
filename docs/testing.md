@@ -56,7 +56,7 @@ cd stage2
 python3 -m unittest discover -s tests -t tests -q
 ```
 
-1293 tests across the model registry, retrain trigger and training merge ledger
+1312 tests across the model registry, retrain trigger and training merge ledger
 (`test_model_registry.py`, `test_training_ledger.py`), storage, configuration, request models, the database schema,
 the interface readings and their API (`test_interface_readings.py`), the system sampler (`test_system_sampler.py`),
 the audit writers, enforcement, authentication, the three capture CSV writers

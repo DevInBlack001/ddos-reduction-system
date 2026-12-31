@@ -1073,6 +1073,20 @@ figure, so the relative floor keeps the feature comparable across sites. Rows wi
 non-positive `mean_r`, `sigma_r` or `sigma_h` are dropped and counted, since the
 features divide by them.
 
+### The V16 columns
+
+A capture made with the V16 sensor also carries the six protocol shares (`proto_tcp`,
+`proto_udp`, `proto_icmp`, `proto_sctp`, `proto_gre`, `proto_esp`) and the six flow state
+values (`syn_ratio`, `teardown_ratio`, `flow_count`, `flow_density`, `flow_persistence`,
+`flow_long_lived_share`), all before `label`. The three trainers add all twelve to the
+feature list when the CSV has every one of them, and refuse a CSV that has only some.
+A CSV without them trains the earlier set, so older data still works. Stage 2 builds each
+model's input from the columns that model was trained on, so a model from before V16 and a
+V16 model can both run. Automatic labeling reads capture files that carry only the base
+columns, so it stops scoring while a loaded model needs the V16 columns (it still trims).
+`lab/run_protocol_campaign.sh` captures ICMP, UDP, SCTP, GRE and ESP examples with
+`traffic-gen/scenarios/proto_traffic`.
+
 A checkout run saves the portable models as `ddos_rf_model_portable.joblib`,
 `ddos_if_model_portable.joblib` and `ddos_gb_model_portable.joblib` unless
 `MODEL_PATH`, `IF_MODEL_PATH` and `SECOND_MODEL_PATH` say otherwise; an install

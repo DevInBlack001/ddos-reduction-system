@@ -71,7 +71,8 @@ sessions that gain a handful of extra legitimate clients, `run_nat_mixed_campaig
 Normal sessions that gain a crowd behind two shared addresses, and
 `run_flow_state_campaign.sh`, sessions of held connections, single UDP packets, a slow
 trickle of new connections and long lived Normal clients, and
-`run_balance_campaign.sh`, extra DDoS sessions of varied shapes. The Validate group adds
+`run_protocol_campaign.sh`, ICMP, UDP, SCTP, GRE and ESP each as a Normal session, a surge
+and a flood, and `run_balance_campaign.sh`, extra DDoS sessions of varied shapes. The Validate group adds
 `validate_v16_flow_state.sh`, which checks that the connection and flow readings move as
 expected on both backends, about 90 minutes.
 

@@ -91,6 +91,17 @@ entries:
     params:
       - {name: conf, type: path, position: 1, default: lab/lab.conf, help: Lab configuration file}
       - {name: csv_out, type: path, position: 2, default: lab/flow_state_training.csv, help: Where the capture CSV is written}
+  - id: run-protocol-campaign
+    title: Capture the protocol examples
+    group: capture
+    kind: script
+    command: lab/run_protocol_campaign.sh
+    description: Captures ICMP, UDP, SCTP, GRE and ESP, each as a quiet Normal session, a surge from many sources and a steady high rate flood, every one on top of Normal traffic (about an hour for fifteen sessions).
+    needs: [gateway, crowd, victim]
+    dangerous: true
+    params:
+      - {name: conf, type: path, position: 1, default: lab/lab.conf, help: Lab configuration file}
+      - {name: csv_out, type: path, position: 2, default: lab/protocol_training.csv, help: Where the capture CSV is written}
   - id: run-balance-campaign
     title: Capture extra DDoS sessions and TTL diverse Flash Crowd sessions
     group: capture
@@ -211,6 +222,7 @@ entries:
   - {id: campaign-ttl-mixed, title: Campaign TTL diverse mixed phase, group: capture, kind: script, command: lab/campaign/ttl_mixed.sh, hidden: true}
   - {id: campaign-probe-mix, title: Campaign extra legitimate clients phase, group: capture, kind: script, command: lab/campaign/probe_mix.sh, hidden: true}
   - {id: campaign-flow-state, title: Campaign connection and flow state phase, group: capture, kind: script, command: lab/campaign/flow_state.sh, hidden: true}
+  - {id: campaign-protocols, title: Campaign protocol examples phase, group: capture, kind: script, command: lab/campaign/protocols.sh, hidden: true}
   - {id: campaign-nat-mixed,title: Campaign NAT dense crowd mixed phase, group: capture, kind: script, command: lab/campaign/nat_mixed.sh, hidden: true}
   - {id: replay-window-verdicts, title: Replay capture windows through the deployed model, group: validate, kind: script, command: scripts/replay_window_verdicts.py, hidden: true}
 

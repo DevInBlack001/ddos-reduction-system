@@ -922,5 +922,17 @@ class AppendCsvRowNeverWaitsForTheLockTests(unittest.TestCase):
         self.assertEqual(kept, ["2", "3", "4"])
 
 
+class ModelsNeedingV16ColumnsTests(unittest.TestCase):
+    def test_a_model_trained_on_a_flow_column_is_reported(self):
+        class M:
+            feature_names_in_ = ["proto_ratio", "syn_ratio"]
+        self.assertEqual(auto_label.models_needing_v16_columns(M(), object()), ["syn_ratio"])
+
+    def test_models_on_the_earlier_set_are_not_reported(self):
+        class M:
+            feature_names_in_ = ["proto_ratio", "rate_z"]
+        self.assertEqual(auto_label.models_needing_v16_columns(M()), [])
+
+
 if __name__ == "__main__":
     unittest.main()

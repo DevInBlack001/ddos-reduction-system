@@ -393,6 +393,16 @@ def _trim_capture_file_only(path):
     return dropped
 
 
+def models_needing_v16_columns(*models):
+    """V16 column names any of the models was trained on. The capture files
+    carry the 13 base columns only, so such a model cannot score their rows."""
+    from portable_features import V16_COLS
+    names = set()
+    for m in models:
+        names.update(c for c in getattr(m, "feature_names_in_", []) if c in V16_COLS)
+    return sorted(names)
+
+
 def main():
     logging.basicConfig(level=logging.INFO, format="%(message)s")
 
@@ -406,6 +416,13 @@ def main():
             clf.n_jobs = 1
             second_clf = storage.load_trusted_model(config.SECOND_MODEL_PATH)
             model_mtimes = [os.path.getmtime(config.MODEL_PATH), os.path.getmtime(config.SECOND_MODEL_PATH)]
+            needs_v16 = models_needing_v16_columns(clf, second_clf)
+            if needs_v16:
+                logging.error(
+                    "[-] The loaded model(s) read V16 columns (%s) that the capture files do not carry yet. "
+                    "Trimming only.", ", ".join(needs_v16))
+                clf = None
+                second_clf = None
         except Exception as e:
             logging.error(f"[-] Failed to load models: {e}. Trimming only.")
             clf = None

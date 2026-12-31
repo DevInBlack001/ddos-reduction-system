@@ -23,12 +23,19 @@ minor bump adds a feature, milestones are numbered separately from tags.
   `keepalive_clients`), `lab/run_flow_state_campaign.sh` and
   `scripts/validate_v16_flow_state.sh`, all in Lab Control.
 - `docs/flow-state-scope.md`.
+- `traffic-gen/scenarios/proto_traffic`, one generator for ICMP, UDP, SCTP, GRE and ESP in
+  Normal, surge and flood shapes, and `lab/run_protocol_campaign.sh` to capture them.
+- The training CSV carries the six protocol shares, and the trainers add them and the six flow
+  state values to the feature list when a CSV has all of them.
 
 ### Changed
 
 - The sensor to Stage 2 message grows from 224 to 272 bytes and its protocol version goes
   from 3 to 4. Update Stage 1 and Stage 2 together, and rebuild the eBPF object.
-- The `--train-csv` file gains six columns before `label`, which stays the last column. The sensor refuses to append to a
+- Stage 2 builds each model's input from the columns the model was trained on, so models from
+  before and after V16 both run.
+- Automatic labeling stops scoring (and still trims) while a loaded model reads V16 columns.
+- The `--train-csv` file gains twelve columns before `label`, which stays the last column. The sensor refuses to append to a
   file with a different header.
 
 ## 2.10.0, 2026-12-31
