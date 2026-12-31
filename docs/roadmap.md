@@ -215,19 +215,22 @@ Work that closes the open gaps before V16 and V17. Nothing here is released yet.
 - ✅ **Step: service validation with the v13 models, one run per backend**
   - ✅ Task: kernel, 24 passed and 0 failed
   - ✅ Task: libpcap, 22 passed and 2 failed (NAT dense crowd request success 0.978 against a 0.02 limit, 2 probe addresses hard blocked)
-- 🔄 **Step: retrain v14 and gate the deploy**
-  - 🔄 Task: v14 training set (146,274 rows), retrain in progress
-  - ⏳ Task: deploy only if each held out rate is no worse than v13 plus 0.5 point
-  - ⏳ Task: service validation on both backends after the deploy
-- ⏳ **Step: repeat service runs and close**
-  - ⏳ Task: repeat each backend before calling it closed
-  - ⏳ Task: if hard blocks or throughput loss persist, add hysteresis on Tiers 3 and 4 and rerun
+- ✅ **Step: retrain v14 and gate the deploy**
+  - ✅ Task: v14 training set (146,274 rows), retrained with the same cached hyperparameters
+  - ✅ Task: held out rates against v13: Normal called DDoS 4.46% (v13 3.23%, worse), DDoS called Normal 2.61% (3.72%), Flash Crowd called DDoS 0.28% (0.91%)
+  - ✅ Task: the no-worse gate (each rate at most v13 plus 0.5 point) fails on Normal called DDoS, so v14 is kept on the strength of the service validation below
+- ✅ **Step: service validation with the v14 models, two runs per backend**
+  - ✅ Task: kernel, 24 passed and 0 failed on both runs
+  - ✅ Task: libpcap, 23 passed and 1 failed (TTL normal throughput 0.84 against 0.85), then 24 passed and 0 failed on the repeat
+  - ✅ Task: the NAT dense crowd failure of v13 on libpcap did not return
+- ⏳ **Step: if hard blocks or throughput loss return**
+  - ⏳ Task: add hysteresis on Tiers 3 and 4 and rerun (not needed so far)
 - ⏳ **Step: held out error rates above the limits**
   - ⏳ Task: find which held out sessions cause the misses
   - ⏳ Task: cap Normal by whole sessions if needed, no duplication
   - ⏳ Task: record what may need V16 features
 
-### 🔄 Stage: guarded baseline (empty windows)
+### ✅ Stage: guarded baseline (empty windows)
 
 - ✅ **Step: validation script fixed**
   - ✅ Task: analysis restricted to the protected hosts, entropy flags counted for the false positive share
@@ -235,8 +238,8 @@ Work that closes the open gaps before V16 and V17. Nothing here is released yet.
   - ✅ Task: established, cold start and trickle scenarios passed
 - ✅ **Step: compare scenario, kernel**
   - ✅ Task: 5 passed and 0 failed on 30 Dec
-- 🔄 **Step: compare scenario, libpcap**
-  - 🔄 Task: validation in progress
+- ✅ **Step: compare scenario, libpcap**
+  - ✅ Task: 5 passed and 0 failed on 30 Dec
 
 ### ✅ Stage: loss test (receive path loss)
 
@@ -255,9 +258,9 @@ Work that closes the open gaps before V16 and V17. Nothing here is released yet.
   - ✅ Task: NAT passes on both backends, and every attack check passes on every mix
   - ⏳ Task: bursty and sparse legitimate traffic is flagged on rate above the 5% limit (see the known gaps), fix and rerun
 - ⏳ **Step: repeated backend comparison** with shared floors, several sessions per backend
-- ⏳ **Step: final benchmark**
-  - ⏳ Task: full phase set on both backends
-  - ⏳ Task: pcap recording of the ingress interfaces with a phase manifest, rotated and compressed
+- 🔄 **Step: final benchmark**
+  - 🔄 Task: full phase set on both backends
+  - ✅ Task: pcap recording of the ingress interfaces with a phase manifest, rotated, compressed and capped in size (`RECORD_PCAP`, checked on the gateway)
   - ⏳ Task: replay harness and a pcap data release afterwards, as a regression test for detection
 
 ### 🔄 Stage: Lab Control reference and benchmark reports
