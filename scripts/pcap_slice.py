@@ -33,7 +33,7 @@ def open_pcap(path):
     """Open a pcap file, undoing any number of gzip layers."""
     stream = io.BufferedReader(open(path, "rb"))
     while stream.peek(2)[:2] == b"\x1f\x8b":
-        stream = io.BufferedReader(gzip.GzipFile(fileobj=stream))
+        stream = io.BufferedReader(gzip.GzipFile(fileobj=stream, mode="rb"))
     return stream
 
 
