@@ -16,6 +16,10 @@ minor bump adds a feature, milestones are numbered separately from tags.
 
 ### Added
 
+- Optional packet recording in `scripts/benchmark_live.sh` (`RECORD_PCAP`, default off). It
+  records the ingress interfaces on the gateway with rotating, gzipped files under a total
+  cap (`MAX_PCAP_MB`, default 1500), writes a phase manifest and copies both into the run
+  folder. See `docs/benchmark-backends.md`.
 - Benchmark PDF report. `scripts/make_benchmark_report.py` writes `benchmark_report.pdf` into a
   finished benchmark folder: a plain summary, the backends and settings, pass or fail checks,
   result tables, diagrams with short captions, the limit ladder and client view when recorded,

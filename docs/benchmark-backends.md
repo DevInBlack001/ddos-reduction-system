@@ -355,6 +355,22 @@ The backend comparison puts the peak and loss-free figures side by side. The
 ladder has not run yet in the simulated lab environment, so this page holds no
 limit figures.
 
+## Recording packets
+
+Set `RECORD_PCAP=1` to save the traffic of each run for later replay. The script starts
+`tcpdump` on the gateway on the ingress interfaces only (`INGRESS_IFACE` and
+`EXTRA_INGRESS_IFACES`), under `REMOTE_DIR/pcap_<mode>_run<n>`. Files rotate every
+`PCAP_ROTATE_SECS` seconds (default 300) or `PCAP_FILE_MB` megabytes (default 100) and are
+gzipped as they close. Each packet keeps its first `PCAP_SNAPLEN` bytes (default 256).
+
+`MAX_PCAP_MB` (default 1500) caps the whole recording on the gateway, which has limited disk:
+a watcher stops every recorder when the folder reaches it and writes `capped.txt`. At the end
+of the run the folder is copied into the run directory as `pcap/`, together with
+`phase_manifest.tsv` (phase, start epoch, end epoch, capture mode, built from
+`phase_boundaries.tsv`), and removed from the gateway. Only the recorders the script started
+are stopped, by PID. A recording that cannot start or be copied is logged and never fails
+the benchmark. All values are whole numbers and are checked before anything runs.
+
 ## PDF report
 
 When a session finishes, `benchmark_live.sh` writes `benchmark_report.pdf` into the

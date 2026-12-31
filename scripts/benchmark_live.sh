@@ -150,6 +150,11 @@ FLOORS_LINE_RE='^--rate-sigma-floor [0-9]+(\.[0-9]+)?( --entropy-sigma-floor [0-
 : "${CLIENT_PROBE_SSH_KEY:=${NORMAL_SSH_KEY:-}}"
 : "${CLIENT_PROBE_INTERVAL_SECS:=1}"
 : "${CLIENT_PROBE_TIMEOUT_SECS:=3}"
+: "${RECORD_PCAP:=0}"
+: "${MAX_PCAP_MB:=1500}"
+: "${PCAP_FILE_MB:=100}"
+: "${PCAP_ROTATE_SECS:=300}"
+: "${PCAP_SNAPLEN:=256}"
 
 # The generator start and stop commands are shell you wrote, run over SSH on
 # the generator hosts, and this file is sourced as shell, so keep it out of
@@ -228,6 +233,12 @@ validate_config() {
                 LATENCY_PROBE_SSH_KEY LIMIT_SSH_KEY LIMIT_SSH_KEY_2; do
         [ -z "${!name:-}" ] || check_value "$name" "${!name}" "$key_re"
     done
+    check_value RECORD_PCAP "$RECORD_PCAP" '^[01]$'
+    for name in MAX_PCAP_MB PCAP_FILE_MB PCAP_ROTATE_SECS PCAP_SNAPLEN; do
+        check_value "$name" "${!name}" '^[0-9]{1,6}$'
+        [ "${!name}" -ge 1 ] || config_error "$name must be at least 1"
+    done
+    [ "$PCAP_FILE_MB" -le "$MAX_PCAP_MB" ] || config_error "PCAP_FILE_MB must not exceed MAX_PCAP_MB"
     for name in UNPROTECTED_SETTLE_SECS HOST_SAMPLE_GATEWAY; do
         check_value "$name" "${!name}" '^[0-9]{1,6}$'
     done
@@ -508,6 +519,81 @@ start_system_sampling() {
 stop_system_sampling() {
     $GW_SSH "kill \$(cat $SAMPLER_PIDFILE 2>/dev/null) 2>/dev/null; pkill -f '[s]ystem_sampler.sh' 2>/dev/null" >/dev/null 2>&1
     log "system-health sampler stopped"
+}
+
+# Optional packet recording. tcpdump runs on the gateway on each ingress
+# interface, rotating files that are gzipped as they close. A watcher stops
+# every tcpdump once the directory reaches MAX_PCAP_MB. Only the PIDs started
+# here are signalled. A recording failure is logged and never fails the run.
+PCAP_REMOTE_DIR=""
+PCAP_WATCH='d=$1; cap=$2; shift 2
+while :; do
+    a=0
+    for p in "$@"; do kill -0 "$p" 2>/dev/null && a=1; done
+    [ "$a" = 1 ] || exit 0
+    u=$(du -sm "$d" | cut -f1)
+    if [ "${u:-0}" -ge "$cap" ]; then
+        for p in "$@"; do
+            [ "$(cat /proc/$p/comm 2>/dev/null)" = tcpdump ] && kill -TERM "$p" 2>/dev/null
+        done
+        echo capped > "$d/capped.txt"
+        exit 0
+    fi
+    sleep 2
+done'
+start_pcap() {
+    PCAP_REMOTE_DIR=""
+    [ "$RECORD_PCAP" = 1 ] || return 0
+    local mode="$1" run="$2" iface cmd d ifaces="$INGRESS_IFACE $EXTRA_INGRESS_IFACES"
+    if [ -z "$INGRESS_IFACE" ]; then
+        log "WARNING: RECORD_PCAP needs INGRESS_IFACE, recording is off"
+        return 0
+    fi
+    d="$REMOTE_DIR/pcap_${mode}_run${run}"
+    cmd="umask 077; TD=\$(command -v tcpdump) && GZ=\$(command -v gzip) || exit 2; rm -rf '$d'; mkdir -p -m 700 '$d' || exit 1; pids=''; "
+    for iface in $ifaces; do
+        cmd+="nohup \"\$TD\" -i '$iface' -nn -s $PCAP_SNAPLEN -Z root -G $PCAP_ROTATE_SECS -C $PCAP_FILE_MB -z \"\$GZ\" -w '$d/${iface}_%Y%m%dT%H%M%S.pcap' >'$d/$iface.log' 2>&1 </dev/null & echo \$! > '$d/$iface.pid'; pids=\"\$pids \$!\"; "
+    done
+    cmd+="nohup sh -c '$PCAP_WATCH' sh '$d' $MAX_PCAP_MB \$pids >/dev/null 2>&1 </dev/null & echo \$! > '$d/watcher.pid'"
+    if $GW_SSH "$cmd" >/dev/null 2>&1; then
+        PCAP_REMOTE_DIR="$d"
+        log "packet recording started on: $ifaces (cap ${MAX_PCAP_MB} MB, files of ${PCAP_FILE_MB} MB or ${PCAP_ROTATE_SECS}s)"
+    else
+        log "WARNING: packet recording could not start (tcpdump or gzip missing, or no write access), continuing without it"
+    fi
+    return 0
+}
+# stop_pcap <run-dir>: stops the recorders, compresses the last files, writes
+# the phase manifest and copies the folder into the run directory.
+stop_pcap() {
+    [ -n "$PCAP_REMOTE_DIR" ] || return 0
+    local dir="${1:-}" d="$PCAP_REMOTE_DIR" name ts s e next_ts mode_name capmode
+    PCAP_REMOTE_DIR=""
+    $GW_SSH "for f in '$d'/*.pid; do p=\$(cat \"\$f\" 2>/dev/null); case \"\$(cat /proc/\$p/comm 2>/dev/null)\" in tcpdump|sh) kill -TERM \"\$p\" 2>/dev/null;; esac; done; sleep 3; find '$d' -maxdepth 1 -type f \\( -name '*.pcap' -o -name '*.pcap[0-9]*' \\) -exec gzip -f {} +; rm -f '$d'/*.pid; true" >/dev/null 2>&1
+    [ -n "$dir" ] || return 0
+    mkdir -p "$dir/pcap" 2>/dev/null || return 0
+    capmode=$(basename "$d"); capmode="${capmode#pcap_}"; capmode="${capmode%_run*}"
+    if [ -s "$PHASES_FILE" ]; then
+        {
+            printf 'phase\tstart_epoch\tend_epoch\tcapture_mode\n'
+            while IFS=$'\t' read -r name ts; do
+                [ -n "$name" ] || continue
+                s=$(date -u -d "$ts UTC" +%s.%N 2>/dev/null) || continue
+                if [ -n "${prev_name:-}" ]; then
+                    printf '%s\t%s\t%s\t%s\n' "$prev_name" "$prev_s" "$s" "$capmode"
+                fi
+                prev_name="$name"; prev_s="$s"
+            done < "$PHASES_FILE"
+            unset prev_name prev_s
+        } > "$dir/pcap/phase_manifest.tsv" 2>/dev/null
+    fi
+    if $GW_SSH "tar -C '$d' -cf - ." 2>/dev/null | tar -xf - -C "$dir/pcap" 2>/dev/null; then
+        $GW_SSH "rm -rf '$d'" >/dev/null 2>&1
+        log "packet recording copied to $dir/pcap ($(du -sh "$dir/pcap" 2>/dev/null | cut -f1))"
+    else
+        log "WARNING: could not copy the packet recording, it stays on the gateway in $d"
+    fi
+    return 0
 }
 
 # --- Packet latency through the gateway. A probe on a generator host sends one
@@ -799,6 +885,7 @@ cleanup() {
         stop_client_probe >/dev/null 2>&1
         stop_host_samplers >/dev/null 2>&1
         stop_system_sampling >/dev/null 2>&1
+        stop_pcap "" >/dev/null 2>&1
         do_rollback "$SESSION_DIR/rollback_emergency"
     fi
     exit "$rc"
@@ -1148,6 +1235,7 @@ run_session() {
     log "Targets: $TARGET_IPS"
     mark_phase "session_start"
     start_system_sampling
+    start_pcap "$mode" "$run"
     start_host_samplers "$dir"
     start_client_probe
     start_latency_probe
@@ -1267,6 +1355,7 @@ run_session() {
     stop_host_samplers "$dir"
     stop_system_sampling
     mark_phase "session_end"
+    stop_pcap "$dir"
 
     local session_start
     session_start=$(awk -F'\t' '$1=="session_start"{print $2}' "$PHASES_FILE")
