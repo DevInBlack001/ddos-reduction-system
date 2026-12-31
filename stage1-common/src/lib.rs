@@ -223,7 +223,8 @@ pub fn flow_slot(
     let tail = (source_port as u64) | (dest_port as u64) << 16 | (proto as u64) << 32;
     h = (h ^ tail).wrapping_mul(0xFF51_AFD7_ED55_8CCD);
     h ^= h >> 32;
-    (((h >> 16) as u32) % slots) as u16
+    // max(1) keeps the divisor provably nonzero, so no panic path reaches the verifier.
+    (((h >> 16) as u32) % slots.max(1)) as u16
 }
 
 // Safety: all key types are plain data with no padding and no invalid bit
@@ -421,6 +422,13 @@ mod flow_state_tests {
         let a = flow_slot(&v, &s, 40000, 443, PROTO_TCP, 5, 16_384);
         let b = flow_slot(&v, &s, 40000, 443, PROTO_TCP, 5, 16_384);
         assert_eq!(a, b);
+    }
+
+    #[test]
+    fn a_zero_slot_count_maps_to_slot_zero_instead_of_panicking() {
+        let v = v4_mapped([192, 0, 2, 1]);
+        let s = v4_mapped([198, 51, 100, 7]);
+        assert_eq!(flow_slot(&v, &s, 40000, 443, PROTO_TCP, 5, 0), 0);
     }
 
     #[test]

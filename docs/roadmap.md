@@ -327,7 +327,7 @@ Order of work, in five stages that each batch the related items so the lab is pr
 - ✅ **Step: merge master into `v16`**
   - ✅ Task: resolve the conflicts (expected in the manifest and docs) and regenerate the Lab Control reference
 - ⏳ **Step: kernel side and protocols, built together**
-  - ⏳ Task: build the eBPF object (`scripts/build-ebpf.sh` checks the new map symbols), load it by hand as root on the gateway and confirm the verifier accepts it
+  - ✅ Task: build the eBPF object (`scripts/build-ebpf.sh` checks the new map symbols), load it by hand as root on the gateway and confirm the verifier accepts it (the first build was rejected for a remainder by a zero capable divisor in `flow_slot`, fixed; both programs now load, XDP in driver mode)
   - ⏳ Task: ICMP, UDP, SCTP, GRE and ESP generators (`hping3` raw IP for the rare ones), Normal and Flash Crowd examples for each
   - ⏳ Task: per protocol share features, merging the rare ones only if they prove noisy
   - ⏳ Task: add the six flow columns and the protocol shares to the trainers and the capture headers
