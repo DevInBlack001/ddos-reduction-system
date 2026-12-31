@@ -734,6 +734,16 @@ class FlowStateWireTests(unittest.TestCase):
         self.assertEqual(ipc_receiver.flow_state_fields(unpacked),
                          (0.3, 0.02, 812.0, 0.48, 0.85, 0.12))
 
+    def test_both_addresses_are_read_from_after_the_thirty_numbers(self):
+        import struct
+        import ipaddress
+        dominant = ipaddress.IPv4Address("198.51.100.7").packed
+        victim = ipaddress.IPv4Address("192.0.2.10").packed
+        frame = struct.pack(config.FEATURE_VECTOR_FORMAT, *([0.25] * 30),
+                            b"\0" * 10 + b"\xff\xff" + dominant, b"\0" * 10 + b"\xff\xff" + victim)
+        unpacked = struct.unpack(config.FEATURE_VECTOR_FORMAT, frame)
+        self.assertEqual(ipc_receiver.window_addresses(unpacked), ("198.51.100.7", "192.0.2.10"))
+
     def test_out_of_range_shares_are_held_to_zero_and_one(self):
         unpacked = [0.0] * 24 + [1.5, -0.2, -3.0, 2.0, -1.0, 9.0]
         self.assertEqual(ipc_receiver.flow_state_fields(unpacked),

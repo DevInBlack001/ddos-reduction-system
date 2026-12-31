@@ -497,6 +497,12 @@ def flow_state_fields(unpacked):
             share(unpacked[27]), share(unpacked[28]), share(unpacked[29]))
 
 
+def window_addresses(unpacked):
+    """(dominant source, victim) as text. The two addresses are the last two
+    entries of an unpacked window, after every number."""
+    return decode_ip(unpacked[-2]), decode_ip(unpacked[-1])
+
+
 def window_is_sane(values):
     """True when every numeric field is finite and below a generous bound.
     The timestamp is the largest legitimate value, near 2e9."""
@@ -747,8 +753,7 @@ def run_ipc_receiver():
                 # training CSV by Stage 1; the classifiers do not read them yet.
                 (syn_ratio, teardown_ratio, flow_count, flow_density,
                  flow_persistence, flow_long_lived_share) = flow_state_fields(unpacked)
-                ip_str = decode_ip(unpacked[24])
-                victim_ip_str = decode_ip(unpacked[25])
+                ip_str, victim_ip_str = window_addresses(unpacked)
                 victim_ip_str = enforcement.resolve_victim_ip(victim_ip_str)
 
                 # Calculate delta features
