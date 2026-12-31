@@ -35,6 +35,10 @@ minor bump adds a feature, milestones are numbered separately from tags.
 
 ### Added
 
+- `FIREWALL_SELECTION` in `scripts/benchmark_live.sh` (`all`, `auto` or backend names). The run
+  enforces through the chosen backends and restores the gateway's own choice afterwards.
+- The benchmark's phase snapshots read the nftables drop counters and the driver's XDP drop count
+  as well as iptables, so the firewall drop figures cover the backends in use today.
 - `scripts/replay_pcap_phases.sh` replays the phases of a recorded benchmark run into the
   gateway and compares the verdicts with the recorded run, with `scripts/pcap_slice.py` and
   `scripts/replay_compare.py` as its helpers. A phase fails on an unexpected or missing block,

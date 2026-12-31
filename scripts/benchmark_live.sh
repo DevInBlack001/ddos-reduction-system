@@ -121,6 +121,7 @@ PATH_SHIFT_APPLIED=0
 : "${CALIBRATE_ACCEPT_FLAGGED:=0}"
 : "${CALIBRATE_MAX_APPLIES:=3}"
 : "${CALIBRATE_FIXED_FLAGS:=}"
+: "${FIREWALL_SELECTION:=}"
 FLOORS_LINE_RE='^--rate-sigma-floor [0-9]+(\.[0-9]+)?( --entropy-sigma-floor [0-9]+(\.[0-9]+)?)?( --rate-sigma-floor-ratio [0-9]+(\.[0-9]+)?)?( --entropy-sigma-ceiling [0-9]+(\.[0-9]+)?)?$'
 : "${NORMAL_SOURCE_FILE:=}"
 : "${FLASHCROWD_SOURCE_FILE:=}"
@@ -204,6 +205,8 @@ validate_config() {
     if [ "$CALIBRATE" = fixed ] && ! [[ "$CALIBRATE_FIXED_FLAGS" =~ $FLOORS_LINE_RE ]]; then
         config_error "CALIBRATE=fixed needs CALIBRATE_FIXED_FLAGS in the form '--rate-sigma-floor N [--entropy-sigma-floor N] [--rate-sigma-floor-ratio N] [--entropy-sigma-ceiling N]'"
     fi
+    [ -z "$FIREWALL_SELECTION" ] || check_value FIREWALL_SELECTION "$FIREWALL_SELECTION" '^[A-Za-z0-9,+-]{1,80}$'
+    [ "$FIREWALL_SELECTION" != "ask" ] || config_error "FIREWALL_SELECTION ask needs a terminal, use auto, all or backend names"
     for name in CALIBRATE_WINDOWS CALIBRATE_TIMEOUT_MINS; do
         check_value "$name" "${!name}" '^[0-9]{1,6}$'
     done
@@ -805,6 +808,8 @@ stop_client_probe() {
 # benchmark_mode_switch.sh; every timestamp it records comes from the
 # gateway's own clock. ---
 SWITCHED=0
+FIREWALL_SWITCHED=0
+FIREWALL_IN_USE=""
 ORIGINAL_MODE=""
 
 # The helper, the sampler, and their output files live in a directory only
@@ -887,6 +892,11 @@ cleanup() {
         stop_system_sampling >/dev/null 2>&1
         stop_pcap "" >/dev/null 2>&1
         do_rollback "$SESSION_DIR/rollback_emergency"
+        FIREWALL_SWITCHED=0
+    fi
+    if [ "$FIREWALL_SWITCHED" -eq 1 ]; then
+        log "Restoring the gateway's firewall choice"
+        $GW_SSH "$HELPER_REMOTE firewall-restore $STAGE2_UNIT" >/dev/null 2>&1
     fi
     exit "$rc"
 }
@@ -1274,6 +1284,7 @@ run_session() {
         echo "extra_egress_ifaces=$EXTRA_EGRESS_IFACES"
         echo "egress_iface=$EGRESS_IFACE"
         echo "original_mode=$ORIGINAL_MODE"
+        echo "firewall_backends=$FIREWALL_IN_USE"
         echo "attack_sources=$ATTACK_SOURCES"
         echo "normal_sources=$NORMAL_SOURCES"
         echo "flashcrowd_sources=$FLASHCROWD_SOURCES"
@@ -1385,6 +1396,14 @@ verify_gateway "" "$SESSION_DIR/original_state.txt"
 ORIGINAL_MODE=$(sed -n 's/^check=capture_mode result=info detail=//p' "$SESSION_DIR/original_state.txt")
 [ "$ORIGINAL_MODE" = "unknown" ] && ORIGINAL_MODE=""
 log "Gateway is running the '${ORIGINAL_MODE:-unknown}' backend before the benchmark"
+if [ -n "$FIREWALL_SELECTION" ]; then
+    log "Selecting the firewall backends: $FIREWALL_SELECTION"
+    fw_out=$($GW_SSH "$HELPER_REMOTE firewall-select $STAGE2_UNIT '$FIREWALL_SELECTION'") \
+        || { log "ERROR: the firewall backends could not be selected"; exit 1; }
+    FIREWALL_SWITCHED=1
+    FIREWALL_IN_USE=$(printf '%s\n' "$fw_out" | sed -n 's/^firewall_in_use=//p' | tail -1)
+    log "Enforcing through: ${FIREWALL_IN_USE:-unknown}"
+fi
 
 for mode in $CAPTURE_MODES; do
     run=1
@@ -1398,6 +1417,7 @@ for mode in $CAPTURE_MODES; do
 done
 
 do_rollback "$SESSION_DIR/rollback"
+FIREWALL_SWITCHED=0
 
 log "=== Session complete. Results in $SESSION_DIR ==="
 log "Running analysis..."

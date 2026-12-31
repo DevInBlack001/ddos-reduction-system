@@ -900,7 +900,7 @@ def phase_table(rep):
         return section("Results by phase", "", empty())
     head = ["Phase"]
     for m in modes:
-        head += [f"{label_of(m)} verdicts", "blocks", "first block"]
+        head += [f"{label_of(m)} verdicts", "new blocks", "first block", "dropped /s"]
     rows = []
     for n in phases:
         row = [esc(n)]
@@ -908,10 +908,22 @@ def phase_table(rep):
             share = rep.phase_value(m, n, verdict_share)
             blocks = rep.phase_value(m, n, lambda p: p.get("blocks"))
             fb = rep.phase_value(m, n, lambda p: p.get("first_block_secs"))
-            row += [fmt(share, ".1f", "%"), fmt(blocks, ".0f"), fmt(fb, ".1f", "s")]
+            dropped = rep.phase_value(m, n, lambda p: p.get("firewall_drop_pps"))
+            attack = rep.phase_value(m, n, lambda p: 1.0 if p.get("is_attack") else 0.0)
+            if fb is not None:
+                first = fmt(fb, ".1f", "s")
+            elif attack:
+                first = "not timed" if blocks else "no block"
+            else:
+                first = "none needed" if not blocks else "not timed"
+            row += [fmt(share, ".1f", "%"), fmt(blocks, ".0f"), first, fmt(dropped, ",.0f")]
         rows.append(row)
-    return section("Results by phase", "Share of the phase's windows given a DDoS verdict, the blocks placed and the "
-                   "time to the first block. A benign phase should read close to 0%, an attack phase close to 100%.",
+    return section("Results by phase", "Share of the phase's windows given a DDoS verdict, the blocks placed during the "
+                   "phase, the time to the first block and the packets per second the firewall dropped. A benign phase "
+                   "should read close to 0%, an attack phase close to 100%. A block lasts an hour, so later attack phases "
+                   "place fewer new blocks, and the time to the first block is only measured on the first phase "
+                   "after a quiet period (\"not timed\" elsewhere, \"no block\" when the phase placed none). The "
+                   "dropped column counts packets the firewall and XDP threw away, including sources blocked earlier.",
                    table(head, rows, right=tuple(range(1, len(head)))))
 
 

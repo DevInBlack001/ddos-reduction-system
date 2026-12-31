@@ -23,6 +23,8 @@
 #   benchmark_mode_switch.sh unprotect <stage1-unit> <stage2-unit> <blocklist-set> <ratelimit-set> <out-file>
 #   benchmark_mode_switch.sh verify-unprotected <stage1-unit> <stage2-unit> <ingress-iface> <blocklist-set> <ratelimit-set>
 #   benchmark_mode_switch.sh snapshot
+#   benchmark_mode_switch.sh firewall-select <stage2-unit> <selection>
+#   benchmark_mode_switch.sh firewall-restore <stage2-unit>
 #   benchmark_mode_switch.sh reset-enforcement <stage2-unit> <blocklist-set> <ratelimit-set>
 #   benchmark_mode_switch.sh apply-floors <flags> <stage1-unit> <out-file> <mode>
 set -uo pipefail
@@ -93,6 +95,54 @@ flush_enforcement() {
     return 0
 }
 diff_secs() { awk -v a="$1" -v b="$2" 'BEGIN { printf "%.3f", b - a }'; }
+
+# The gateway's firewall choice (firewall_config.json) is saved before a benchmark
+# changes it and put back at the end. The files sit beside the config.
+FW_CONFIG="${FIREWALL_CONFIG_PATH:-${FLOD_STATE_DIR:-/var/lib/flod}/firewall_config.json}"
+FW_BACKUP="${FW_CONFIG}.flod-benchmark-backup"
+FW_ABSENT="${FW_CONFIG}.flod-benchmark-absent"
+FW_SEL_RE='^[A-Za-z0-9,+-]{1,80}$'
+
+# restore_firewall_selection: put the saved firewall choice back. Silent when
+# nothing was saved.
+restore_firewall_selection() {
+    if [ -f "$FW_BACKUP" ]; then
+        cp -p "$FW_BACKUP" "${FW_CONFIG}.restore" && mv "${FW_CONFIG}.restore" "$FW_CONFIG" && rm -f "$FW_BACKUP"
+    elif [ -e "$FW_ABSENT" ]; then
+        rm -f "$FW_CONFIG" "$FW_ABSENT"
+    fi
+}
+
+# firewall-select <stage2-unit> <selection>: save the current choice, select the
+# given backends (auto, all or names such as nftables,xdp) and restart Stage 2 so
+# it enforces through them. Prints the backends in use.
+cmd_firewall_select() {
+    local unit2="$1" sel="$2" t0
+    require unit "$unit2" "$UNIT_RE"
+    require firewall-selection "$sel" "$FW_SEL_RE"
+    [ "$sel" != "ask" ] || die "firewall-selection ask needs a terminal"
+    fw_cli_ready || die "firewall_cli.py is not installed"
+    if [ ! -e "$FW_BACKUP" ] && [ ! -e "$FW_ABSENT" ]; then
+        if [ -f "$FW_CONFIG" ]; then cp -p "$FW_CONFIG" "$FW_BACKUP"; else : > "$FW_ABSENT"; fi
+    fi
+    "$FW_PY" "$FW_CLI" select "$sel" >/dev/null || die "could not select the firewall backends: $sel"
+    flush_enforcement "" ""
+    t0=$(now)
+    systemctl restart "$unit2"
+    wait_for_line "$unit2" "$t0" "IPC socket listening" >/dev/null || true
+    echo "firewall_in_use=$("$FW_PY" "$FW_CLI" status 2>/dev/null | sed -n 's/^in use: //p')"
+}
+
+# firewall-restore <stage2-unit>: put the saved choice back and restart Stage 2.
+cmd_firewall_restore() {
+    local unit2="$1" t0
+    require unit "$unit2" "$UNIT_RE"
+    restore_firewall_selection
+    flush_enforcement "" ""
+    t0=$(now)
+    systemctl restart "$unit2"
+    wait_for_line "$unit2" "$t0" "IPC socket listening" >/dev/null || true
+}
 
 # first_line_time <unit> <since-epoch> <regex>: epoch time of the first
 # journal line at or after <since-epoch> matching the regex, empty if none.
@@ -268,6 +318,7 @@ cmd_rollback() {
     check_tuning_path
     : > "$out"
     echo "action=rollback" >> "$out"
+    restore_firewall_selection
     reset_enforcement "$unit2" "$blocklist" "$ratelimit"
     t_issue=$(now)
     systemctl stop "$unit"
@@ -337,8 +388,11 @@ cmd_verify() {
 }
 
 # snapshot: the current UTC time with microseconds on the first line, then one
-# tab separated line per iptables rule that matches a ddos_ ipset:
-# chain, set, target, packets, bytes. Read only, run at each phase boundary.
+# tab separated line per counter that drops packets: chain, set, target,
+# packets, bytes. The counters come from iptables rules that match a ddos_
+# ipset, from the DROP rules of the nftables table inet flod, and from the
+# driver's XDP drop count of each interface. Read only, run at each phase
+# boundary.
 cmd_snapshot() {
     date -u +"%Y-%m-%d %H:%M:%S.%6N"
     for chain in INPUT FORWARD; do
@@ -348,6 +402,24 @@ cmd_snapshot() {
                 printf "%s\t%s\t%s\t%s\t%s\n", c, substr($0, RSTART, RLENGTH), $3, $1, $2
             }'
     done
+    nft list table inet flod 2>/dev/null | awk '
+        /^[ \t]*chain / { chain = $2 }
+        /counter packets [0-9]+ bytes [0-9]+ drop/ {
+            set = ""
+            if ($0 ~ /@blocklist6?[ \t]/) set = "ddos_blocklist"
+            else if ($0 ~ /@ratelimit6?[ \t]/) set = "ddos_ratelimit"
+            if (set == "") next
+            for (i = 1; i <= NF; i++) if ($i == "packets") { p = $(i + 1); b = $(i + 3) }
+            printf "%s\t%s\tDROP\t%s\t%s\n", chain, set, p, b
+        }'
+    for dir in /sys/class/net/*; do
+        local iface drops
+        iface="$(basename "$dir")"
+        [[ "$iface" =~ $IFACE_RE ]] || continue
+        drops="$(ethtool -S "$iface" 2>/dev/null | awk '$1 == "rx_xdp_drops:" { print $2; exit }')"
+        if [ -n "$drops" ]; then printf 'xdp\txdp_%s\tDROP\t%s\t0\n' "$iface" "$drops"; fi
+    done
+    return 0
 }
 
 # unprotect: puts the gateway into the unprotected control state. Stage 2 and
@@ -414,6 +486,8 @@ cmd_verify_unprotected() {
 
 case "${1:-}" in
     snapshot) cmd_snapshot ;;
+    firewall-select) shift; cmd_firewall_select "${1:?stage2 unit}" "${2:?selection}" ;;
+    firewall-restore) shift; cmd_firewall_restore "${1:?stage2 unit}" ;;
     apply-floors) shift; cmd_apply_floors "${1:?flags}" "${2:?stage1 unit}" "${3:?out file}" "${4:-}" ;;
     reset-enforcement)
         shift
