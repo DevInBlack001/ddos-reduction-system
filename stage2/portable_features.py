@@ -17,6 +17,15 @@ PORTABLE_COLS = [
     "rate_ratio",
     "entropy_z",
 ]
+# V16: protocol shares and flow state values, taken straight from the capture.
+# A trainer adds them to the feature list when the CSV has all of them, so a
+# pre-V16 capture still trains the earlier set.
+PROTOCOL_COLS = ["proto_tcp", "proto_udp", "proto_icmp", "proto_sctp", "proto_gre", "proto_esp"]
+FLOW_COLS = [
+    "syn_ratio", "teardown_ratio", "flow_count", "flow_density",
+    "flow_persistence", "flow_long_lived_share",
+]
+V16_COLS = PROTOCOL_COLS + FLOW_COLS
 DERIVED_COLS = {"delta_rate", "delta_entropy", "dominant_rate", "rate_z", "rate_ratio", "entropy_z"}
 BASE_RAW_COLS = {"ewma_rate", "mean_r", "sigma_r", "mean_h", "sigma_h"}
 # Floor on sigma_r as a share of mean_r. A starting point, not a proven value.
@@ -94,3 +103,16 @@ def add_portable_features(df, floor_fraction, rate_floor_pps=DEFAULT_RATE_FLOOR_
     df["rate_ratio"] = df["ewma_rate"] / mean_r_eff
     df["entropy_z"] = (df["entropy"] - df["mean_h"]) / df["sigma_h"]
     return df, int(unsafe.sum())
+
+
+def with_v16_columns(feature_cols, columns):
+    """feature_cols plus the V16 columns when the CSV has all of them, the same
+    list when it has none. A CSV with only some of them is refused, since
+    training on part of the set would silently change what a model reads."""
+    present = [c for c in V16_COLS if c in columns]
+    if not present:
+        return list(feature_cols)
+    if len(present) != len(V16_COLS):
+        missing = [c for c in V16_COLS if c not in columns]
+        raise ValueError("the CSV has some of the V16 columns but is missing: " + ", ".join(missing))
+    return list(feature_cols) + [c for c in V16_COLS if c not in feature_cols]

@@ -231,7 +231,7 @@ fn ensure_target<'a>(
 pub const TRAIN_CSV_HEADER: &str = "entropy,ewma_rate,mean_h,mean_r,sigma_h,sigma_r,\
 proto_ratio,dominant_ip_ratio,source_port_entropy,ttl_variance,fingerprint_diversity,\
 timestamp,syn_ratio,teardown_ratio,flow_count,flow_density,flow_persistence,\
-flow_long_lived_share,label";
+flow_long_lived_share,proto_tcp,proto_udp,proto_icmp,proto_sctp,proto_gre,proto_esp,label";
 
 /// Whether an existing training file starts with this sensor's header.
 fn csv_header_matches(path: &str) -> bool {
@@ -1224,7 +1224,7 @@ pub fn run_analysis_thread(cfg: AnalysisConfig, mut source: PacketSource) {
                 let _ = writeln!(
                     f,
                     "{:.6},{:.6},{:.6},{:.6},{:.6},{:.6},{:.6},{:.6},{:.6},{:.6},{:.6},{:.3},\
-                     {:.6},{:.6},{:.3},{:.6},{:.6},{:.6},{}",
+                     {:.6},{:.6},{:.3},{:.6},{:.6},{:.6},{:.6},{:.6},{:.6},{:.6},{:.6},{:.6},{}",
                     h, r,
                     target_state.welford_entropy.mean, target_state.welford_rate.mean,
                     sigma_h, sigma_r,
@@ -1234,6 +1234,7 @@ pub fn run_analysis_thread(cfg: AnalysisConfig, mut source: PacketSource) {
                     syn_ratio, teardown_ratio, flow_window.flow_count,
                     flow_window.flow_density, flow_window.persistence,
                     flow_window.long_lived_share,
+                    proto_tcp, proto_udp, proto_icmp, proto_sctp, proto_gre, proto_esp,
                     current_train_label
                 );
             }
@@ -1325,12 +1326,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_training_header_ends_with_the_label_after_the_flow_state_columns() {
+    fn the_training_header_ends_with_the_label_after_the_flow_and_protocol_columns() {
         let cols: Vec<&str> = TRAIN_CSV_HEADER.split(',').collect();
-        assert_eq!(cols.len(), 19);
+        assert_eq!(cols.len(), 25);
         assert_eq!(cols[12], "syn_ratio");
         assert_eq!(cols[17], "flow_long_lived_share");
-        assert_eq!(cols[18], "label");
+        assert_eq!(cols[18], "proto_tcp");
+        assert_eq!(cols[23], "proto_esp");
+        assert_eq!(cols[24], "label");
     }
 
     #[test]

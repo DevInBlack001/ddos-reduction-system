@@ -25,7 +25,8 @@ import pandas as pd
 import numpy as np
 from sklearn.ensemble import IsolationForest
 from portable_features import (PORTABLE_COLS, add_portable_features, feature_set_from_env,
-                               rate_z_floor_fraction_from_env, rate_floor_pps_from_env, required_raw_cols)
+                               rate_z_floor_fraction_from_env, rate_floor_pps_from_env, required_raw_cols,
+                               with_v16_columns)
 import csv_trust
 import hyperparam_cache
 import model_registry
@@ -175,6 +176,7 @@ def held_out_rates(df, folds, contamination):
 
 
 def main():
+    global FEATURE_COLS
     sys.stdout.reconfigure(line_buffering=True)
     print("=== FLOD System: Stage 2 Isolation Forest Training (V7) ===")
     print(f"[+] FLOD_FEATURE_SET={FEATURE_SET} ({len(FEATURE_COLS)} features: {', '.join(FEATURE_COLS)})")
@@ -204,6 +206,18 @@ def main():
     df = pd.read_csv(csv_file)
     print(f"[+] Loaded {len(df)} raw rows.")
     csv_rows = int(len(df))
+
+
+    try:
+
+        FEATURE_COLS = with_v16_columns(FEATURE_COLS, df.columns)
+
+    except ValueError as exc:
+
+        print(f"[-] Error: '{csv_file}': {exc}")
+
+        sys.exit(1)
+
 
     required = required_raw_cols(FEATURE_COLS) + [LABEL_COL, "timestamp"]
     missing_cols = [c for c in required if c not in df.columns]

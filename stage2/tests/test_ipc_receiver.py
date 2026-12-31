@@ -750,5 +750,26 @@ class FlowStateWireTests(unittest.TestCase):
         self.assertEqual(ipc_receiver.DDOS_CAPTURE_CSV_HEADER[-1], "label")
 
 
+class ModelInputFrameTests(unittest.TestCase):
+    VALUES = {"a": 1.0, "b": 2.0, "c": 3.0}
+
+    class Fitted:
+        feature_names_in_ = ["c", "a"]
+
+    def test_a_model_gets_the_columns_it_was_trained_on_in_its_order(self):
+        frame = ipc_receiver.model_input_frame(self.Fitted(), self.VALUES, ["a", "b"])
+        self.assertEqual(list(frame.columns), ["c", "a"])
+        self.assertEqual(frame.iloc[0].tolist(), [3.0, 1.0])
+
+    def test_a_model_without_recorded_columns_gets_the_defaults(self):
+        frame = ipc_receiver.model_input_frame(object(), self.VALUES, ["a", "b"])
+        self.assertEqual(list(frame.columns), ["a", "b"])
+
+    def test_a_model_needing_an_unavailable_column_gets_no_frame(self):
+        class Wants:
+            feature_names_in_ = ["a", "z"]
+        self.assertIsNone(ipc_receiver.model_input_frame(Wants(), self.VALUES, ["a"]))
+
+
 if __name__ == "__main__":
     unittest.main()

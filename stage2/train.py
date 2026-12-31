@@ -16,7 +16,8 @@ from sklearn.ensemble import RandomForestClassifier
 from sklearn.metrics import classification_report, confusion_matrix
 from sklearn.utils import resample
 from portable_features import (PORTABLE_COLS, add_portable_features, feature_set_from_env,
-                               rate_z_floor_fraction_from_env, rate_floor_pps_from_env, required_raw_cols)
+                               rate_z_floor_fraction_from_env, rate_floor_pps_from_env, required_raw_cols,
+                               with_v16_columns)
 from permutation_check import session_holdout_permutation_check
 import csv_trust
 import hyperparam_cache
@@ -166,6 +167,7 @@ def pick_depth(candidates, accuracy_tolerance, share_tolerance):
 
 
 def main():
+    global FEATURE_COLS
     sys.stdout.reconfigure(line_buffering=True)
     print("=== DDoS Reduction Project: Stage 2 Training ===")
     print(f"[+] FLOD_FEATURE_SET={FEATURE_SET} ({len(FEATURE_COLS)} features: {', '.join(FEATURE_COLS)})")
@@ -197,6 +199,18 @@ def main():
     df = pd.read_csv(csv_file)
     print(f"[+] Loaded {len(df)} raw rows.")
     csv_rows = int(len(df))
+
+
+    try:
+
+        FEATURE_COLS = with_v16_columns(FEATURE_COLS, df.columns)
+
+    except ValueError as exc:
+
+        print(f"[-] Error: '{csv_file}': {exc}")
+
+        sys.exit(1)
+
 
     required = required_raw_cols(FEATURE_COLS) + [LABEL_COL, "timestamp"]
     missing_cols = [c for c in required if c not in df.columns]

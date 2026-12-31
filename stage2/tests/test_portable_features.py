@@ -125,5 +125,26 @@ class TrainingScriptTests(unittest.TestCase):
             sys.modules.pop(name, None)
 
 
+class V16ColumnTests(unittest.TestCase):
+    BASE = ["proto_ratio", "rate_z"]
+
+    def test_a_csv_with_every_v16_column_adds_them_after_the_base_set(self):
+        cols = self.BASE + ["timestamp", "label"] + pf.V16_COLS
+        self.assertEqual(pf.with_v16_columns(self.BASE, cols), self.BASE + pf.V16_COLS)
+
+    def test_a_csv_without_v16_columns_keeps_the_base_set(self):
+        self.assertEqual(pf.with_v16_columns(self.BASE, ["proto_ratio", "label"]), self.BASE)
+
+    def test_a_csv_with_only_some_v16_columns_is_refused(self):
+        with self.assertRaises(ValueError) as ctx:
+            pf.with_v16_columns(self.BASE, ["syn_ratio", "proto_tcp"])
+        self.assertIn("proto_esp", str(ctx.exception))
+
+    def test_the_base_list_is_not_changed_in_place(self):
+        base = list(self.BASE)
+        pf.with_v16_columns(base, pf.V16_COLS)
+        self.assertEqual(base, self.BASE)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -243,6 +243,18 @@ def _load_victim_flow_rates(victim_ip, now=None):
     return per_source_rate
 
 
+def model_input_frame(model, values, default_cols):
+    """One row DataFrame for model, with the columns the model was trained on
+    (feature_names_in_), so a model from before V16 keeps reading its own
+    columns while a V16 model also gets the protocol and flow values. Returns
+    None when a column the model needs is missing from values."""
+    import pandas as pd
+    cols = list(getattr(model, "feature_names_in_", default_cols))
+    if any(c not in values for c in cols):
+        return None
+    return pd.DataFrame([[values[c] for c in cols]], columns=cols)
+
+
 def _base_feature_row(feature_values):
     """The 13 base columns shared by every capture format, training_data.csv's
     own column order. label is always blank: nothing at capture time
@@ -763,48 +775,60 @@ def run_ipc_receiver():
 
                 pred_class = 0
                 features_df = None
+                rf_df = None
+                if_df = None
                 inference_secs = 0.0
                 inference_started = time.perf_counter()
                 if clf or if_clf:
-                    import pandas as pd
+                    window_values = {
+                        "entropy": entropy, "ewma_rate": ewma_rate, "mean_h": mean_h,
+                        "mean_r": mean_r, "sigma_h": sigma_h, "sigma_r": sigma_r,
+                        "proto_ratio": proto_ratio, "dominant_ip_ratio": dominant_ip_ratio,
+                        "delta_rate": delta_rate, "delta_entropy": delta_entropy,
+                        "dominant_rate": dominant_rate,
+                        "source_port_entropy": source_port_entropy,
+                        "ttl_variance": ttl_variance,
+                        "fingerprint_diversity": fingerprint_diversity,
+                        "proto_tcp": proto_tcp, "proto_udp": proto_udp,
+                        "proto_icmp": proto_icmp, "proto_sctp": proto_sctp,
+                        "proto_gre": proto_gre, "proto_esp": proto_esp,
+                        "syn_ratio": syn_ratio, "teardown_ratio": teardown_ratio,
+                        "flow_count": flow_count, "flow_density": flow_density,
+                        "flow_persistence": flow_persistence,
+                        "flow_long_lived_share": flow_long_lived_share,
+                    }
                     if config.FEATURE_SET == "portable":
                         # Matches portable_features.add_portable_features
-                        # exactly (train.py/train_isolation_forest.py build
-                        # the same three columns the same way). A live
-                        # window's sigma_r/sigma_h/mean_r are already
-                        # clamped positive by Stage 1 post warm-up, but
-                        # this is defensive the same way is_warmup's own
-                        # skip is: a bad divisor here must skip
+                        # exactly. A bad divisor here must skip
                         # classification for this window, not crash the
                         # receiver loop.
                         derived = portable_values(
                             ewma_rate, mean_r, sigma_r, entropy, mean_h, sigma_h,
                             PORTABLE_RATE_Z_FLOOR_FRACTION, PORTABLE_RATE_FLOOR_PPS)
                         if derived is not None:
-                            features_df = pd.DataFrame([[
-                                proto_ratio, dominant_ip_ratio, source_port_entropy,
-                                ttl_variance, fingerprint_diversity, *derived,
-                            ]], columns=PORTABLE_COLS)
+                            window_values["rate_z"], window_values["rate_ratio"], window_values["entropy_z"] = derived
+                            default_cols = PORTABLE_COLS
+                        else:
+                            default_cols = None
                     else:
-                        features_df = pd.DataFrame([[
-                            entropy, ewma_rate, mean_h, mean_r, sigma_h, sigma_r,
-                            proto_ratio, dominant_ip_ratio, delta_rate, delta_entropy,
-                            dominant_rate, source_port_entropy, ttl_variance,
-                            fingerprint_diversity
-                        ]], columns=[
+                        default_cols = [
                             "entropy", "ewma_rate", "mean_h", "mean_r", "sigma_h", "sigma_r",
                             "proto_ratio", "dominant_ip_ratio", "delta_rate", "delta_entropy",
                             "dominant_rate", "source_port_entropy", "ttl_variance",
                             "fingerprint_diversity"
-                        ])
+                        ]
+                    if default_cols is not None:
+                        rf_df = model_input_frame(clf, window_values, default_cols) if clf else None
+                        if_df = model_input_frame(if_clf, window_values, default_cols) if if_clf else None
+                        features_df = rf_df if rf_df is not None else if_df
                 # The RandomForest does not run on a warm-up window, or a
                 # window whose portable features couldn't be built: see the
                 # is_warmup unpack comment above for why mean/sigma derived
                 # inputs can't be trusted by a model trained entirely on
                 # converged-baseline data. pred_class stays its default
                 # (0, Normal) as this model's own opinion.
-                if not is_warmup and clf and features_df is not None:
-                    pred_class = int(clf.predict(features_df)[0])
+                if not is_warmup and clf and rf_df is not None:
+                    pred_class = int(clf.predict(rf_df)[0])
                 inference_secs += time.perf_counter() - inference_started
 
                 if _should_capture_pretraining_row(clf, is_warmup):
@@ -851,18 +875,18 @@ def run_ipc_receiver():
                 # auditable, operator tunable rule rather than an action
                 # baked into a classifier: see docs/detection.md.
                 is_anomalous = False
-                if not is_warmup and if_clf and pred_class in (0, 1) and features_df is not None:
+                if not is_warmup and if_clf and pred_class in (0, 1) and if_df is not None:
                     # -1 = outlier, 1 = inlier, IsolationForest's own convention.
                     if_started = time.perf_counter()
-                    is_anomalous = int(if_clf.predict(features_df)[0]) == -1
+                    is_anomalous = int(if_clf.predict(if_df)[0]) == -1
                     inference_secs += time.perf_counter() - if_started
                     if is_anomalous:
                         pred_name = "Anomalous"
-                        if_score = if_clf.decision_function(features_df)[0]
+                        if_score = if_clf.decision_function(if_df)[0]
                         logging.debug(
                             f"[V7] Anomalous flagged for victim={victim_ip_str}: "
                             f"score={if_score:+.4f} "
-                            f"features={features_df.iloc[0].to_dict()}"
+                            f"features={if_df.iloc[0].to_dict()}"
                         )
                         _write_anomalous_row(
                             victim_ip_str, if_score, rf_verdict_name,
