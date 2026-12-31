@@ -521,7 +521,8 @@ def network_metrics(samples, start_ts, end_ts):
         metrics["ingress_mbps"] = rx_bytes[0] * 8 / rx_bytes[1] / 1e6
     dropped = cumulative_delta(samples, start_ts, end_ts, "ingress_rx_dropped")
     if dropped:
-        metrics["nic_rx_dropped"] = dropped[0]
+        deliberate = cumulative_delta(samples, start_ts, end_ts, "ingress_xdp_drops")
+        metrics["nic_rx_dropped"] = max(0.0, dropped[0] - (deliberate[0] if deliberate else 0.0))
     errors = cumulative_delta(samples, start_ts, end_ts, "ingress_rx_errors")
     if errors:
         metrics["nic_rx_errors"] = errors[0]

@@ -31,6 +31,7 @@ done
 for extra in $EXTRA_EGRESS; do
     printf ',%s_tx_packets,%s_tx_bytes,%s_tx_dropped' "$extra" "$extra" "$extra" >> "$OUT"
 done
+printf ',ingress_xdp_drops' >> "$OUT"
 echo >> "$OUT"
 
 # CPU time is recorded as cumulative jiffies (utime+stime from
@@ -84,6 +85,15 @@ sys_cpu() {
 }
 sys_ctxt() { awk '/^ctxt / { print $2 }' /proc/stat; }
 
+# Packets the XDP program dropped on purpose (blocked sources), as the driver
+# counts them. Empty when the driver does not report it.
+xdp_drops() {
+    local iface="$1"
+    [ -n "$iface" ] || return 0
+    command -v ethtool >/dev/null 2>&1 || return 0
+    ethtool -S "$iface" 2>/dev/null | awk '$1 == "rx_xdp_drops:" { print $2; exit }'
+}
+
 iface_stat() {
     local iface="$1" name="$2"
     if [ -n "$iface" ] && [ -r "/sys/class/net/$iface/statistics/$name" ]; then
@@ -115,6 +125,7 @@ while true; do
                 "$(iface_stat "$extra" tx_packets)" "$(iface_stat "$extra" tx_bytes)" \
                 "$(iface_stat "$extra" tx_dropped)"
         done
+        printf ',%s' "$(xdp_drops "$INGRESS_IFACE")"
     )
     echo "$line" >> "$OUT"
     sleep "$INTERVAL"

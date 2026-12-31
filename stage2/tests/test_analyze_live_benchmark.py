@@ -709,3 +709,33 @@ class InterfaceReadingsTests(unittest.TestCase):
         events = self.events("Interface readings: eth0 ingress 0.0 pps | eth1 ingress 0.0 pps")
         result = bench.interface_reading_metrics(events)
         self.assertIsNone(result["interfaces"]["eth0"]["share_pct"])
+
+
+class NicDropTests(unittest.TestCase):
+    HEAD = "timestamp,ingress_rx_packets,ingress_rx_bytes,ingress_rx_dropped,ingress_rx_errors"
+
+    def samples(self, rows, extra_head="", extra_cols=()):
+        out = []
+        for i, (packets, dropped, xdp) in enumerate(rows):
+            row = {"timestamp": f"2026-12-31 08:00:{i * 10:02d}", "ingress_rx_packets": str(packets),
+                   "ingress_rx_bytes": str(packets * 100), "ingress_rx_dropped": str(dropped),
+                   "ingress_rx_errors": "0"}
+            if xdp is not None:
+                row["ingress_xdp_drops"] = str(xdp)
+            out.append(row)
+        return out
+
+    def test_drops_made_by_the_xdp_program_are_not_counted_as_card_drops(self):
+        samples = self.samples([(0, 0, 0), (1000, 600, 600), (2000, 1200, 1200)])
+        metrics = bench.network_metrics(samples, "2026-12-31 08:00:00", "2026-12-31 08:00:21")
+        self.assertEqual(metrics["nic_rx_dropped"], 0.0)
+
+    def test_drops_beyond_the_xdp_program_count_are_still_reported(self):
+        samples = self.samples([(0, 0, 0), (1000, 700, 600), (2000, 1500, 1200)])
+        metrics = bench.network_metrics(samples, "2026-12-31 08:00:00", "2026-12-31 08:00:21")
+        self.assertEqual(metrics["nic_rx_dropped"], 300.0)
+
+    def test_a_file_without_the_xdp_column_keeps_every_drop(self):
+        samples = self.samples([(0, 0, None), (1000, 40, None), (2000, 80, None)])
+        metrics = bench.network_metrics(samples, "2026-12-31 08:00:00", "2026-12-31 08:00:21")
+        self.assertEqual(metrics["nic_rx_dropped"], 80.0)
