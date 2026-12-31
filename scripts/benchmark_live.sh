@@ -569,7 +569,7 @@ stop_pcap() {
     [ -n "$PCAP_REMOTE_DIR" ] || return 0
     local dir="${1:-}" d="$PCAP_REMOTE_DIR" name ts s e next_ts mode_name capmode
     PCAP_REMOTE_DIR=""
-    $GW_SSH "for f in '$d'/*.pid; do p=\$(cat \"\$f\" 2>/dev/null); case \"\$(cat /proc/\$p/comm 2>/dev/null)\" in tcpdump|sh) kill -TERM \"\$p\" 2>/dev/null;; esac; done; sleep 3; find '$d' -maxdepth 1 -type f \\( -name '*.pcap' -o -name '*.pcap[0-9]*' \\) -exec gzip -f {} +; rm -f '$d'/*.pid; true" >/dev/null 2>&1
+    $GW_SSH "for f in '$d'/*.pid; do p=\$(cat \"\$f\" 2>/dev/null); case \"\$(cat /proc/\$p/comm 2>/dev/null)\" in tcpdump|sh) kill -TERM \"\$p\" 2>/dev/null;; esac; done; sleep 3; find '$d' -maxdepth 1 -type f -regex '.*\\.pcap[0-9]*' -exec gzip -f {} +; rm -f '$d'/*.pid; true" >/dev/null 2>&1
     [ -n "$dir" ] || return 0
     mkdir -p "$dir/pcap" 2>/dev/null || return 0
     capmode=$(basename "$d"); capmode="${capmode#pcap_}"; capmode="${capmode%_run*}"
@@ -1405,5 +1405,10 @@ python3 "$(dirname "$0")/analyze_live_benchmark.py" "$SESSION_DIR" | tee "$SESSI
 log "Running the victim and client metrics analysis..."
 python3 "$(dirname "$0")/analyze_victim_metrics.py" "$SESSION_DIR" | tee "$SESSION_DIR/victim_report.txt"
 log "Writing the PDF report..."
-"${BENCHMARK_REPORT_PYTHON:-python3}" "$(dirname "$0")/make_benchmark_report.py" "$SESSION_DIR" \
+REPORT_PY="${BENCHMARK_REPORT_PYTHON:-}"
+if [ -z "$REPORT_PY" ]; then
+    REPORT_PY=python3
+    [ -x "$(dirname "$0")/../stage2/venv/bin/python" ] && REPORT_PY="$(dirname "$0")/../stage2/venv/bin/python"
+fi
+"$REPORT_PY" "$(dirname "$0")/make_benchmark_report.py" "$SESSION_DIR" \
     || log "WARNING: the PDF report was not written (the benchmark itself finished)"
