@@ -262,8 +262,10 @@ Work that closes the open gaps before V16 and V17.
 - 🔄 **Step: final benchmark**
   - 🔄 Task: full phase set on both backends
   - ✅ Task: pcap recording of the ingress interfaces with a phase manifest, rotated, compressed and capped in size (`RECORD_PCAP`, checked on the gateway)
-  - ⏳ Task: replay harness and a pcap data release afterwards, as a regression test for detection
-  - ⏳ Task: the wide surge coverage phase starts 2,400 client loops (25 per address across 96 addresses) on a crowd machine with 2 CPUs and 768 MB and overloads it on both backends, so lighten the generator and rerun those phases
+  - ✅ Task: replay harness (`scripts/replay_pcap_phases.sh`, with a Lab Control entry), built and unit tested
+  - ⏳ Task: first replay trial against the recorded kernel run, then the pcap data release
+  - ✅ Task: the wide surge generator caps its client loops (`MAX_CLIENTS`, default 400) after 2,400 loops overloaded the crowd machine on both backends
+  - ⏳ Task: rerun the wide surge coverage phases on both backends
 - ⏳ **Step: second victim with several interfaces**
   - ⏳ Task: add interfaces and destination addresses to the second victim, with the lab preparation checks
   - ⏳ Task: add those destinations to the traffic sources, then rerun the egress and counts validations

@@ -59,7 +59,9 @@ throughput, with its pass limits written in the script's header, about 70 minute
 backend for two crowd types) and `validate_loss_correlation.sh` (a flood with a shrinking
 libpcap buffer, with the sensor paused for a short time every few seconds so the small
 buffers really drop packets, comparing the corrected rate with the NIC's own counter and checking
-that quarantined windows raise no entropy flag, about 30 minutes). `validate_v15_isolation.sh`
+that quarantined windows raise no entropy flag, about 30 minutes). `replay_pcap_phases.sh` plays the recorded
+packets of a benchmark run back into the gateway and compares the verdicts with the recorded
+run (only the gateway has to run). `validate_v15_isolation.sh`
 takes a `--legit-mix` option (steady, bursty, sparse or nat) for the shape of the
 legitimate traffic. `benchmark_repeat_sessions.sh` repeats the live benchmark with one set
 of floors on both backends, alternating which goes first, and reports the mean, spread and

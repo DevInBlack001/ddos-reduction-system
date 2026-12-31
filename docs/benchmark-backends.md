@@ -371,6 +371,25 @@ of the run the folder is copied into the run directory as `pcap/`, together with
 are stopped, by PID. A recording that cannot start or be copied is logged and never fails
 the benchmark. All values are whole numbers and are checked before anything runs.
 
+### Replaying a recording
+
+`bash scripts/replay_pcap_phases.sh <run folder> [phases]` plays the recorded packets of
+chosen phases back into the gateway and compares the verdicts with the recorded run. It
+cuts each phase out of the recording (`scripts/pcap_slice.py`, by interface and time span),
+finds the lab bridge that feeds each gateway interface from the interface's MAC address,
+and runs `tcpreplay` on that bridge with the recorded timing. Stage 2's DDoS verdict and
+block lines for the span are then judged by `scripts/replay_compare.py`: a phase passes when
+its verdict count is within `REPLAY_TOLERANCE` (default 0.35, floor `REPLAY_FLOOR` of 5) of
+the recorded count and a block happened wherever the recorded run blocked.
+
+Only the gateway has to run. The sensor must use the capture mode of the recording and
+hold a warmed baseline (`REPLAY_WARMUP=1` replays the recorded warm-up phase first, about 18
+minutes). The replay checks detection and enforcement. Latency, probe loss, the limit ladder
+and the client view need live clients and stay with the benchmark. A replayed attack phase
+leaves blocks on the gateway, which `firewall_cli.py flush` clears. The tolerance is a
+starting point, because the sensor learns its own baseline during a replay and the counts
+do not repeat exactly.
+
 ## PDF report
 
 When a session finishes, `benchmark_live.sh` writes `benchmark_report.pdf` into the
@@ -489,8 +508,11 @@ the network card check failed on kernel with 51,694,942 packets. The driver coun
 `rx_xdp_drops` (53.2 million on the gateway) matches that figure: the XDP program drops
 blocked sources on purpose, and the check counted those drops. The sampler now records
 `ingress_xdp_drops` and the analysis subtracts it, so later runs report only drops the
-program did not make. The interface packets seen and probe packets lost checks have no
-figures in this session.
+program did not make. The interface packets seen check had no figure because the parser did
+not read the sensor's newer status lines (libpcap counters with `kernel_received`, a kernel
+line that lists both interfaces). It reads them now, and rerunning the analysis on this
+session gives 99.1% (kernel) and 99.2% (libpcap), both passing. The probe packets lost check
+has no figure because this session had no `LATENCY_PROBE_TARGET`; it is set for later runs.
 
 **TTL crowd.** The three TTL crowd repeats drew DDoS verdicts in 3.1%, 2.4% and 0.2% of
 windows on kernel and 0.5%, 0.8% and 0.0% on libpcap, with no blocks. The 29 Dec run drew

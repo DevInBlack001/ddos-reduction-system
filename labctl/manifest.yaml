@@ -398,6 +398,29 @@ entries:
     command: scripts/validate_loss_correlation.sh
     needs: [gateway, attacker, crowd]
     dangerous: true
+  - id: replay-pcap-phases
+    title: Replay recorded benchmark packets and compare the verdicts
+    description: Play the packets a recorded benchmark run captured on the gateway back into it, phase by phase and with the recorded timing, then compare the DDoS verdicts and blocks with the recorded run. Only the gateway needs to run. Checks detection and enforcement, not latency or client experience.
+    group: validate
+    kind: script
+    command: scripts/replay_pcap_phases.sh
+    needs: [gateway]
+    dangerous: true
+    params:
+      - {name: run_dir, type: path, position: 1, required: true, help: Run folder of a recorded benchmark session (such as kernel_run1)}
+      - {name: phases, type: str, position: 2, default: "normal flash_crowd attacker", help: Phases to replay separated by spaces}
+  - id: pcap-slice
+    title: Cut one interface and time span out of a recording
+    group: validate
+    kind: script
+    command: scripts/pcap_slice.py
+    hidden: true
+  - id: replay-compare
+    title: Compare replayed verdicts with the recorded run
+    group: validate
+    kind: script
+    command: scripts/replay_compare.py
+    hidden: true
   - id: validate-ttl-crowd
     title: Validate that a crowd with varied TTLs is not called a DDoS
     description: On the chosen capture backend, run Normal traffic, add a Flash Crowd whose clients each keep their own TTL, and replay every crowd window through the deployed model. Passes when at most 2 percent of the windows are called DDoS and the crowd really raised the rate (about 25 minutes for two repeats).

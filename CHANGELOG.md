@@ -14,8 +14,24 @@ minor bump adds a feature, milestones are numbered separately from tags.
   sensor (`STALL_MS`, default 900, every `STALL_EVERY` seconds, default 4) during the flood.
   The busy loops (`HOGS`) are off by default, since they produced loss in one run of seven.
 
+### Fixed
+
+- The benchmark analysis reads the sensor's current status lines again: the libpcap line with
+  `kernel_received` and `kernel_dropped`, and the kernel line that names several interfaces.
+  The "interface packets seen" check had no figure before, and the capture counts now cover
+  every ingress interface.
+- The benchmark's network card drop check no longer counts packets the XDP program dropped on
+  purpose. The sampler records `ingress_xdp_drops` from the driver and the analysis subtracts it.
+- `scripts/benchmark_live.sh` writes the PDF report with the Stage 2 environment when it exists,
+  and the packet recording is compressed once.
+- `traffic-gen/scenarios/wide_crowd_surge` caps the number of client loops (`MAX_CLIENTS`,
+  default 400), so a wide address pool cannot overload the crowd host.
+
 ### Added
 
+- `scripts/replay_pcap_phases.sh` replays the phases of a recorded benchmark run into the
+  gateway and compares the verdicts with the recorded run, with `scripts/pcap_slice.py` and
+  `scripts/replay_compare.py` as its helpers. It has a Lab Control entry.
 - Optional packet recording in `scripts/benchmark_live.sh` (`RECORD_PCAP`, default off). It
   records the ingress interfaces on the gateway with rotating, gzipped files under a total
   cap (`MAX_PCAP_MB`, default 1500), writes a phase manifest and copies both into the run
