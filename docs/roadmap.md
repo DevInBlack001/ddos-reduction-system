@@ -364,7 +364,9 @@ Order of work, in five stages that each batch the related items so the lab is pr
 
 - ⏳ **Step: merge into master, validate the merged result**
 - ⏳ **Step: docs, notes files, wiki and artifacts**
-- ⏳ **Step: tag and release**
+- ⏳ **Step: tag and release as 3.0.0** (a major bump: wire format 4 and twelve more CSV columns mean data and models from the 2.x line cannot be used with it)
+  - ⏳ Task: bump `version.json` to 3.0.0, add a `## 3.0.0` changelog section with an upgrade note (retrain, recapture, update Stage 1 and Stage 2 together), release title "v3.0.0: ..."
+  - ⏳ Task: rework the wiki for 3.x after the merge and tag, and tell the owner the 3.0.0 move is made
 
 ## Planned milestones
 
