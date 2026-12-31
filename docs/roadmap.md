@@ -273,9 +273,7 @@ Work that closes the open gaps before V16 and V17.
   - ⏳ Task: trace the flood types below 90% (pulse, concentrated flood, fixed port, fixed source forged flood alone)
   - ✅ Task: the wide surge generator caps its client loops (`MAX_CLIENTS`, default 400) after 2,400 loops overloaded the crowd machine on both backends
   - ⏳ Task: rerun the wide surge coverage phases on both backends
-- ⏳ **Step: second victim with several interfaces**
-  - ⏳ Task: add interfaces and destination addresses to the second victim, with the lab preparation checks
-  - ⏳ Task: add those destinations to the traffic sources, then rerun the egress and counts validations
+- ⏸️ **Step: second victim with several interfaces** (moved to V16, see the stage "Carried over from the closure work")
 
 ### 🔄 Stage: Lab Control reference and benchmark reports
 
@@ -302,6 +300,18 @@ Work that closes the open gaps before V16 and V17.
 Tracks flow state and duration to catch low rate, distributed connection exhaustion that volume only features miss.
 Design: `docs/flow-state-scope.md` on branch `v16`, not merged.
 
+Every gap that is still open after the closure work moves into V16, because the wire format changes anyway (see the stage "Carried over from the closure work").
+
+Order of work:
+
+1. Merge master into `v16` and resolve the conflicts.
+2. Collect the dataset (the new campaigns).
+3. Run the live validation.
+4. Complete every item under V16 in this page, including the carried over gaps.
+5. Merge into master.
+6. Update the docs, the notes files, the wiki and the artifacts.
+7. Tag and release.
+
 ### 🔄 Stage: part one, capture and wire format
 
 - ✅ **Step: design** (`docs/flow-state-scope.md` on the branch)
@@ -317,6 +327,22 @@ Design: `docs/flow-state-scope.md` on branch `v16`, not merged.
 - ⏳ **Step: validation on the gateway**
   - ⏳ Task: `scripts/validate_v16_flow_state.sh` on both backends (four scenarios and a backend agreement check)
   - ⏳ Task: tune the starting thresholds and `FLOW_HIST` occupancy under distributed attacks
+
+### ⏳ Stage: carried over from the closure work
+
+- ⏳ **Step: second victim with several interfaces**
+  - ⏳ Task: add several interfaces and destination addresses to the second victim, created at every boot like the first victim's aliases, with the lab preparation checks
+  - ⏳ Task: add those destinations to the traffic sources (attack and crowd), then rerun the egress and counts validations
+- ⏳ **Step: bursty and sparse legitimate traffic flagged on rate** (above the 5% limit on both backends, see the known gaps), fix and rerun the isolation validation
+- ⏳ **Step: held out error rates above the limits** (Normal called DDoS 4.46% against 2%, DDoS called Normal 2.61% against 2%)
+  - ⏳ Task: find which held out sessions cause the misses, cap Normal by whole sessions if needed
+  - ⏳ Task: record what needs the V16 features
+- ⏳ **Step: flood attack recall below 90%** (pulse, concentrated flood, fixed port, fixed source forged flood alone)
+  - ⏳ Task: trace each flood type through the verdicts, using the recorded packets and the replay harness
+- ⏳ **Step: replay harness**
+  - ⏳ Task: compare replayed verdicts by time window against the recorded run, not only by count
+  - ⏳ Task: first replay trial on the kernel recording, then the libpcap recording, then flush the blocks
+- ⏳ **Step: probe only windows and the remaining items in the known gaps**
 
 ### ⏳ Stage: part two, data and protocols
 
