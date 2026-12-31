@@ -324,8 +324,8 @@ Order of work, in five stages that each batch the related items so the lab is pr
 
 ### ⏳ Stage 1: merge and build
 
-- ⏳ **Step: merge master into `v16`**
-  - ⏳ Task: resolve the conflicts (expected in the manifest and docs) and regenerate the Lab Control reference
+- ✅ **Step: merge master into `v16`**
+  - ✅ Task: resolve the conflicts (expected in the manifest and docs) and regenerate the Lab Control reference
 - ⏳ **Step: kernel side and protocols, built together**
   - ⏳ Task: build the eBPF object (`scripts/build-ebpf.sh` checks the new map symbols), load it by hand as root on the gateway and confirm the verifier accepts it
   - ⏳ Task: ICMP, UDP, SCTP, GRE and ESP generators (`hping3` raw IP for the rare ones), Normal and Flash Crowd examples for each
