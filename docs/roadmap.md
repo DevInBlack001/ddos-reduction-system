@@ -263,6 +263,9 @@ Work that closes the open gaps before V16 and V17.
   - 🔄 Task: full phase set on both backends
   - ✅ Task: pcap recording of the ingress interfaces with a phase manifest, rotated, compressed and capped in size (`RECORD_PCAP`, checked on the gateway)
   - ⏳ Task: replay harness and a pcap data release afterwards, as a regression test for detection
+- ⏳ **Step: second victim with several interfaces**
+  - ⏳ Task: add interfaces and destination addresses to the second victim, with the lab preparation checks
+  - ⏳ Task: add those destinations to the traffic sources, then rerun the egress and counts validations
 
 ### 🔄 Stage: Lab Control reference and benchmark reports
 
