@@ -302,15 +302,13 @@ Design: `docs/flow-state-scope.md` on branch `v16`, not merged.
 
 Every gap that is still open after the closure work moves into V16, because the wire format changes anyway (see the stage "Carried over from the closure work").
 
-Order of work:
+Order of work, in five stages that each batch the related items so the lab is prepared once and every run uses the same destinations:
 
-1. Merge master into `v16` and resolve the conflicts.
-2. Collect the dataset (the new campaigns).
-3. Run the live validation.
-4. Complete every item under V16 in this page, including the carried over gaps.
-5. Merge into master.
-6. Update the docs, the notes files, the wiki and the artifacts.
-7. Tag and release.
+1. Merge and build: merge master into `v16`, the kernel side, the protocol generators and features, the second victim interfaces.
+2. Dataset gathering, on both backends.
+3. Live validation together with the carried over gap checks.
+4. Retrain, benchmark on both backends, PDF report.
+5. Merge into master, docs, notes files, wiki and artifacts, tag and release.
 
 ### 🔄 Stage: part one, capture and wire format
 
@@ -321,44 +319,51 @@ Order of work:
   - ✅ Task: wire format 4 (272 bytes), Stage 2 parsing, Connection State panel
   - ✅ Task: four traffic generators, a capture campaign and a validation script, with Lab Control entries
   - ✅ Task: Rust 178 and Stage 2 1,224 tests passed, `label` kept last in the training CSV
-- ⏳ **Step: kernel side**
-  - ⏳ Task: build the eBPF object (`scripts/build-ebpf.sh` checks the new map symbols)
-  - ⏳ Task: load it by hand as root on the gateway and confirm the verifier accepts it
-- ⏳ **Step: validation on the gateway**
-  - ⏳ Task: `scripts/validate_v16_flow_state.sh` on both backends (four scenarios and a backend agreement check)
-  - ⏳ Task: tune the starting thresholds and `FLOW_HIST` occupancy under distributed attacks
+- ⏸️ **Step: kernel side** (batched into stage 1 below)
+- ⏸️ **Step: validation on the gateway** (batched into stage 3 below)
 
-### ⏳ Stage: carried over from the closure work
+### ⏳ Stage 1: merge and build
 
+- ⏳ **Step: merge master into `v16`**
+  - ⏳ Task: resolve the conflicts (expected in the manifest and docs) and regenerate the Lab Control reference
+- ⏳ **Step: kernel side and protocols, built together**
+  - ⏳ Task: build the eBPF object (`scripts/build-ebpf.sh` checks the new map symbols), load it by hand as root on the gateway and confirm the verifier accepts it
+  - ⏳ Task: ICMP, UDP, SCTP, GRE and ESP generators (`hping3` raw IP for the rare ones), Normal and Flash Crowd examples for each
+  - ⏳ Task: per protocol share features, merging the rare ones only if they prove noisy
+  - ⏳ Task: add the six flow columns and the protocol shares to the trainers and the capture headers
 - ⏳ **Step: second victim with several interfaces**
   - ⏳ Task: add several interfaces and destination addresses to the second victim, created at every boot like the first victim's aliases, with the lab preparation checks
-  - ⏳ Task: add those destinations to the traffic sources (attack and crowd), then rerun the egress and counts validations
-- ⏳ **Step: bursty and sparse legitimate traffic flagged on rate** (above the 5% limit on both backends, see the known gaps), fix and rerun the isolation validation
-- ⏳ **Step: held out error rates above the limits** (Normal called DDoS 4.46% against 2%, DDoS called Normal 2.61% against 2%)
-  - ⏳ Task: find which held out sessions cause the misses, cap Normal by whole sessions if needed
-  - ⏳ Task: record what needs the V16 features
-- ⏳ **Step: flood attack recall below 90%** (pulse, concentrated flood, fixed port, fixed source forged flood alone)
-  - ⏳ Task: trace each flood type through the verdicts, using the recorded packets and the replay harness
-- ⏳ **Step: replay harness**
-  - ⏳ Task: compare replayed verdicts by time window against the recorded run, not only by count
-  - ⏳ Task: first replay trial on the kernel recording, then the libpcap recording, then flush the blocks
-- ⏳ **Step: probe only windows and the remaining items in the known gaps**
+  - ⏳ Task: add those destinations to the traffic sources (attack and crowd), so the dataset, the validations and the benchmark all use the same destinations
+- ⏳ **Step: replay harness comparison by time window** (compare replayed verdicts by time window against the recorded run, not only by count)
 
-### ⏳ Stage: part two, data and protocols
+### ⏳ Stage 2: dataset gathering
 
-- ⏳ **Step: more protocols**
-  - ⏳ Task: ICMP, UDP, SCTP, GRE and ESP generators (`hping3` raw IP for the rare ones), Normal and Flash Crowd examples for each
-  - ⏳ Task: a protocol test through both backends comparing the shares
-  - ⏳ Task: per protocol share features, merging the rare ones only if they prove noisy
-- ⏳ **Step: new training set**
-  - ⏳ Task: campaigns per backend, including Flash Crowd with long lived flows
+- ⏳ **Step: campaigns on both backends**
+  - ⏳ Task: Normal, Flash Crowd (including long lived flows) and attack campaigns, the protocol examples, and the bursty, sparse and NAT mixes
   - ⏳ Task: dataset downloads in Lab Control
-- ⏳ **Step: retrain and benchmark**
-  - ⏳ Task: add the six flow columns and the protocol shares to the trainers and the capture headers
-  - ⏳ Task: held out matrix, importance check, benchmark on both backends, PDF report
-- ⏳ **Step: merge and release**
-  - ⏳ Task: merge master into `v16` (conflicts expected in the manifest and docs), regenerate the Lab Control reference
-  - ⏳ Task: validate the merged result, tag, wiki
+
+### ⏳ Stage 3: live validation with the carried over gap checks
+
+- ⏳ **Step: one validation pass on both backends**
+  - ⏳ Task: `scripts/validate_v16_flow_state.sh` (four scenarios and a backend agreement check), tune the starting thresholds and `FLOW_HIST` occupancy under distributed attacks
+  - ⏳ Task: a protocol test through both backends comparing the shares
+  - ⏳ Task: bursty and sparse legitimate traffic flagged on rate (above the 5% limit on both backends, see the known gaps): fix and rerun the isolation validation
+  - ⏳ Task: flood attack recall below 90% (pulse, concentrated flood, fixed port, fixed source forged flood alone): trace each type through the verdicts with the recorded packets and the replay harness (first trial on the kernel recording, then the libpcap recording, then flush the blocks)
+  - ⏳ Task: rerun the egress and counts validations with the second victim's new interfaces
+  - ⏳ Task: probe only windows and the remaining items in the known gaps
+
+### ⏳ Stage 4: retrain, benchmark, PDF report
+
+- ⏳ **Step: retrain**
+  - ⏳ Task: held out matrix and importance check
+  - ⏳ Task: held out error rates above the limits (Normal called DDoS 4.46% against 2%, DDoS called Normal 2.61% against 2%): find which held out sessions cause the misses, cap Normal by whole sessions if needed, record what needs the V16 features
+- ⏳ **Step: benchmark on both backends and the PDF report**
+
+### ⏳ Stage 5: merge and release
+
+- ⏳ **Step: merge into master, validate the merged result**
+- ⏳ **Step: docs, notes files, wiki and artifacts**
+- ⏳ **Step: tag and release**
 
 ## Planned milestones
 
