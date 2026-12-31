@@ -20,7 +20,7 @@ in [Beyond Layer 4](roadmap-beyond-l4.md).
 ## How to read this page
 
 Every milestone has stages, every stage has steps, and every step has tasks.
-Status as of 30 Dec 2026.
+Status as of 31 Dec 2026.
 
 | Mark | Meaning |
 |-|-|
@@ -196,7 +196,7 @@ See [detection.md](detection.md#receive-path-loss).
 
 ## Closure work after V15 (30 Dec 2026)
 
-Work that closes the open gaps before V16 and V17. Nothing here is released yet.
+Work that closes the open gaps before V16 and V17.
 
 ### 🔄 Stage: legitimate crowds are not slowed (service preservation)
 
