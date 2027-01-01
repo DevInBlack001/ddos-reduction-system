@@ -54,6 +54,13 @@ minor bump adds a feature, milestones are numbered separately from tags.
 
 ## 2.10.0, 2026-12-31
 
+### Added
+
+- The benchmark report has a "Check details" section: the flood phases below the recall limit
+  (with the share on received windows only), the phases above the probe loss limit with their
+  probe counts, round trip times and packets in and out, and the calibrated floors when the
+  backends differ.
+
 ### Changed
 
 - The benchmark report's network card drop check is a share of the interface packets (default
