@@ -26,6 +26,9 @@ minor bump adds a feature, milestones are numbered separately from tags.
 - `scripts/replay_pcap_phases.sh` compares the replayed verdicts with the recorded run by
   time window as well as by count (`replay_compare.py --windows`, `REPLAY_WINDOW_S`,
   `REPLAY_WINDOW_MATCH`).
+- The campaign warm-up wait now lasts until every target has finished warming up (at least
+  `WARMUP_S`, at most `WARMUP_MAX_S`). A target with little traffic needs up to 400 windows, so
+  the fixed 260 second wait let short attacks end before any row was written.
 - A live training label of 255 writes no row for the window, so a campaign can leave out the
   ramp and the tail of a generator. The protocol and flow state campaigns use it.
 - `lab/run_dataset_campaigns.sh` runs the capture campaigns in order for each backend, and

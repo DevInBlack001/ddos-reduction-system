@@ -46,8 +46,8 @@ spoof generators are the exception: they are in this folder, and
 ## Session timing
 
 Every session restarts the sensor with the label at 0, starts the generator,
-and waits out warm-up (`WARMUP_S`, default 260 seconds) before the label is
-set. The `normal.sh` and `ttl.sh` runners pause 15 seconds
+and waits out warm-up (`WARMUP_S`, default 260 seconds, then until every target has
+finished warming up, at most `WARMUP_MAX_S`, default 700) before the label is set. The `normal.sh` and `ttl.sh` runners pause 15 seconds
 between sessions. Session length is set by each generator's duration argument
 and by the `sleep` calls in each session function.
 
@@ -55,7 +55,8 @@ and by the `sleep` calls in each session function.
 
 These variables change behaviour without editing a file:
 
-- `WARMUP_S`: warm-up length in seconds
+- `WARMUP_S`: least warm-up wait in seconds
+- `WARMUP_MAX_S`: most the warm-up wait may last (default 700)
 - `STRUCTURE_FOCUS`: 1 (default) keeps the rate argument in a narrow band
   around one value per scenario. 0 uses the full sweep.
 - `SPOOF_MODES`: space-separated subset of `fixed varied mixed`

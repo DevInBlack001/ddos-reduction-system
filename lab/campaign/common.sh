@@ -189,4 +189,27 @@ start_stage1() {
 
 stop_stage1() { gw "pkill -x ddos_stage1 2>/dev/null" || true; sleep 2; }
 set_label()   { gw "echo $1 | tee /run/ddos_stage1/train_label"; }
-wait_warmup() { log "warming up (${WARMUP_S:-260}s)..."; sleep "${WARMUP_S:-260}"; }
+# Seconds since any target last logged a warm-up window (999 when none has).
+warmup_quiet_s() {
+    gw "l=\$(grep -a 'warm-up window' /root/campaign_session.log | tail -n 1 | sed -E 's/^\\[([0-9T:.-]+)Z.*/\\1/')
+        if [ -z \"\$l\" ]; then echo 999; else echo \$(( \$(date +%s) - \$(date -d \"\$l\" +%s) )); fi" 2>/dev/null | tail -n 1
+}
+
+# Waits WARMUP_S at least, then until no target is still warming up. A target
+# with little traffic needs up to 400 windows, so a fixed wait can end early and
+# the labelled traffic would land before any row is written.
+wait_warmup() {
+    local max="${WARMUP_MAX_S:-700}" waited="${WARMUP_S:-260}" quiet
+    log "warming up (at least ${waited}s, until every target is warm)..."
+    sleep "$waited"
+    while (( waited < max )); do
+        quiet=$(warmup_quiet_s)
+        if [[ "$quiet" =~ ^[0-9]+$ ]] && (( quiet >= 8 )); then
+            log "warm-up finished after ${waited}s"
+            return 0
+        fi
+        sleep 10
+        waited=$(( waited + 10 ))
+    done
+    log "warm-up still running after ${max}s, continuing"
+}

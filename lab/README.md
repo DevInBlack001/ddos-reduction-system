@@ -75,7 +75,7 @@ drives the VMs. See [docs/labctl.md](../docs/labctl.md).
 Labels match the training CSVs: 0 Normal, 1 Flash Crowd, 2 DDoS. Each session
 restarts `ddos_stage1` on the gateway with `--capture-mode kernel`, the tuning
 from `STAGE1_TUNING`, and `--train-csv` pointing at the remote CSV. It then
-waits out warm-up (`WARMUP_S`, default 260 seconds) and sets the label by
+waits out warm-up (`WARMUP_S`, default 260 seconds, then until every target is warm) and sets the label by
 writing `/run/ddos_stage1/train_label`.
 
 | Campaign | Runner | Sessions | Labels | Session definitions |
@@ -190,7 +190,8 @@ other key makes the Lab Control console refuse the file.
 
 Environment variables the campaign scripts read (set in the shell, outside `lab.conf`):
 
-- `WARMUP_S`: warm-up length in seconds (default 260)
+- `WARMUP_S`: least warm-up wait in seconds (default 260)
+- `WARMUP_MAX_S`: most the warm-up wait may last (default 700)
 - `STRUCTURE_FOCUS`: 1 (default) keeps each scenario's rate in a narrow band
   around one point, 0 restores the full sweep
 - `SPOOF_MODES`: which spoof modes run (default `fixed varied mixed`)
