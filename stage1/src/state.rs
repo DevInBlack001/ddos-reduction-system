@@ -52,7 +52,7 @@ pub const DEFAULT_FLOW_SLOTS: u32 = 16_384;
 pub const MIN_FLOW_SLOTS: u32 = 64;
 pub const MAX_FLOW_SLOTS: u32 = 65_536;
 /// Windows a flow may stay silent and keep its age.
-pub const DEFAULT_FLOW_IDLE_WINDOWS: u32 = 3;
+pub const DEFAULT_FLOW_IDLE_WINDOWS: u32 = 20;
 /// Age in windows at which a flow counts as long lived.
 pub const DEFAULT_FLOW_LONG_AGE_WINDOWS: u32 = 30;
 pub const DEFAULT_EMERGENCY_VOLUME_SIGMA: f64 = 10.0;

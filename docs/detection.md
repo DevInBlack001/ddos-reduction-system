@@ -573,7 +573,7 @@ toward one host. Both backends reduce it to a slot with the same function
 (`flow_slot()` in `stage1-common`) and a per start random seed. Stage 1 keeps a
 table of `--flow-slots` entries per host (default 16,384) holding each slot's
 age in windows and how many windows it has been silent. A silent flow keeps
-its age for `--flow-idle-windows` windows (default 3) and then starts over. A
+its age for `--flow-idle-windows` windows (default 20) and then starts over. A
 flow counts as long lived from `--flow-long-age-windows` windows (default 30).
 All three are starting points, not measured optima.
 

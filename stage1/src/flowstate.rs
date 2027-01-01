@@ -283,6 +283,23 @@ mod tests {
     }
 
     #[test]
+    fn a_flow_with_a_packet_every_fifteen_windows_reaches_long_age_at_the_default_tolerance() {
+        let idle = crate::state::DEFAULT_FLOW_IDLE_WINDOWS;
+        let mut t = FlowTable::new(1024);
+        for _ in 0..4 {
+            t.mark(9);
+            t.close_window(1, idle, 30);
+            for _ in 0..14 {
+                t.close_window(0, idle, 30);
+            }
+        }
+        t.mark(9);
+        let last = t.close_window(1, idle, 30);
+        assert_eq!(last.long_lived_share, 1.0);
+        assert_eq!(last.persistence, 1.0);
+    }
+
+    #[test]
     fn many_new_flows_each_window_keep_persistence_and_age_low() {
         let mut t = FlowTable::new(16_384);
         let mut last = FlowWindow::default();

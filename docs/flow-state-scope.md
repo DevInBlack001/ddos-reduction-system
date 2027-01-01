@@ -59,8 +59,9 @@ idle count. At each window close:
    `--flow-long-age-windows`.
 
 Ages are counted in windows. A window closes after 0.5 to 1 second, so the
-defaults below cover roughly 1.5 to 3 seconds of idle tolerance and 15 to 30
-seconds of age.
+defaults below cover roughly 10 to 20 seconds of idle tolerance and 15 to 30
+seconds of age. A keep alive sent every 10 to 15 seconds keeps its flow alive,
+which a tolerance of 3 windows did not.
 
 ## Memory bound
 
@@ -98,7 +99,7 @@ the Stage 2 tests.
 | Flag | Default | Meaning |
 |-|-|-|
 | `--flow-slots` | 16384 | Flow slots per host, 64 to 65,536. |
-| `--flow-idle-windows` | 3 | Windows a flow may stay silent and keep its age. |
+| `--flow-idle-windows` | 20 | Windows a flow may stay silent and keep its age. |
 | `--flow-long-age-windows` | 30 | Age in windows at which a flow counts as long lived. |
 | `--max-flow-entries` | 262144 | Kernel map entries for (host, slot) pairs. |
 

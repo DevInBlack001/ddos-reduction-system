@@ -31,7 +31,16 @@ minor bump adds a feature, milestones are numbered separately from tags.
   other's labels.
 - The campaign warm-up wait now lasts until every target has finished warming up (at least
   `WARMUP_S`, at most `WARMUP_MAX_S`). A target with little traffic needs up to 400 windows, so
-  the fixed 260 second wait let short attacks end before any row was written.
+  the fixed 260 second wait let short attacks end before any row was written. An idle lab
+  logs no warm-up windows, so the wait also lasts at least `WARMUP_IDLE_S` (default 430)
+  when none were seen. A target only warms up on windows that carry packets, so each DDoS
+  session now runs background Normal traffic during warm-up and stops it after the attack.
+  The background generators now run 1200 seconds, since a warm-up that lasts 400 seconds or more
+  outlived the 400 and 600 second ones and left the capture with no traffic. Every session logs
+  how many rows it wrote and how many carried traffic, and warns when there are none.
+- The default `--flow-idle-windows` is 20 instead of 3. A connection held open by a
+  packet every 10 to 15 seconds was forgotten after 3 silent windows, so the long lived
+  share and persistence read 0 for it in every captured session.
 - A live training label of 255 writes no row for the window, so a campaign can leave out the
   ramp and the tail of a generator. The protocol and flow state campaigns use it.
 - `lab/run_dataset_campaigns.sh` runs the capture campaigns in order for each backend, and
