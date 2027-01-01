@@ -6,18 +6,13 @@ Notable changes to the FLOD System, starting from this file's introduction at
 in this repository's own contribution conventions: a patch bump is a fix, a
 minor bump adds a feature, milestones are numbered separately from tags.
 
-## Unreleased
+## 2.10.0, 2026-12-31
 
 ### Changed
 
 - The benchmark report's network card drop check is a share of the interface packets (default
   at most 0.1%, `--max-nic-drop` on `scripts/make_benchmark_report.py`) where it used to fail on
   any single dropped packet. The report shows the share and the packet count.
-
-## 2.10.0, 2026-12-31
-
-### Changed
-
 - The benchmark report splits the attack recall check. Flood attacks keep the 90% limit. The
   disguised types (low and slow, concentrated low rate, fingerprint chaos, slowloris) are
   listed on their own line without a limit until V17.
