@@ -896,6 +896,91 @@ def checks_section(rep, checks):
                    "not proven values, and can be changed when the report is made.", table(head, rows))
 
 
+def recall_shares(rep, mode):
+    """Per attack phase: (phase, windows, share counted by the check, share on received windows only)."""
+    out = []
+    for s in rep.sessions:
+        for key, p in s.windows.get(mode, {}).items():
+            name = key.split(":", 1)[-1]
+            if not p.get("attack") or any(t in name for t in DISGUISED_ATTACKS):
+                continue
+            received = p.get("windows", 0)
+            counted = max(received, p.get("flagged", 0))
+            verdicts = min(p.get("verdicts", 0), counted)
+            if counted:
+                out.append((name, received, 100.0 * verdicts / counted,
+                            100.0 * min(verdicts, received) / received if received else None))
+    return out
+
+
+def check_details_section(rep):
+    modes = rep.modes()
+    lim = rep.limits
+    blocks = []
+    shares = {m: recall_shares(rep, m) for m in modes}
+    names = sorted({n for m in modes for n, *_ in shares[m]
+                    if any(x[0] == n and x[2] < lim["min_recall"] for mm in modes for x in shares[mm])})
+    if names:
+        rows = []
+        for n in names:
+            cells = [esc(clip(n, 40))]
+            for m in modes:
+                hit = [x for x in shares[m] if x[0] == n]
+                if not hit:
+                    cells.append("n/a")
+                elif hit[0][3] is None:
+                    cells.append(f"{hit[0][2]:.1f}% of {hit[0][1]}")
+                else:
+                    cells.append(f"{hit[0][2]:.1f}% of {hit[0][1]} (received only {hit[0][3]:.1f}%)")
+            rows.append(cells)
+        blocks.append("<h3>Flood phases below the recall limit</h3>" + table(["Phase"] + [label_of(m) for m in modes], rows))
+    own = []
+    for m in modes:
+        on_received = [x for x in shares[m] if x[3] is not None]
+        recv_total = sum(x[1] for x in on_received)
+        if recv_total:
+            recv_hits = sum(x[1] * x[3] / 100 for x in on_received)
+            own.append(f"{label_of(m)} {recv_hits / recv_total * 100:.1f}%")
+    if own:
+        blocks.append('<p class="desc">The recall check counts the larger of the received windows and the windows the '
+                      'sensor flagged as the size of a phase. Counting only the received windows gives '
+                      + esc(", ".join(own)) + " for the flood phases.</p>")
+    if any("pulse" in n for n in names):
+        blocks.append('<p class="desc">A pulse phase sends short bursts with long quiet gaps. Windows in a gap still count '
+                      'as attack windows, so a pulse phase is not expected to reach the recall limit.</p>')
+    probe_rows = []
+    for r in rep.runs:
+        m = str(r.get("mode") or "pcap")
+        for n, p in r["phases"].items():
+            loss = num(dig(p, "probe", "loss_pct"))
+            if n.startswith("limit_") or loss is None or loss <= lim["max_probe_loss"]:
+                continue
+            probe_rows.append([esc(label_of(m)), esc(clip(n, 40)), f"{loss:.1f}%", fmt(dig(p, "probe", "sent"), ".0f"),
+                               fmt(dig(p, "probe", "mean_ms"), ".0f"), fmt(p.get("blocks"), ".0f"),
+                               fmt(dig(p, "network", "ingress_pps"), ",.0f"), fmt(dig(p, "network", "egress_pps"), ",.0f")])
+    if probe_rows:
+        blocks.append("<h3>Phases above the probe loss limit</h3>" + table(
+            ["Backend", "Phase", "Probes lost", "Probes sent", "Mean RTT ms", "Blocks", "In pps", "Out pps"],
+            probe_rows, right=(2, 3, 4, 5, 6, 7)))
+        blocks.append('<p class="desc">A phase with no block and far fewer packets leaving the gateway than entering it '
+                      'shows the forwarding path queueing behind the flood. One probe is worth more than 1% of a '
+                      'phase that sent fewer than 100.</p>')
+    floors = {}
+    for r in rep.runs:
+        cal = r.get("calibration") or {}
+        if num(cal.get("rate_floor")) is not None or num(cal.get("entropy_floor")) is not None:
+            floors[str(r.get("mode") or "pcap")] = (cal.get("rate_floor"), cal.get("entropy_floor"))
+    if len(floors) > 1 and len(set(floors.values())) > 1:
+        rows = [[esc(label_of(m)), fmt(a, ".1f"), fmt(b, ".4f")] for m, (a, b) in sorted(floors.items())]
+        blocks.append("<h3>Calibrated floors differ between the backends</h3>" + table(
+            ["Backend", "Rate sigma floor", "Entropy sigma floor"], rows, right=(1, 2)))
+        blocks.append('<p class="desc">The detection figures of the backends were measured with different floors, so '
+                      'gaps between them reflect the floors as well as the backends.</p>')
+    if not blocks:
+        return ""
+    return section("Check details", "The figures behind the checks that failed or came close.", "".join(blocks))
+
+
 def detection_table(rep):
     modes = rep.modes()
     rows = []
@@ -1138,7 +1223,7 @@ def build_html(rep):
             f'<div class="meta"><b>RUN</b> {esc(rep.run_id)} &nbsp; <b>GENERATED</b> {esc(generated)}'
             f'{" &nbsp; <b>FLOD</b> " + esc(rep.version) if rep.version else ""}</div></div>')
     parts = [head, summary_section(rep, checks), setup_section(rep), checks_section(rep, checks),
-             detection_table(rep), phase_table(rep), performance_table(rep), spread_section(rep)]
+             check_details_section(rep), detection_table(rep), phase_table(rep), performance_table(rep), spread_section(rep)]
     parts += charts_sections(rep)
     parts += [limits_section(rep), victim_section(rep)]
     parts.append('<p class="note">All results come from a simulated lab environment. A single run is not a proven '

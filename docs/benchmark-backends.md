@@ -529,6 +529,13 @@ saturated the path unopposed. The flood recall shortfall
 comes from the same phases plus the fixed port, concentrated flood and pulse phases. All of these are
 tracked under V16 in the roadmap. The 1,386 packets the network card dropped on the kernel backend are 0.002% of the interface packets, all of them in phases with attack traffic, and pass the 0.1% limit.
 
+The checks were reviewed against the saved data of this run. The report now has a "Check details" section with the same figures:
+
+- Flood recall: a phase counts as the larger of the received windows and the flagged windows. For libpcap that rule gives 78.6% where counting only received windows gives 85.5%, because the sensor flagged more windows than Stage 2 received in 11 libpcap phases (2 on kernel). On kernel the two figures are 84.1% in both cases. The phases below 90% are the fixed source forged flood (0.0% on both backends), the pulse phases (the windows in the quiet gaps count as attack windows), the fixed port phases (47% kernel, 2% libpcap) and the concentrated flood phases (35% to 45% kernel, 45% to 76% libpcap). Without those four types the flood recall is 95.5% on kernel and 99.0% on libpcap.
+- The two backends were calibrated to different floors (entropy 0.3964 on kernel, 0.1144 on libpcap), so the gaps between their columns reflect the floors as well as the backends.
+- Probe loss: every phase above the 1% limit is a forged source flood with no block placed. In those phases the probes that came back took 680 to 840 ms instead of 1 to 13 ms, and fewer packets left the gateway than entered it (for example 2,541 out against 19,523 in). The flood phases that placed blocks lost at most 1.1% of probes. The attacker only phases send fewer than 100 probes, so one probe is worth more than 1%.
+- Limits, benign windows (5%), first block (60 s) and interface packets seen (99%) hold up against the data.
+
 Earlier in the same day, with the 2.9.0 code and the v14 models, an earlier pair of runs
 (`session_20261231T045149Z`) scored flood attack windows 86.5% (kernel) and 86.1% (libpcap).
 

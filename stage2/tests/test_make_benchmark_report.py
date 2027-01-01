@@ -212,6 +212,17 @@ class ReportContentTests(FixtureCase):
         self.assertEqual(row["kernel"][0], "pass")
         self.assertEqual(row["pcap"][0], "fail")
 
+    def test_the_check_details_list_phases_over_the_probe_loss_limit_and_differing_floors(self):
+        d = self.path("session_20261229T172150Z")
+        k, p = run("kernel"), run("pcap")
+        k["phases"]["attacker"]["probe"].update({"loss_pct": 40.0, "sent": 80, "mean_ms": 700.0})
+        p["calibration"]["entropy_floor"] = 0.11
+        write_json(os.path.join(d, "results.json"), [k, p])
+        page, rendered, _ = mbr.build_html(mbr.Report(d, LIMITS))
+        self.assertIn("Check details", rendered)
+        self.assertIn("Phases above the probe loss limit", page)
+        self.assertIn("Calibrated floors differ between the backends", page)
+
     def test_the_firewall_backends_in_use_are_named_in_the_settings(self):
         d = self.path("session_20261229T172200Z")
         r = run("kernel")
