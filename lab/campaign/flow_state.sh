@@ -33,7 +33,7 @@ session_flow_state() {
     campaign_gate flow_state "$n" || return 0
     log "=== Flow state session $n ($scenario, label $label) ==="
     start_stage1 0
-    crowd "nohup /usr/local/bin/normal_mix /tmp/targets.txt /tmp/normal_source_ips.txt 400 $(( (n - 1) % 4 + 1 )) >/root/normal_session.log 2>&1 &"
+    crowd "nohup /usr/local/bin/normal_mix /tmp/targets.txt /tmp/normal_source_ips.txt 1200 $(( (n - 1) % 4 + 1 )) >/root/normal_session.log 2>&1 &"
     wait_warmup
     set_label 255
     local cmd

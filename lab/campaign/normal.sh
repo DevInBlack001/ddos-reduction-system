@@ -14,7 +14,7 @@ session_normal() {
     campaign_gate normal "$n" || return 0
     log "=== Normal session $n (profile=$profile) ==="
     start_stage1 0
-    crowd "nohup /usr/local/bin/normal_mix /tmp/targets.txt /tmp/normal_source_ips.txt 400 $profile >/root/normal_session.log 2>&1 &"
+    crowd "nohup /usr/local/bin/normal_mix /tmp/targets.txt /tmp/normal_source_ips.txt 1200 $profile >/root/normal_session.log 2>&1 &"
     wait_warmup
     log "capturing normal traffic (120s)..."
     sleep 120

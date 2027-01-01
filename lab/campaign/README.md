@@ -57,6 +57,7 @@ These variables change behaviour without editing a file:
 
 - `WARMUP_S`: least warm-up wait in seconds
 - `WARMUP_MAX_S`: most the warm-up wait may last (default 700)
+- `WARMUP_IDLE_S`: least wait when no warm-up window was logged, as in an idle lab (default 430)
 - `STRUCTURE_FOCUS`: 1 (default) keeps the rate argument in a narrow band
   around one value per scenario. 0 uses the full sweep.
 - `SPOOF_MODES`: space-separated subset of `fixed varied mixed`

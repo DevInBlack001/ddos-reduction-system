@@ -17,7 +17,7 @@ session_ttl_normal() {
     campaign_gate ttl_normal "$n" || return 0
     log "=== TTL Normal session $n (users=$users) ==="
     start_stage1 0
-    crowd "nohup /usr/local/bin/ttl_normal /tmp/targets.txt /tmp/normal_source_ips.txt 400 $users >/root/ttl_normal_session.log 2>&1 &"
+    crowd "nohup /usr/local/bin/ttl_normal /tmp/targets.txt /tmp/normal_source_ips.txt 1200 $users >/root/ttl_normal_session.log 2>&1 &"
     wait_warmup
     log "capturing TTL diverse normal traffic (120s)..."
     sleep 120

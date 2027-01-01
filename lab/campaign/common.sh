@@ -185,8 +185,32 @@ campaign_victim_ips() {
     echo "$out"
 }
 
+SESSION_ROWS0=""
+
+# Rows in the gateway CSV, the first of the new session's rows being the next one.
+csv_rows() { gw "wc -l < '${REMOTE_TRAIN_CSV}' 2>/dev/null || echo 0" 2>/dev/null | tail -n 1; }
+
+# Logs how many rows the session wrote and how many carried traffic, and warns
+# when there are few rows or none with traffic.
+report_session_rows() {
+    [[ -n "$SESSION_ROWS0" ]] || return 0
+    local now added active
+    now=$(csv_rows)
+    [[ "$now" =~ ^[0-9]+$ && "$SESSION_ROWS0" =~ ^[0-9]+$ ]] || { SESSION_ROWS0=""; return 0; }
+    added=$(( now - SESSION_ROWS0 ))
+    active=$(gw "awk -F, -v s=$(( SESSION_ROWS0 + 1 )) 'NR==1{for(i=1;i<=NF;i++) if(\$i==\"ewma_rate\") c=i} NR>=s && c && \$c>=0.5{a++} END{print a+0}' '${REMOTE_TRAIN_CSV}'" 2>/dev/null | tail -n 1)
+    log "session wrote ${added} rows, ${active:-?} with traffic"
+    if (( added < 100 )); then
+        log "WARNING: session wrote only ${added} rows"
+    elif [[ "${active:-}" == 0 ]]; then
+        log "WARNING: session wrote ${added} rows and none carried traffic"
+    fi
+    SESSION_ROWS0=""
+}
+
 start_stage1() {
     local label="$1"
+    SESSION_ROWS0=$(csv_rows)
     gw "pkill -x ddos_stage1 2>/dev/null; sleep 1
         rm -f /var/lib/ddos_stage1/baselines.json
         nohup /usr/local/bin/ddos_stage1 --interface '${GW_INGRESS_IFACE}' --egress-interface '${GW_EGRESS_IFACE}' \
@@ -195,7 +219,7 @@ start_stage1() {
     sleep 2
 }
 
-stop_stage1() { gw "pkill -x ddos_stage1 2>/dev/null" || true; sleep 2; }
+stop_stage1() { gw "pkill -x ddos_stage1 2>/dev/null" || true; sleep 2; report_session_rows; }
 set_label()   { gw "echo $1 | tee /run/ddos_stage1/train_label"; }
 # Seconds since any target last logged a warm-up window (999 when none has).
 warmup_quiet_s() {
@@ -212,6 +236,12 @@ wait_warmup() {
     sleep "$waited"
     while (( waited < max )); do
         quiet=$(warmup_quiet_s)
+        # An idle lab logs no warm-up windows, yet still needs its 400 windows.
+        if [[ "$quiet" == 999 ]] && (( waited < ${WARMUP_IDLE_S:-430} )); then
+            sleep 10
+            waited=$(( waited + 10 ))
+            continue
+        fi
         if [[ "$quiet" =~ ^[0-9]+$ ]] && (( quiet >= 8 )); then
             log "warm-up finished after ${waited}s"
             return 0

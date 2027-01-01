@@ -192,6 +192,7 @@ Environment variables the campaign scripts read (set in the shell, outside `lab.
 
 - `WARMUP_S`: least warm-up wait in seconds (default 260)
 - `WARMUP_MAX_S`: most the warm-up wait may last (default 700)
+- `WARMUP_IDLE_S`: least wait when no warm-up window was logged, as in an idle lab (default 430)
 - `STRUCTURE_FOCUS`: 1 (default) keeps each scenario's rate in a narrow band
   around one point, 0 restores the full sweep
 - `SPOOF_MODES`: which spoof modes run (default `fixed varied mixed`)

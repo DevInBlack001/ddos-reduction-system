@@ -33,6 +33,7 @@ session_ddos() {
     campaign_gate ddos "$n" || return 0
     log "=== DDoS session $n ($script) ==="
     start_stage1 0
+    crowd "nohup /usr/local/bin/normal_mix /tmp/targets.txt /tmp/normal_source_ips.txt 1200 $(( (n - 1) % 4 + 1 )) >/root/normal_session.log 2>&1 &"
     wait_warmup
     attacker "nohup /usr/local/bin/$script /tmp/targets.txt /tmp/source_ips.txt $args >/root/attack_session.log 2>&1 &"
     sleep 25
@@ -41,6 +42,7 @@ session_ddos() {
     set_label 0
     attacker "pkill -9 -f $script 2>/dev/null; pkill -9 hping3 2>/dev/null; sleep 1; pkill -9 hping3 2>/dev/null" || true
     sleep 20
+    crowd 'pkill -9 -f normal_mix 2>/dev/null; pkill -9 curl 2>/dev/null; pkill -9 nc 2>/dev/null; sleep 1; pkill -9 curl 2>/dev/null' || true
     stop_stage1
     sleep 20
     campaign_session_done ddos "$n"

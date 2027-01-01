@@ -20,7 +20,7 @@ session_spoof() {
     campaign_gate spoof "$n" || return 0
     log "=== Spoof session $n (mode $mode, $workers workers per target) ==="
     start_stage1 0
-    crowd "nohup /usr/local/bin/normal_mix /tmp/targets.txt /tmp/normal_source_ips.txt 400 $(( (n - 1) % 4 + 1 )) >/root/normal_session.log 2>&1 &"
+    crowd "nohup /usr/local/bin/normal_mix /tmp/targets.txt /tmp/normal_source_ips.txt 1200 $(( (n - 1) % 4 + 1 )) >/root/normal_session.log 2>&1 &"
     wait_warmup
     attacker "nohup /usr/local/bin/attack_rand_spoof /tmp/targets.txt 150 $mode $workers >/root/attack_session.log 2>&1 &"
     sleep 25

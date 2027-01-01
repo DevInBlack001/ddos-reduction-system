@@ -35,7 +35,7 @@ session_protocol() {
     campaign_gate protocols "$n" || return 0
     log "=== Protocol session $n ($proto, $shape, label $label) ==="
     start_stage1 0
-    crowd "nohup /usr/local/bin/normal_mix /tmp/targets.txt /tmp/normal_source_ips.txt 400 $(( (n - 1) % 4 + 1 )) >/root/normal_session.log 2>&1 &"
+    crowd "nohup /usr/local/bin/normal_mix /tmp/targets.txt /tmp/normal_source_ips.txt 1200 $(( (n - 1) % 4 + 1 )) >/root/normal_session.log 2>&1 &"
     wait_warmup
     set_label 255
     crowd "nohup python3 /usr/local/bin/proto_traffic $proto $shape /tmp/targets.txt /tmp/fc_source_ips.txt $PROTO_SESSION_SECS >/root/proto_scenario.log 2>&1 &"

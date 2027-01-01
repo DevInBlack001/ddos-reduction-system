@@ -20,7 +20,7 @@ session_probe_mix() {
     campaign_gate probe_mix "$n" || return 0
     log "=== probe mix session $n (users=$users, probe rate $rate per second) ==="
     start_stage1 0
-    crowd "nohup /usr/local/bin/ttl_normal /tmp/targets.txt /tmp/normal_source_ips.txt 600 $users >/root/ttl_normal_session.log 2>&1 &"
+    crowd "nohup /usr/local/bin/ttl_normal /tmp/targets.txt /tmp/normal_source_ips.txt 1200 $users >/root/ttl_normal_session.log 2>&1 &"
     wait_warmup
     log "capturing Normal only (60s)..."
     sleep 60

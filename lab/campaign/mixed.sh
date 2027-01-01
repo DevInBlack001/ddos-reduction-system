@@ -12,7 +12,7 @@ session_mixed() {
     campaign_gate mixed "$n" || return 0
     log "=== Mixed session $n (normal_mix profile=$profile + $script, args=$args) ==="
     start_stage1 0
-    crowd "nohup /usr/local/bin/normal_mix /tmp/targets.txt /tmp/normal_source_ips.txt 400 $profile >/root/normal_session.log 2>&1 &"
+    crowd "nohup /usr/local/bin/normal_mix /tmp/targets.txt /tmp/normal_source_ips.txt 1200 $profile >/root/normal_session.log 2>&1 &"
     wait_warmup
     log "capturing Normal only (60s)..."
     sleep 60
