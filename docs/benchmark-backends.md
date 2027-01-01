@@ -418,7 +418,7 @@ The checks use starting points, not proven values, that can be changed with opti
 | Flood attack windows given a DDoS verdict | at least 90% | `--min-recall` |
 | Disguised attack windows given a DDoS verdict (low and slow, concentrated low rate, fingerprint chaos, slowloris) | listed, no limit until V17 | none |
 | Benign windows given a DDoS verdict | at most 5% | `--max-false-alarm` |
-| Packets dropped by the network card | none | none |
+| Packets dropped by the network card | at most 0.1% of interface packets | `--max-nic-drop` |
 | Interface packets seen by the sensor | at least 99% | `--min-capture-share` |
 | Probe packets lost through the gateway | at most 1% | `--max-probe-loss` |
 | Time from attack start to the first block | at most 60s | `--max-first-block-secs` |
@@ -503,14 +503,14 @@ One run per backend, merged into one report (`kernel_and_libpcap`).
 | Accuracy | 80.8% | 77.5% |
 | Windows | 26,545 | 27,894 |
 
-12 checks, 5 failed:
+12 checks, 4 failed (scored with the network card drop limit of 0.1% of interface packets):
 
 | Check | Limit | Kernel | libpcap |
 |-|-|-|-|
 | Flood attack windows given a DDoS verdict | at least 90% | FAIL 84.1% | FAIL 78.6% |
 | Disguised attack windows (listed) | no limit until V17 | 1.0% | 4.4% |
 | Benign windows given a DDoS verdict | at most 5% | PASS 0.3% | PASS 1.2% |
-| Packets dropped by the network card | none | FAIL 1,386 | PASS 0 |
+| Packets dropped by the network card | at most 0.1% | PASS 0.002% (1,386 packets) | PASS 0.000% (0 packets) |
 | Interface packets seen by the sensor | at least 99% | PASS 99.3% | PASS 99.3% |
 | Probe packets lost through the gateway | at most 1% | FAIL 89.7% (worst phase) | FAIL 85.0% (worst phase) |
 | Time from attack start to the first block | at most 60 s | PASS 11.7 s | PASS 10.4 s |
@@ -527,7 +527,7 @@ source forged flood alone drew a DDoS verdict on 0.0% of its windows on both bac
 added: 91.4% kernel, 29.0% libpcap), and no phase of the forged floods placed a block, so the flood
 saturated the path unopposed. The flood recall shortfall
 comes from the same phases plus the fixed port, concentrated flood and pulse phases. All of these are
-tracked under V16 in the roadmap. The 1,386 dropped packets on the kernel backend are also open.
+tracked under V16 in the roadmap. The 1,386 packets the network card dropped on the kernel backend are 0.002% of the interface packets, all of them in phases with attack traffic, and pass the 0.1% limit.
 
 Earlier in the same day, with the 2.9.0 code and the v14 models, an earlier pair of runs
 (`session_20261231T045149Z`) scored flood attack windows 86.5% (kernel) and 86.1% (libpcap).

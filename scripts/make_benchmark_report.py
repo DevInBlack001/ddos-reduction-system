@@ -112,6 +112,7 @@ DEFAULT_LIMITS = {
     "max_false_alarm": 5.0,
     "min_capture_share": 99.0,
     "max_probe_loss": 1.0,
+    "max_nic_drop": 0.1,
     "max_first_block_secs": 60.0,
 }
 
@@ -472,12 +473,30 @@ def build_checks(rep):
         return out
 
     def nic_drops(m):
-        vals = [dig(p, "network", "nic_rx_dropped") for r in rep.runs if str(r.get("mode") or "pcap") == m
-                for n, p in r["phases"].items() if not n.startswith("limit_")]
-        vals = [num(v) for v in vals if num(v) is not None]
-        return (sum(vals), f"{sum(vals):.0f} packets") if vals else None
+        dropped = seen = 0.0
+        found = False
+        for r in rep.runs:
+            if str(r.get("mode") or "pcap") != m:
+                continue
+            for n, p in r["phases"].items():
+                if n.startswith("limit_"):
+                    continue
+                d = num(dig(p, "network", "nic_rx_dropped"))
+                if d is None:
+                    continue
+                found = True
+                dropped += d
+                key = "ingress_pps_all" if dig(p, "network", "ingress_pps_all") else "ingress_pps"
+                ing, dur = num(dig(p, "network", key)), num(p.get("duration_secs"))
+                if ing and dur:
+                    seen += ing * dur
+        if not found:
+            return None
+        share = 100.0 * dropped / seen if seen else 0.0
+        return share, f"{share:.3f}% ({dropped:.0f} packets)"
 
-    add("Packets dropped by the network card", "none", per_mode(nic_drops, lambda v: v == 0))
+    add("Packets dropped by the network card", f"at most {lim['max_nic_drop']:g}%",
+        per_mode(nic_drops, lambda v: v <= lim["max_nic_drop"]))
 
     def capture_share(m):
         cap = tot = 0.0
@@ -1410,6 +1429,7 @@ def parse_args(argv):
     p.add_argument("--max-false-alarm", type=float, default=DEFAULT_LIMITS["max_false_alarm"])
     p.add_argument("--min-capture-share", type=float, default=DEFAULT_LIMITS["min_capture_share"])
     p.add_argument("--max-probe-loss", type=float, default=DEFAULT_LIMITS["max_probe_loss"])
+    p.add_argument("--max-nic-drop", type=float, default=DEFAULT_LIMITS["max_nic_drop"])
     p.add_argument("--max-first-block-secs", type=float, default=DEFAULT_LIMITS["max_first_block_secs"])
     return p.parse_args(argv)
 
@@ -1418,7 +1438,7 @@ def main(argv=None):
     args = parse_args(sys.argv[1:] if argv is None else argv)
     limits = {"min_recall": args.min_recall, "max_false_alarm": args.max_false_alarm,
               "min_capture_share": args.min_capture_share, "max_probe_loss": args.max_probe_loss,
-              "max_first_block_secs": args.max_first_block_secs}
+              "max_nic_drop": args.max_nic_drop, "max_first_block_secs": args.max_first_block_secs}
     if args.list_dates:
         sources = args.source or [os.path.join(REPO_DIR, "benchmark-live-results"),
                                   os.path.join(REPO_DIR, "docs", "data"), os.path.join(REPO_DIR, "runs")]

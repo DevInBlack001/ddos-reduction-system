@@ -200,6 +200,18 @@ class ReportContentTests(FixtureCase):
         by_name = {name: per for name, _, per in checks}
         self.assertEqual(by_name["Benign windows given a DDoS verdict"]["kernel"][0], "fail")
 
+    def test_network_card_drops_are_checked_as_a_share_of_the_interface_packets(self):
+        d = self.path("session_20261229T172100Z")
+        small, large = run("kernel"), run("pcap")
+        small["phases"]["attacker"]["network"]["nic_rx_dropped"] = 50.0
+        large["phases"]["attacker"]["network"]["nic_rx_dropped"] = 50000.0
+        write_json(os.path.join(d, "results.json"), [small, large])
+        checks = mbr.build_checks(mbr.Report(d, LIMITS))
+        by_name = {name: per for name, _, per in checks}
+        row = by_name["Packets dropped by the network card"]
+        self.assertEqual(row["kernel"][0], "pass")
+        self.assertEqual(row["pcap"][0], "fail")
+
     def test_the_firewall_backends_in_use_are_named_in_the_settings(self):
         d = self.path("session_20261229T172200Z")
         r = run("kernel")
