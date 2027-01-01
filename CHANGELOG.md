@@ -26,6 +26,9 @@ minor bump adds a feature, milestones are numbered separately from tags.
 - `scripts/replay_pcap_phases.sh` compares the replayed verdicts with the recorded run by
   time window as well as by count (`replay_compare.py --windows`, `REPLAY_WINDOW_S`,
   `REPLAY_WINDOW_MATCH`).
+- A campaign refuses to start while another one is running (a lock file, `CAMPAIGN_LOCK` to
+  move it), so two campaigns can no longer restart each other's sensor or overwrite each
+  other's labels.
 - The campaign warm-up wait now lasts until every target has finished warming up (at least
   `WARMUP_S`, at most `WARMUP_MAX_S`). A target with little traffic needs up to 400 windows, so
   the fixed 260 second wait let short attacks end before any row was written.

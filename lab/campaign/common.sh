@@ -4,6 +4,14 @@
 # runs produce the same traffic fingerprint. Sourced by run_campaign.sh
 # after lab.conf, never run on its own.
 
+# Only one campaign may drive the lab at a time: two at once restart each
+# other's sensor and overwrite each other's labels.
+exec 9>"${CAMPAIGN_LOCK:-/tmp/flod_campaign.lock}"
+if ! flock -n 9; then
+    echo "another campaign is already running, not starting" >&2
+    exit 1
+fi
+
 gw()       { ssh -i "$GW_KEY" -o ConnectTimeout=10 "$GW_HOST" "$@"; }
 attacker() { ssh -i "$ATTACKER_KEY" -o ConnectTimeout=10 "$ATTACKER_HOST" "$@"; }
 crowd()    { ssh -i "$CROWD_KEY" -o ConnectTimeout=10 "$CROWD_HOST" "$@"; }
