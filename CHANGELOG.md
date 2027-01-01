@@ -6,7 +6,7 @@ Notable changes to the FLOD System, starting from this file's introduction at
 in this repository's own contribution conventions: a patch bump is a fix, a
 minor bump adds a feature, milestones are numbered separately from tags.
 
-## Unreleased
+## 2.10.0, 2026-12-31
 
 ### Added
 
@@ -14,8 +14,6 @@ minor bump adds a feature, milestones are numbered separately from tags.
   (with the share on received windows only), the phases above the probe loss limit with their
   probe counts, round trip times and packets in and out, and the calibrated floors when the
   backends differ.
-
-## 2.10.0, 2026-12-31
 
 ### Changed
 
