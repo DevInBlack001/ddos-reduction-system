@@ -23,6 +23,9 @@ OUT_DIR="${2:-$SCRIPT_DIR/dataset_v16_$(date -u +%Y%m%d)}"
 mkdir -p "$OUT_DIR"
 
 BACKENDS="${BACKENDS:-kernel pcap}"
+# A file named backends in the output folder overrides the list, so a run that is already
+# chained can change it before the backend loop starts.
+[[ -f "$OUT_DIR/backends" ]] && BACKENDS="$(head -n 1 "$OUT_DIR/backends")"
 KERNEL_CAMPAIGNS="${KERNEL_CAMPAIGNS:-campaign flow_state protocol mixed nat_mixed probe_mix ttl ttl_mixed spoof balance}"
 PCAP_CAMPAIGNS="${PCAP_CAMPAIGNS:-campaign flow_state protocol nat_mixed}"
 

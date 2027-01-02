@@ -44,6 +44,8 @@ minor bump adds a feature, milestones are numbered separately from tags.
   share and persistence read 0 for it in every captured session.
 - A live training label of 255 writes no row for the window, so a campaign can leave out the
   ramp and the tail of a generator. The protocol and flow state campaigns use it.
+- A file named `backends` in the dataset output folder overrides the backend list of
+  `lab/run_dataset_campaigns.sh`.
 - `lab/run_dataset_campaigns.sh` runs the capture campaigns in order for each backend, and
   `CAPTURE_MODE` in `lab.conf` chooses the backend a campaign captures with.
 - The second victim holds four more destination addresses (`VICTIM2_ADDRS`, restored at boot).
