@@ -34,7 +34,8 @@ minor bump adds a feature, milestones are numbered separately from tags.
   the fixed 260 second wait let short attacks end before any row was written. An idle lab
   logs no warm-up windows, so the wait also lasts at least `WARMUP_IDLE_S` (default 430)
   when none were seen. A target only warms up on windows that carry packets, so each DDoS
-  session now runs background Normal traffic during warm-up and stops it after the attack.
+  session now runs background Normal traffic during warm-up and stops it after the attack,
+  and so does every TTL Flash Crowd session.
   The background generators now run 1200 seconds, since a warm-up that lasts 400 seconds or more
   outlived the 400 and 600 second ones and left the capture with no traffic. Every session logs
   how many rows it wrote and how many carried traffic, and warns when there are none.

@@ -31,13 +31,14 @@ session_ttl_crowd() {
     campaign_gate ttl_crowd "$n" || return 0
     log "=== TTL Flash Crowd session $n (delay ${delay_low}s to ${delay_high}s) ==="
     start_stage1 0
+    crowd "nohup /usr/local/bin/ttl_normal /tmp/targets.txt /tmp/normal_source_ips.txt 1200 $(jitter 40 30) >/root/ttl_normal_session.log 2>&1 &"
     wait_warmup
     crowd "nohup /usr/local/bin/ttl_crowd /tmp/targets.txt /tmp/fc_source_ips.txt 150 $delay_low $delay_high >/root/ttl_crowd_session.log 2>&1 &"
     sleep 25
     set_label 1
     sleep 90
     set_label 0
-    crowd 'pkill -9 -f ttl_crowd 2>/dev/null; sleep 1; pkill -9 curl 2>/dev/null' || true
+    crowd 'pkill -9 -f ttl_crowd 2>/dev/null; pkill -9 -f ttl_normal 2>/dev/null; sleep 1; pkill -9 curl 2>/dev/null' || true
     sleep 20
     stop_stage1
     sleep 20
